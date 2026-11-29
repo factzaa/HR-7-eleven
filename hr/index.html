@@ -507,6 +507,24 @@
   .ivc-qm{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:9px}
   .ivc-del{background:#fee2e2;color:#b91c1c;border:1.5px solid #fecaca}
   .iv-diag{white-space:pre-wrap;text-align:left;font-size:11.5px;line-height:1.65;color:var(--muted);background:#f7faf8;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  /* ★ 29 พ.ย. 69 — เป้าหมายรายเดือน */
+  .goal-tb td{vertical-align:middle}
+  .goal-in{font-variant-numeric:tabular-nums}
+  .goal-auto{background:#f0fdf4;border-color:#bbf7d0}
+  .goal-dot{display:inline-block;width:11px;height:11px;border-radius:3px;background:#f0fdf4;border:1px solid #bbf7d0;vertical-align:-1px}
+  .goal-p{font-variant-numeric:tabular-nums}
+  .goal-p.ok{color:#15803d}.goal-p.warn{color:#b45309}.goal-p.bad{color:#b91c1c}
+  .goal-pace{border-radius:14px;padding:13px 15px;margin-bottom:12px;font-size:13.5px;line-height:1.75}
+  .goal-pace.ok{background:#f0fdf4;border:1px solid #86efac}
+  .goal-pace.bad{background:#fff4e0;border:1px solid #f3d38a}
+  .goal-pace.none{background:var(--card);border:1px dashed var(--line2);color:var(--muted)}
+  .goal-pace .gp-row{display:flex;justify-content:space-between;gap:10px}
+  .goal-pace .gp-row b{font-variant-numeric:tabular-nums}
+  .goal-pace .gp-bar{position:relative;height:9px;border-radius:99px;background:rgba(0,0,0,.08);margin:7px 0 9px;overflow:visible}
+  .goal-pace .gp-fill{display:block;height:9px;border-radius:99px;background:var(--pri,#008061)}
+  .goal-pace .gp-mark{position:absolute;top:-3px;width:2px;height:15px;background:#111;opacity:.55}
+  .goal-pace .gp-sum{border-top:1px dashed rgba(0,0,0,.12);padding-top:7px;margin-top:4px}
+  @media print{ .toolbar,.goal-pace .gp-bar{display:none} .goal-in{border:0;background:none} }
   .iv-q.ivc-off{opacity:.55;background:repeating-linear-gradient(135deg,transparent,transparent 7px,rgba(0,0,0,.025) 7px,rgba(0,0,0,.025) 14px)}
   @media print{ .tabs,.topbar,.mrp,#jd_open,#jd_close,#jd_print{display:none!important} .jd-g,.jd-bd{break-inside:avoid} .jd-tl{padding-left:56px} }
 </style>
@@ -698,6 +716,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   <button class="tab" id="tab_mgreval"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="M9 13l-1.5 8 4.5-3 4.5 3-1.5-8"/></svg></span>ประเมิน ผจก.</button>
   <button class="tab" id="tab_analytics"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 4-6"/></svg></span>วิเคราะห์</button>
   <button class="tab" id="tab_salesDash"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/></svg></span>ยอดขาย (ไลน์)</button>
+  <button class="tab" id="tab_goals"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></svg></span>เป้าหมายรายเดือน</button>
   <button class="tab" id="tab_auditDash"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></span>ตรวจร้าน QSSI</button>
   <button class="tab" id="tab_stock"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg></span>บันทึกผลและวิเคราะห์ผล Audit / ตัดจ่าย</button>
   <button class="tab" id="tab_handover"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M4 8l4-4 4 4M8 4v9"/><path d="M20 16l-4 4-4-4M16 20v-9"/></svg></span>ส่ง/รับผลัด</button>
@@ -814,6 +833,14 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   </div>
 </div>
 
+<!-- ★ 29 พ.ย. 69 — เป้าหมาย / ผลการดำเนินงาน รายเดือน -->
+<div id="view_goals" class="container" style="display:none">
+  <div class="toolbar" style="margin-bottom:10px">
+    <h3 style="flex:1;font-size:15px;font-weight:600"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></svg> เป้าหมาย / ผลการดำเนินงาน</h3>
+  </div>
+  <div id="goal_body"><div class="empty">กำลังโหลด…</div></div>
+</div>
+
 <!-- Recruitment (รับสมัครงาน) -->
 <div id="view_recruit" class="container" style="display:none">
   <div class="toolbar" style="margin-bottom:10px;flex-wrap:wrap;gap:8px">
@@ -850,6 +877,23 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
     <div class="modal-h"><h2 id="rc_title">ผู้สมัคร</h2><button class="close" id="rcClose">×</button></div>
     <div class="modal-b" id="rc_body"></div>
     <div class="modal-f" id="rc_foot"></div>
+  </div>
+</div>
+
+<!-- ★ 29 พ.ย. 69 — กล่องเป้าหมายรายเดือน (ค่าตั้งต้น / สถานะสาขา) -->
+<div class="overlay" id="goalDlg">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-h"><h2 id="goalDlgTitle">เป้าหมาย</h2><button class="close" id="goalDlgX">×</button></div>
+    <div class="modal-b" id="goalDlgBody"></div>
+    <div class="modal-f" id="goalDlgFoot"></div>
+  </div>
+</div>
+
+<!-- ★ 29 พ.ย. 69 — ป็อปอัพเตือน ผจก. ว่ายังไม่ได้ลงเป้าเดือนนี้ -->
+<div class="overlay" id="goalDue">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-b" id="goalDueBody"></div>
+    <div class="modal-f"><button class="btn btn-sec" id="goalDueLater">ไว้ก่อน</button><button class="btn btn-pri" id="goalDueGo">ลงเป้าหมายตอนนี้</button></div>
   </div>
 </div>
 
@@ -4147,7 +4191,7 @@ function authBody(){ return MGR_MODE ? { mgr_emp: MGR_EMP, mgr_pin: MGR_PIN } : 
 // ★ 8 พ.ย. 69 — เปิดเมนู "สรุปรายบุคคล" (empsum) ให้ ผจก. — ดูอย่างเดียว เห็นเฉพาะพนักงานสาขาตัวเอง
 //   เซิร์ฟเวอร์กรองสาขาให้เอง (hrEmpCards/hrEmpSummary) ไม่ได้พึ่งการซ่อนฝั่งหน้าเว็บอย่างเดียว
 //   ปุ่มที่เขียนข้อมูล (บวกคะแนน · ให้นิดาแนะนำคะแนน · ช่องบันทึกของ HR) ถูกซ่อน · พิมพ์เอกสาร/ออกบัตรยังใช้ได้
-const MGR_TABS = ['shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','advance','rider','employees','recruit','empsum','probation','jobdesc'];
+const MGR_TABS = ['shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
 let DATA = { headers:[], rows:[], branches:[], shifts:[] };
 let editing = null;
 let photoState = { url:'', newBase64:'' };
@@ -4287,6 +4331,7 @@ async function mgrTryLogin(){
   showTab('mgrtasks');
   chatInit();
   toast('ok','สวัสดี ผจก. '+(r.nickname||r.name||emp));
+  goalDueCheck();             // ★ 29 พ.ย. 69 — ยังไม่ได้ลงเป้าเดือนนี้ เด้งเตือน (กดปิดได้)
   mtaskDeepLink();            // ★ มาจากลิงก์การ์ดงานในกลุ่มไลน์ → เปิดงานนั้นให้ (เฉพาะสาขาตัวเอง)
 }
 // เปิดงานจากลิงก์ในกลุ่มไลน์ ผจก. — ?task=<id> หรือ ?mtask_batch=<batch> · เปิดเฉพาะงานของสาขาตัวเอง
@@ -10248,6 +10293,291 @@ const IV_ANCH='1 = ไม่ตอบ/ตอบไม่ตรงคำถาม
 function ivWho(){ return MGR_MODE ? ('ผจก. '+(MGR_EMP||'')) : 'สนง.ใหญ่ (HR)'; }
 function ivSecOf(key){ return (IV&&IV.sections||[]).find(s=>s.key===key) || {name:key,weight:0}; }
 
+// ================= เป้าหมาย / ผลการดำเนินงาน รายเดือน =================
+// ★ 29 พ.ย. 69 — ผจก. ลงเป้าต้นเดือน · ระบบเติมช่อง "เกิดจริง" ให้เท่าที่มีข้อมูล
+//   d:1 = ยิ่งมากยิ่งดี · d:-1 = ยิ่งน้อยยิ่งดี (AUDIT ตัดจ่าย สินค้าขาด)
+const GOAL_SPEC = [
+  { g:'ยอดขาย',    rows:[{k:'sale_product',l:'สินค้า',u:'฿',d:1},{k:'sale_card',l:'บัตร',u:'฿',d:1},{k:'sale_total',l:'รวม',u:'฿',d:1}] },
+  { g:'กำไร',      rows:[{k:'profit_baht',l:'ยอดบาท',u:'฿',d:1},{k:'profit_pct',l:'%',u:'%',d:1}] },
+  { g:'AUDIT',     rows:[{k:'audit_baht',l:'ยอดบาท',u:'฿',d:-1},{k:'audit_pct',l:'%',u:'%',d:-1}] },
+  { g:'ตัดจ่าย',    rows:[{k:'wo_baht',l:'ยอดบาท',u:'฿',d:-1},{k:'wo_pct',l:'%',u:'%',d:-1}] },
+  { g:'QSSI',      rows:[{k:'qssi_total',l:'Total Score',u:'%',d:1},{k:'qssi_s',l:'S',u:'',d:1},{k:'qssi_a',l:'A',u:'',d:1},
+                         {k:'qssi_v',l:'V',u:'',d:1},{k:'qssi_e',l:'E',u:'',d:1},{k:'qssi_q',l:'Q',u:'',d:1},
+                         {k:'qssi_c',l:'C',u:'',d:1},{k:'qssi_qms',l:'QMS',u:'',d:1}] },
+  { g:'สินค้าขาด',  rows:[{k:'out_top',l:'TOP',u:'',d:-1},{k:'out_gen',l:'ทั่วไป',u:'',d:-1}] },
+  { g:'7ส',        rows:[{k:'7s',l:'คะแนน',u:'',d:1}] },
+  { g:'SAFETY',    rows:[{k:'safety',l:'คะแนน',u:'',d:1}] },
+];
+const GOAL_TH_MON = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+let GOAL = null, GOAL_V = {}, GOAL_OV = {}, GOAL_PERIOD = '', GOAL_BRANCH = '', GOAL_DUE_SHOWN = false;
+
+function goalMonthLabel(p){
+  if(!/^\d{4}-\d{2}$/.test(p||'')) return '—';
+  return GOAL_TH_MON[Number(p.slice(5,7))-1] + ' ' + (Number(p.slice(0,4))+543);
+}
+function goalShift(p, n){
+  let y=Number(p.slice(0,4)), m=Number(p.slice(5,7))+n;
+  while(m<1){ m+=12; y--; } while(m>12){ m-=12; y++; }
+  return y+'-'+String(m).padStart(2,'0');
+}
+function goalNum(v){
+  if(v===''||v==null) return null;
+  const n=Number(String(v).replace(/,/g,''));
+  return isNaN(n)?null:n;
+}
+function goalFmt(v, u){
+  const n=goalNum(v); if(n==null) return '';
+  if(u==='฿') return n.toLocaleString('th-TH',{maximumFractionDigits:2});
+  return String(Math.round(n*100)/100);
+}
+// % เทียบเป้าหมาย — กลับทิศให้ถูกสำหรับรายการที่ยิ่งน้อยยิ่งดี
+function goalPct(r, gv, av){
+  const g=goalNum(gv), a=goalNum(av);
+  if(g==null||a==null) return null;
+  if(r.d===1) return g>0 ? (a/g*100) : null;
+  if(g===0)   return a<=0 ? 100 : 0;
+  return a<=0 ? 200 : (g/a*100);
+}
+
+async function goalInit(){
+  if(!GOAL_PERIOD) GOAL_PERIOD = (new Date(Date.now()+7*3600000)).toISOString().slice(0,7);
+  if(MGR_MODE) GOAL_BRANCH = MGR_BRANCH;
+  else if(!GOAL_BRANCH) GOAL_BRANCH = (DATA.branches&&DATA.branches[0]) ? DATA.branches[0].branch_id : '';
+  await goalLoad();
+}
+async function goalLoad(){
+  const box=$('goal_body'); if(!box) return;
+  box.innerHTML='<div class="empty">กำลังโหลด…</div>';
+  let r; try{ r=await post({ action:'hr_goals_get', ...authBody(), data:{ period:GOAL_PERIOD, branch_id:GOAL_BRANCH } }); }catch(e){ r=null; }
+  if(!r || !r.ok){
+    box.innerHTML='<div class="card"><div class="card-b"><div class="empty">'+((r&&r.missing)
+      ? 'ยังไม่ได้ติดตั้งเมนูเป้าหมายรายเดือน<br><span style="font-size:12.5px;color:var(--muted)">ให้รันไฟล์ <b>supabase/branch_goals.sql</b> ใน Supabase → SQL Editor ก่อน (เมนูอื่นยังใช้ได้ปกติ)</span>'
+      : esc((r&&r.error)||'โหลดไม่สำเร็จ'))+'</div></div></div>';
+    return;
+  }
+  GOAL=r; GOAL_BRANCH=r.branch_id; GOAL_PERIOD=r.period;
+  GOAL_OV = (r.row && r.row.overridden && typeof r.row.overridden==='object') ? Object.assign({}, r.row.overridden) : {};
+  GOAL_V = {};
+  GOAL_SPEC.forEach(sec=>sec.rows.forEach(x=>{
+    const gk='g_'+x.k, ak='a_'+x.k;
+    // เป้า: ที่กรอกไว้ → ถ้ายังไม่เคยกรอก ใช้ค่าตั้งต้น
+    let gv = (r.row && r.row[gk]!=null) ? r.row[gk] : (r.defaults[gk]!=null ? r.defaults[gk] : '');
+    // เกิดจริง: ถ้าคนแก้ทับแล้วใช้ค่าที่เก็บไว้ ไม่งั้นใช้ค่าที่ระบบคำนวณได้
+    let av;
+    if(GOAL_OV[ak]) av = (r.row && r.row[ak]!=null) ? r.row[ak] : '';
+    else if(r.auto && r.auto[ak]!=null) av = r.auto[ak];
+    else av = (r.row && r.row[ak]!=null) ? r.row[ak] : '';
+    GOAL_V[gk]=(gv===''||gv==null)?'':String(gv);
+    GOAL_V[ak]=(av===''||av==null)?'':String(av);
+  }));
+  GOAL_V._note = (r.row && r.row.note) || '';
+  goalRender();
+}
+
+function goalRender(){
+  const box=$('goal_body'), r=GOAL, autoSet=new Set(r.auto_keys||[]);
+  let h='';
+
+  // ---- แถบเลือกเดือน / สาขา ----
+  h+='<div class="card" style="margin-bottom:12px"><div class="card-b" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
+    +'<button class="btn btn-sec btn-sm" id="goal_prev">‹</button>'
+    +'<b style="font-size:16px;min-width:120px;text-align:center">'+esc(goalMonthLabel(GOAL_PERIOD))+'</b>'
+    +'<button class="btn btn-sec btn-sm" id="goal_next">›</button>';
+  if(r.is_hq){
+    h+='<select id="goal_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">'
+      +(DATA.branches||[]).map(b=>'<option value="'+esc(b.branch_id)+'"'+(b.branch_id===GOAL_BRANCH?' selected':'')+'>'+esc(b.name)+'</option>').join('')
+      +'</select>'
+      +'<button class="btn btn-sec btn-sm" id="goal_defbtn">ค่าตั้งต้น</button>'
+      +'<button class="btn btn-sec btn-sm" id="goal_statbtn">สาขาไหนลงแล้ว</button>';
+  }
+  h+='<span style="flex:1"></span><button class="btn btn-sec btn-sm" id="goal_print">🖨 พิมพ์</button></div></div>';
+
+  // ---- การ์ดจังหวะยอดขาย ----
+  h+=goalPaceHTML();
+
+  // ---- ตารางฟอร์ม ----
+  h+='<div class="card"><div class="card-b">'
+    +'<div class="jd-scroll"><table class="jd-tb goal-tb"><thead><tr>'
+    +'<th style="width:110px">รายการ</th><th style="width:96px"></th>'
+    +'<th style="width:130px">เป้าหมาย</th><th style="width:130px">เกิดจริง</th>'
+    +'<th style="width:92px">% เทียบเป้า</th></tr></thead><tbody>';
+  GOAL_SPEC.forEach(sec=>{
+    sec.rows.forEach((x,i)=>{
+      const gk='g_'+x.k, ak='a_'+x.k;
+      const isAuto = autoSet.has(x.k) && !GOAL_OV[ak];
+      const pct = goalPct(x, GOAL_V[gk], GOAL_V[ak]);
+      h+='<tr>'
+        +(i===0?('<td rowspan="'+sec.rows.length+'" style="font-weight:700;vertical-align:middle">'+esc(sec.g)
+            +(sec.rows[0].d===-1?'<div class="jd-n" style="font-weight:400">ยิ่งน้อยยิ่งดี</div>':'')+'</td>'):'')
+        +'<td>'+esc(x.l)+'</td>'
+        +'<td><input class="jd-inp goal-in" style="width:116px;text-align:right" data-gk="'+gk+'" value="'+esc(GOAL_V[gk]||'')+'" inputmode="decimal"></td>'
+        +'<td><input class="jd-inp goal-in'+(isAuto?' goal-auto':'')+'" style="width:116px;text-align:right" data-ak="'+ak+'" value="'+esc(GOAL_V[ak]||'')+'" inputmode="decimal"'
+          +(isAuto?' title="ระบบคำนวณให้จากข้อมูลจริง — พิมพ์ทับได้"':'')+'></td>'
+        +'<td class="goal-pct" data-pk="'+x.k+'">'+goalPctHTML(pct)+'</td></tr>';
+    });
+  });
+  h+='</tbody></table></div>'
+    +'<div class="jd-n" style="margin:10px 2px 0;line-height:1.7">'
+    +'<span class="goal-dot"></span> ช่องพื้นเขียวอ่อน = ระบบคำนวณให้จากข้อมูลจริงในระบบ พิมพ์ทับได้ พอแก้แล้วระบบจะไม่เขียนทับอีก<br>'
+    +'ตอนนี้ระบบเติมให้ได้: <b>ยอดขาย</b> (รวมแถวสรุปสิ้นวันทั้งเดือน) และ <b>ตัดจ่าย</b> (จากไฟล์ตัดจ่ายที่อัปไว้) ที่เหลือกรอกเอง'
+    +'</div>'
+    +'<div class="field" style="margin-top:12px"><label>หมายเหตุ</label>'
+    +'<textarea id="goal_note" rows="2" placeholder="เช่น เดือนนี้ปิดปรับปรุงร้าน 2 วัน">'+esc(GOAL_V._note||'')+'</textarea></div>'
+    +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">'
+    +'<button class="btn btn-pri" id="goal_save">บันทึก</button>'
+    +'<span class="jd-n" id="goal_meta">'+goalMetaText()+'</span></div>'
+    +'</div></div>';
+  box.innerHTML=h;
+  goalWire();
+}
+
+function goalPctHTML(pct){
+  if(pct==null) return '<span class="jd-n">—</span>';
+  const v=Math.min(pct,200);
+  const cls = pct>=100 ? 'ok' : (pct>=90 ? 'warn' : 'bad');
+  return '<b class="goal-p '+cls+'">'+(Math.round(v*10)/10)+'%</b>';
+}
+function goalMetaText(){
+  const r=GOAL; if(!r.row) return 'ยังไม่เคยบันทึกเดือนนี้';
+  let s='';
+  if(r.row.goal_filled_at) s+='ลงเป้าเมื่อ '+fmtDT(r.row.goal_filled_at)+' โดย '+(r.row.goal_filled_by||'—');
+  if(r.row.updated_at) s+=(s?' · ':'')+'แก้ล่าสุด '+fmtDT(r.row.updated_at)+' โดย '+(r.row.updated_by||'—');
+  return s;
+}
+
+// จังหวะยอดขาย — ทำไปแล้วกี่ % ควรอยู่ที่กี่ % เหลือต้องทำวันละเท่าไร
+function goalPaceHTML(){
+  const r=GOAL;
+  const tgt=goalNum(GOAL_V.g_sale_total), act=goalNum(GOAL_V.a_sale_total);
+  if(!tgt || tgt<=0) return '<div class="goal-pace none">ใส่ <b>เป้ายอดขายรวม</b> แล้วระบบจะคำนวณให้ว่าตอนนี้ตามเป้าหรือยัง ต้องทำวันละเท่าไรถึงจะถึง</div>';
+  const days=r.days_in_month||30;
+  const isNow = (r.today||'').slice(0,7)===GOAL_PERIOD;
+  const dataDays = (r.auto && r.auto._sale_days) || 0;
+  const elapsed = Math.max(1, Math.min(days, dataDays || (isNow ? Number((r.today||'').slice(8,10))||1 : days)));
+  const a=act||0;
+  const expect = tgt*elapsed/days;
+  const diff = a-expect;
+  const left = Math.max(0, days-elapsed);
+  const need = left>0 ? Math.max(0,(tgt-a)/left) : 0;
+  const pctNow = tgt>0 ? a/tgt*100 : 0, pctExp = elapsed/days*100;
+  const good = diff>=0;
+  const B=n=>Math.round(n).toLocaleString('th-TH');
+  let h='<div class="goal-pace '+(good?'ok':'bad')+'">'
+    +'<div class="gp-row"><span>เป้าเดือนนี้</span><b>'+B(tgt)+'</b></div>'
+    +'<div class="gp-row"><span>ทำไปแล้ว</span><b>'+B(a)+' ('+(Math.round(pctNow*10)/10)+'%)</b></div>'
+    +'<div class="gp-bar"><span class="gp-fill" style="width:'+Math.min(100,pctNow)+'%"></span>'
+    +'<span class="gp-mark" style="left:'+Math.min(100,pctExp)+'%"></span></div>'
+    +'<div class="gp-row"><span>ผ่านไป '+elapsed+' จาก '+days+' วัน · ควรอยู่ที่</span><b>'+(Math.round(pctExp*10)/10)+'%</b></div>'
+    +'<div class="gp-sum">'+(good
+        ? ('นำหน้าเป้าอยู่ <b>'+B(Math.abs(diff))+'</b> บาท')
+        : ('ตามหลังเป้าอยู่ <b>'+B(Math.abs(diff))+'</b> บาท'))
+    +(left>0 ? (' · เหลือ '+left+' วัน ต้องทำวันละ <b>'+B(need)+'</b>') : ' · ครบเดือนแล้ว')+'</div>';
+  if(dataDays && isNow) h+='<div class="jd-n" style="margin-top:4px">นับจากวันที่มีรายงานยอดขายส่งเข้ามาแล้ว '+dataDays+' วัน'
+    +((r.auto&&r.auto._sale_last)?(' (ล่าสุด '+esc(r.auto._sale_last)+')'):'')+'</div>';
+  h+='</div>';
+  return h;
+}
+
+function goalWire(){
+  const box=$('goal_body');
+  if($('goal_prev')) $('goal_prev').onclick=()=>{ GOAL_PERIOD=goalShift(GOAL_PERIOD,-1); goalLoad(); };
+  if($('goal_next')) $('goal_next').onclick=()=>{ GOAL_PERIOD=goalShift(GOAL_PERIOD, 1); goalLoad(); };
+  if($('goal_branch')) $('goal_branch').onchange=()=>{ GOAL_BRANCH=$('goal_branch').value; goalLoad(); };
+  if($('goal_print')) $('goal_print').onclick=()=>window.print();
+  if($('goal_defbtn')) $('goal_defbtn').onclick=goalDefaults;
+  if($('goal_statbtn')) $('goal_statbtn').onclick=goalStatus;
+  if($('goal_note')) $('goal_note').oninput=()=>{ GOAL_V._note=$('goal_note').value; };
+  const clean=el=>{ el.value=el.value.replace(/[^0-9.\-]/g,''); };
+  box.querySelectorAll('[data-gk]').forEach(el=>el.oninput=()=>{ clean(el); GOAL_V[el.dataset.gk]=el.value; goalRefreshCalc(); });
+  box.querySelectorAll('[data-ak]').forEach(el=>el.oninput=()=>{
+    clean(el); GOAL_V[el.dataset.ak]=el.value;
+    GOAL_OV[el.dataset.ak]=true; el.classList.remove('goal-auto');   // คนแก้แล้ว ระบบจะไม่เขียนทับอีก
+    goalRefreshCalc();
+  });
+  if($('goal_save')) $('goal_save').onclick=goalSave;
+}
+function goalRefreshCalc(){
+  GOAL_SPEC.forEach(sec=>sec.rows.forEach(x=>{
+    const td=document.querySelector('[data-pk="'+x.k+'"]');
+    if(td) td.innerHTML=goalPctHTML(goalPct(x, GOAL_V['g_'+x.k], GOAL_V['a_'+x.k]));
+  }));
+  const p=document.querySelector('#goal_body .goal-pace');
+  if(p){ const d=document.createElement('div'); d.innerHTML=goalPaceHTML(); p.replaceWith(d.firstChild); }
+}
+async function goalSave(){
+  const data={};
+  GOAL_SPEC.forEach(sec=>sec.rows.forEach(x=>{ data['g_'+x.k]=GOAL_V['g_'+x.k]; data['a_'+x.k]=GOAL_V['a_'+x.k]; }));
+  const b=$('goal_save'); b.disabled=true;
+  const r=await post({ action:'hr_goals_save', ...authBody(), data:{
+    period:GOAL_PERIOD, branch_id:GOAL_BRANCH, data, overridden:GOAL_OV, note:GOAL_V._note||'' } });
+  b.disabled=false;
+  if(r&&r.ok){ toast('ok','บันทึกแล้ว'); GOAL_DUE_SHOWN=true; goalLoad(); }
+  else toast('err',(r&&r.error)||'บันทึกไม่สำเร็จ');
+}
+
+// ---- ค่าตั้งต้น (สำนักงาน) ----
+function goalDefaults(){
+  const d=GOAL.defaults||{};
+  let h='<div class="jd-n" style="margin-bottom:10px">ค่าที่ใส่ไว้ตรงนี้จะถูกเติมให้อัตโนมัติทุกเดือนทุกสาขา '
+    +'ผจก. พิมพ์ทับรายเดือนได้ ช่องที่เว้นว่างคือไม่ต้องเติมให้</div>'
+    +'<div class="jd-scroll"><table class="jd-tb"><tbody>';
+  GOAL_SPEC.forEach(sec=>sec.rows.forEach((x,i)=>{
+    h+='<tr>'+(i===0?('<td rowspan="'+sec.rows.length+'" style="font-weight:700;vertical-align:middle">'+esc(sec.g)+'</td>'):'')
+      +'<td>'+esc(x.l)+'</td><td><input class="jd-inp" style="width:110px;text-align:right" data-dk="g_'+x.k+'" value="'
+      +esc(d['g_'+x.k]!=null?d['g_'+x.k]:'')+'" inputmode="decimal"></td></tr>';
+  }));
+  h+='</tbody></table></div>';
+  $('goalDlgTitle').textContent='ค่าตั้งต้นเป้าหมาย (ใช้ทุกสาขา)';
+  $('goalDlgBody').innerHTML=h;
+  $('goalDlgFoot').innerHTML='<button class="btn btn-sec btn-sm" id="goalDlgCancel">ปิด</button>'
+    +'<button class="btn btn-pri btn-sm" id="goalDefSave">บันทึกค่าตั้งต้น</button>';
+  $('goalDlg').classList.add('show');
+  $('goalDlgCancel').onclick=()=>$('goalDlg').classList.remove('show');
+  $('goalDefSave').onclick=async()=>{
+    const data={};
+    document.querySelectorAll('#goalDlgBody [data-dk]').forEach(el=>{ data[el.dataset.dk]=el.value; });
+    const r=await post({ action:'hr_goals_defaults_save', ...authBody(), data:{ data } });
+    if(r&&r.ok){ toast('ok','บันทึกค่าตั้งต้นแล้ว'); $('goalDlg').classList.remove('show'); goalLoad(); }
+    else toast('err',(r&&r.error)||'บันทึกไม่สำเร็จ');
+  };
+}
+
+// ---- สำนักงาน: สาขาไหนลงเป้าแล้ว ----
+async function goalStatus(){
+  $('goalDlgTitle').textContent='สถานะการลงเป้า '+goalMonthLabel(GOAL_PERIOD);
+  $('goalDlgBody').innerHTML='<div class="empty">กำลังโหลด…</div>';
+  $('goalDlgFoot').innerHTML='<button class="btn btn-sec btn-sm" id="goalDlgCancel2">ปิด</button>';
+  $('goalDlg').classList.add('show');
+  $('goalDlgCancel2').onclick=()=>$('goalDlg').classList.remove('show');
+  const r=await post({ action:'hr_goals_status', ...authBody(), data:{ period:GOAL_PERIOD } });
+  if(!r||!r.ok){ $('goalDlgBody').innerHTML='<div class="empty">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>'; return; }
+  $('goalDlgBody').innerHTML='<table class="jd-tb"><thead><tr><th>สาขา</th><th style="width:170px">สถานะ</th></tr></thead><tbody>'
+    +(r.rows||[]).map(x=>'<tr><td>'+esc(x.branch_name||x.branch_id)+'</td><td>'
+      +(x.filled_at ? ('<span class="pill ok" style="font-size:11.5px">ลงแล้ว</span> <span class="jd-n">'+fmtDT(x.filled_at)+'</span>')
+                    : '<span class="pill warn" style="font-size:11.5px">ยังไม่ลง</span>')
+      +'</td></tr>').join('')+'</tbody></table>';
+}
+
+// ---- ป็อปอัพเตือน ผจก. ----
+async function goalDueCheck(){
+  if(!MGR_MODE || GOAL_DUE_SHOWN) return;
+  let r; try{ r=await post({ action:'hr_goals_due', ...authBody(), data:{} }); }catch(e){ return; }
+  if(!r || !r.ok || !r.due) return;
+  GOAL_DUE_SHOWN=true;
+  const day=Number(r.day)||1, late=day>=4;
+  $('goalDueBody').innerHTML=
+     '<div style="text-align:center;padding:4px 0 2px">'
+    +'<div style="font-size:40px;line-height:1">'+(late?'⏰':'📋')+'</div>'
+    +'<h3 style="font-size:17px;font-weight:800;margin:10px 0 6px">ยังไม่ได้ลงเป้าหมายเดือน '+esc(goalMonthLabel(r.period))+'</h3>'
+    +'<p style="font-size:14px;color:var(--muted);line-height:1.7;margin:0 auto;max-width:400px">'
+    +(late ? ('<b style="color:#b45309">ค้างมา '+(day-1)+' วันแล้ว</b><br>') : '')
+    +'ลงเป้ายอดขาย กำไร AUDIT ตัดจ่าย QSSI สินค้าขาด 7ส และ SAFETY ตามแบบฟอร์ม<br>'
+    +'ลงแล้วระบบจะเทียบยอดขายรายวันกับเป้าให้เอง บอกได้ว่าตามเป้าหรือยัง ต้องทำวันละเท่าไร</p></div>';
+  $('goalDue').classList.add('show');
+  $('goalDueGo').onclick=()=>{ $('goalDue').classList.remove('show'); showTab('goals'); };
+  $('goalDueLater').onclick=()=>$('goalDue').classList.remove('show');
+}
+
 // ★ 27 พ.ย. 69 — เวลาเปิดแบบประเมินไม่ได้ ให้โชว์ผลตรวจทีละตาราง และเลขเวอร์ชันโค้ดที่เครื่องนี้โหลดอยู่
 function ivDiag(r){
   const ver = (r && r.ver) ? r.ver : null;
@@ -11694,6 +12024,8 @@ async function loadPositions(){
 $('rcClose') && ($('rcClose').onclick=closeApplicant);
 $('rcOverlay') && $('rcOverlay').addEventListener('click', e=>{ if(e.target===$('rcOverlay')) closeApplicant(); });
 $('ivqClose') && ($('ivqClose').onclick = ivcEditClose);
+$('goalDlgX') && ($('goalDlgX').onclick = ()=>$('goalDlg').classList.remove('show'));
+$('goalDlg') && $('goalDlg').addEventListener('click', e=>{ if(e.target===$('goalDlg')) $('goalDlg').classList.remove('show'); });
 $('ivqOverlay') && $('ivqOverlay').addEventListener('click', e=>{ if(e.target===$('ivqOverlay')) ivcEditClose(); });
 
 // ========== งาน ผจก. (Manager Tasks) ==========
@@ -14301,7 +14633,7 @@ async function loadMdailyDash(){
     +'</div>';
 }
 
-const ALL_TABS = ['shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc'];
+const ALL_TABS = ['shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
 // ============================================================
 // ★ 26 พ.ย. 69 — หน้าที่ตามตำแหน่ง (Job Description) · เส้นเวลาในกะ
 //   เนื้อหาอยู่ในฐานข้อมูลล้วน ๆ (ตาราง job_desc) ไม่ฝังในโค้ด
@@ -14488,6 +14820,7 @@ showTab = function(name){
     if(!MGR_MODE){ cmInit(); cmLoad(); exInit(); }
   }
   else if(name==='jobdesc') jdInit();
+  else if(name==='goals') goalInit();
   else if(name==='board') loadBoard();
   else if(name==='employees') renderEmployees();
   else if(name==='recruit') loadRecruit();
@@ -17101,7 +17434,7 @@ async function stkUploadGo(){
 }
 
 const NAV_GROUPS=[
-  { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>', label:'ภาพรวม',     tabs:['dashboard','mgrdash','board','analytics','salesDash','auditDash','stock'] },
+  { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>', label:'ภาพรวม',     tabs:['dashboard','mgrdash','board','analytics','salesDash','goals','auditDash','stock'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M4 19c0-2.8 2.2-5 5-5s5 2.2 5 5"/><path d="M16 6.5a3 3 0 0 1 0 5.8"/><path d="M20 19c0-2.2-1.3-4-3.2-4.7"/></svg>', label:'พนักงาน',    tabs:['employees','empsum','probation','mgreval','recruit'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 13l2 2 4-4"/></svg>', label:'งาน & ตรวจ', tabs:['mgrtasks','mgrdailyrev','handover','taskset','special','qa','shelf','exams','lineFeed'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>', label:'เวลา/ลา/กะ', tabs:['report','attnedit','shiftexit','schedule','leaves'] },
