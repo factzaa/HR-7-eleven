@@ -554,6 +554,11 @@
         case 'hr_iv_sms_mark':       return await hrIvSmsMark(p.data, p);
         case 'hr_iv_question_save':  return await hrIvQuestionSave(p.data, p);
         case 'hr_iv_section_save':   return await hrIvSectionSave(p.data, p);
+        case 'hr_goals_get':         return await hrGoalsGet(p.data, p);
+        case 'hr_goals_save':        return await hrGoalsSave(p.data, p);
+        case 'hr_goals_due':         return await hrGoalsDue(p.data, p);
+        case 'hr_goals_status':      return await hrGoalsStatus(p.data, p);
+        case 'hr_goals_defaults_save': return await hrGoalsDefaultsSave(p.data, p);
         case 'hr_position_save':     return await hrPositionSave(p.data);
         case 'hr_position_delete':   return await hrPositionDelete(p.id);
         case 'rider_vehicles_list':  return await hrRiderVehiclesList(p.branch, p.emp_id);
@@ -10621,6 +10626,188 @@
       await logAct('แก้เกณฑ์ประเมินสัมภาษณ์', null, 'น้ำหนักรวม ' + sum + '%');
       return { ok: true };
     } catch (e) { return { ok: false, error: (e && e.message) || 'บันทึกไม่สำเร็จ' }; }
+  }
+
+  // ================= เป้าหมาย / ผลการดำเนินงาน รายเดือน =================
+  // ★ 29 พ.ย. 69 — ผจก. ลงเป้าต้นเดือน ระบบเติมช่อง "เกิดจริง" ให้เท่าที่มีข้อมูลจริง
+  //   รอบเดือน = เดือนปฏิทิน · ค่าตั้งต้นใช้ชุดเดียวทุกสาขา
+  //   ต้องรัน supabase/branch_goals.sql ก่อน ยังไม่รันเมนูอื่นก็ใช้ได้ปกติ
+  const GOAL_KEYS = [
+    'sale_product', 'sale_card', 'sale_total',
+    'profit_baht', 'profit_pct',
+    'audit_baht', 'audit_pct',
+    'wo_baht', 'wo_pct',
+    'qssi_total', 'qssi_s', 'qssi_a', 'qssi_v', 'qssi_e', 'qssi_q', 'qssi_c', 'qssi_qms',
+    'out_top', 'out_gen', '7s', 'safety',
+  ];
+  // ช่องที่ระบบคำนวณให้ได้จริงตอนนี้ (ที่เหลือกรอกมือ)
+  const GOAL_AUTO_KEYS = ['sale_product', 'sale_card', 'sale_total', 'wo_baht', 'wo_pct'];
+
+  function _goalMonth(period) {
+    const s = String(period || '');
+    if (/^\d{4}-\d{2}$/.test(s)) return s;
+    return bkkToday().slice(0, 7);
+  }
+  function _goalRange(period) {
+    const y = Number(period.slice(0, 4)), m = Number(period.slice(5, 7));
+    const next = (m === 12) ? ((y + 1) + '-01-01') : (y + '-' + String(m + 1).padStart(2, '0') + '-01');
+    return { start: period + '-01', next };
+  }
+  function _goalDays(period) {
+    const y = Number(period.slice(0, 4)), m = Number(period.slice(5, 7));
+    return new Date(y, m, 0).getDate();
+  }
+  function _goalWho(actor) { return (actor && actor.name) ? String(actor.name) : 'สนง.ใหญ่ (HR)'; }
+  async function _goalMissing(e) {
+    if (!_ivErrIsMissing(e)) {
+      return { ok: false, error: 'อ่านข้อมูลเป้าหมายไม่สำเร็จ: ' + String((e && (e.message || e.code)) || 'ไม่ทราบสาเหตุ') };
+    }
+    return { ok: false, missing: true,
+      error: 'ยังไม่ได้ติดตั้งเมนูเป้าหมายรายเดือน — ต้องรันไฟล์ supabase/branch_goals.sql ก่อน' };
+  }
+
+  // เติมช่อง "เกิดจริง" จากข้อมูลที่ระบบมีอยู่แล้ว
+  //   ยอดขาย  → sales_daily แถว "สิ้นวัน" (กติกาเดียวกับหน้าเทียบสาขา กันนับซ้ำกับรายผลัด)
+  //   ตัดจ่าย  → stock_writeoff_items ที่ period_ym ตรงเดือนนั้น
+  async function _goalAuto(branchId, period) {
+    const out = {}, r = _goalRange(period);
+    try {
+      let q = sb().from('sales_daily').select('sale_date,shift,sales_product,sales_card,sales_total')
+        .eq('branch_id', branchId).eq('shift', 'สิ้นวัน')
+        .gte('sale_date', r.start).lt('sale_date', r.next).order('sale_date');
+      const { data, error } = await q;
+      if (!error && data && data.length) {
+        let p = 0, c = 0, t = 0;
+        data.forEach(x => { p += +x.sales_product || 0; c += +x.sales_card || 0; t += +x.sales_total || 0; });
+        out.a_sale_product = Math.round(p * 100) / 100;
+        out.a_sale_card = Math.round(c * 100) / 100;
+        out.a_sale_total = Math.round(t * 100) / 100;
+        out._sale_days = data.length;
+        out._sale_last = data[data.length - 1].sale_date;
+      }
+    } catch (e) { /* ไม่มีข้อมูลยอดขายเดือนนี้ ปล่อยให้กรอกมือ */ }
+    try {
+      const { data, error } = await sb().from('stock_writeoff_items')
+        .select('amount').eq('branch_id', branchId).eq('period_ym', period);
+      if (!error && data && data.length) {
+        const s = data.reduce((a, x) => a + (+x.amount || 0), 0);
+        out.a_wo_baht = Math.round(s * 100) / 100;
+        if (out.a_sale_product > 0) out.a_wo_pct = Math.round(s / out.a_sale_product * 10000) / 100;
+      }
+    } catch (e) { /* ยังไม่ได้อัปไฟล์ตัดจ่ายเดือนนี้ */ }
+    return out;
+  }
+
+  async function hrGoalsGet(p, auth) {
+    p = p || {};
+    const g = await _apGate(auth); if (g.err) return { ok: false, error: g.err };
+    const period = _goalMonth(p.period);
+    const isHq = g.actor.role !== 'mgr';
+    const branch = isHq ? String(p.branch_id || '') : String(g.actor.branch_id || '');
+    if (!branch) return { ok: false, error: 'ไม่ระบุสาขา' };
+    let row = null, defaults = {};
+    try {
+      const [r1, r2] = await Promise.all([
+        sb().from('branch_goals').select('*').eq('branch_id', branch).eq('period', period).maybeSingle(),
+        sb().from('branch_goal_defaults').select('data').eq('id', 1).maybeSingle(),
+      ]);
+      if (r1.error) return await _goalMissing(r1.error);
+      row = r1.data || null;
+      defaults = (r2.data && r2.data.data) || {};
+    } catch (e) { return await _goalMissing(e); }
+    const auto = await _goalAuto(branch, period);
+    return { ok: true, ver: IV_VER, period, branch_id: branch, row, defaults, auto,
+      days_in_month: _goalDays(period), today: bkkToday(), is_hq: isHq, auto_keys: GOAL_AUTO_KEYS };
+  }
+
+  async function hrGoalsSave(p, auth) {
+    p = p || {};
+    const g = await _apGate(auth); if (g.err) return { ok: false, error: g.err };
+    const period = _goalMonth(p.period);
+    const isHq = g.actor.role !== 'mgr';
+    const branch = isHq ? String(p.branch_id || '') : String(g.actor.branch_id || '');
+    if (!branch) return { ok: false, error: 'ไม่ระบุสาขา' };
+    const d = p.data || {};
+    const num = v => (v === '' || v == null || isNaN(Number(v))) ? null : Number(v);
+    const row = { branch_id: branch, period };
+    let hasGoal = false;
+    GOAL_KEYS.forEach(k => {
+      const gk = 'g_' + k, ak = 'a_' + k;
+      if (gk in d) { row[gk] = num(d[gk]); if (row[gk] != null) hasGoal = true; }
+      if (ak in d) row[ak] = num(d[ak]);
+    });
+    row.note = String(p.note || '').slice(0, 500);
+    row.overridden = (p.overridden && typeof p.overridden === 'object') ? p.overridden : {};
+    row.updated_at = new Date().toISOString();
+    row.updated_by = _goalWho(g.actor);
+    try {
+      const { data: cur, error: e0 } = await sb().from('branch_goals')
+        .select('goal_filled_at,goal_filled_by').eq('branch_id', branch).eq('period', period).maybeSingle();
+      if (e0) return await _goalMissing(e0);
+      if (hasGoal && (!cur || !cur.goal_filled_at)) {
+        row.goal_filled_at = row.updated_at;
+        row.goal_filled_by = row.updated_by;
+      }
+      const { error } = await sb().from('branch_goals').upsert(row, { onConflict: 'branch_id,period' });
+      if (error) return await _goalMissing(error);
+    } catch (e) { return await _goalMissing(e); }
+    await logAct('บันทึกเป้าหมายรายเดือน', null, branch + ' · ' + period);
+    return { ok: true };
+  }
+
+  // ป็อปอัพ ผจก.: เดือนนี้ลงเป้าหรือยัง
+  async function hrGoalsDue(p, auth) {
+    p = p || {};
+    const g = await _apGate(auth); if (g.err) return { ok: false, error: g.err };
+    if (g.actor.role !== 'mgr') return { ok: true, due: false };
+    const period = _goalMonth(null), today = bkkToday();
+    try {
+      const { data, error } = await sb().from('branch_goals').select('goal_filled_at')
+        .eq('branch_id', g.actor.branch_id).eq('period', period).maybeSingle();
+      if (error) return { ok: true, due: false };          // ยังไม่ได้ติดตั้ง → ไม่ต้องกวน
+      const due = !(data && data.goal_filled_at);
+      return { ok: true, due, period, day: Number(today.slice(8, 10)) || 1 };
+    } catch (e) { return { ok: true, due: false }; }
+  }
+
+  // สำนักงาน: เดือนนี้สาขาไหนลงเป้าแล้ว
+  async function hrGoalsStatus(p, auth) {
+    p = p || {};
+    const g = await _apGate(auth); if (g.err) return { ok: false, error: g.err };
+    if (g.actor.role === 'mgr') return { ok: false, error: 'หน้าสรุปนี้เป็นของสำนักงาน' };
+    const period = _goalMonth(p.period);
+    try {
+      const [br, gr] = await Promise.all([
+        sb().from('branches').select('branch_id,name'),
+        sb().from('branch_goals').select('branch_id,goal_filled_at,goal_filled_by,updated_at').eq('period', period),
+      ]);
+      if (gr.error) return await _goalMissing(gr.error);
+      const by = {}; (gr.data || []).forEach(x => { by[x.branch_id] = x; });
+      const rows = (br.data || []).map(b => ({
+        branch_id: b.branch_id, branch_name: b.name,
+        filled_at: (by[b.branch_id] && by[b.branch_id].goal_filled_at) || null,
+        filled_by: (by[b.branch_id] && by[b.branch_id].goal_filled_by) || '',
+      }));
+      return { ok: true, period, rows };
+    } catch (e) { return await _goalMissing(e); }
+  }
+
+  async function hrGoalsDefaultsSave(p, auth) {
+    p = p || {};
+    const g = await _apGate(auth); if (g.err) return { ok: false, error: g.err };
+    if (g.actor.role === 'mgr') return { ok: false, error: 'ค่าตั้งต้นเป็นสิทธิ์ของสำนักงาน' };
+    const d = p.data || {};
+    const num = v => (v === '' || v == null || isNaN(Number(v))) ? null : Number(v);
+    const clean = {};
+    GOAL_KEYS.forEach(k => { const v = num(d['g_' + k]); if (v != null) clean['g_' + k] = v; });
+    try {
+      const { error } = await sb().from('branch_goal_defaults').upsert(
+        { id: 1, data: clean, updated_at: new Date().toISOString(), updated_by: 'สนง.ใหญ่ (HR)' },
+        { onConflict: 'id' });
+      if (error) return await _goalMissing(error);
+    } catch (e) { return await _goalMissing(e); }
+    await logAct('บันทึกค่าตั้งต้นเป้าหมายรายเดือน', null, Object.keys(clean).length + ' ช่อง');
+    return { ok: true };
   }
 
   async function hrPositionsList() {
