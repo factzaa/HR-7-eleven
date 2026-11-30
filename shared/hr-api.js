@@ -478,6 +478,7 @@
         case 'hr_shift_submits':     return await hrShiftSubmits(p);
         case 'hr_checkout_override': return await hrCheckoutOverride(p);
         case 'hr_checkout_override_list': return await hrCheckoutOverrideList(p);
+        case 'hr_checkout_override_report': return await hrCheckoutOverrideReport(p.data, p);
         case 'hr_taskdef_sample_add': return await hrTaskDefSampleAdd(p);
         case 'hr_taskdef_sample_del': return await hrTaskDefSampleDel(p);
         case 'hr_task_assign':       return await hrTaskAssign(p.data);
@@ -7984,13 +7985,133 @@
     if (a.role === 'mgr' && String(emp.branch_id || '') !== String(a.branch_id || ''))
       return { ok: false, error: 'พนักงานคนนี้ไม่ได้อยู่สาขาของคุณ' };
     const day = String(p.date || '') || bkkToday();
-    const row = { work_date: day, branch_id: emp.branch_id || null, shift_id: (p.shift_id || null),
+    // ★ 30 พ.ย. 69 — ของเดิมช่องกะว่างทุกแถว เพราะหน้าเว็บไม่เคยส่ง shift_id มา
+    //   หาให้เองจากที่ลงเวลาไว้วันนั้น ถ้าไม่มีก็ดูจากตารางเวร → ตรวจย้อนหลังได้ว่าออกก่อนเลิกกะกี่นาที
+    let shiftId = p.shift_id || null;
+    if (!shiftId) {
+      try {
+        const { data: at } = await sb().from('attendance').select('shift_id')
+          .eq('emp_id', emp.emp_id).eq('work_date', day).maybeSingle();
+        if (at && at.shift_id) shiftId = at.shift_id;
+        else {
+          const { data: sc } = await sb().from('schedules').select('shift_id')
+            .eq('emp_id', emp.emp_id).eq('work_date', day).maybeSingle();
+          if (sc && sc.shift_id) shiftId = sc.shift_id;
+        }
+      } catch (e) { /* หาไม่เจอก็ปล่อยว่าง ไม่ขวางการอนุมัติ */ }
+    }
+    const row = { work_date: day, branch_id: emp.branch_id || null, shift_id: shiftId,
       emp_id: emp.emp_id, emp_name: emp.nickname || emp.name, reason,
       granted_by: a.emp_id || 'HR', granted_name: a.name || 'สำนักงาน (HR)' };
     const { error } = await sb().from('checkout_overrides').upsert(row, { onConflict: 'work_date,emp_id' });
     if (error) throw error;
     await logAct('ให้สิทธิออกงานฉุกเฉิน', emp.emp_id, (emp.nickname || emp.name) + ' · ' + reason);
     return { ok: true, emp_name: emp.nickname || emp.name };
+  }
+
+  // ★ 30 พ.ย. 69 — สรุปการให้สิทธิออกงานก่อนเวลาแบบย้อนหลังเป็นช่วงวัน
+  //   ของเดิมดูได้ทีละวันเท่านั้น จะตรวจ 3 เดือนต้องกดไล่ทีละวัน
+  //   ตัวนี้รวมให้ทั้งช่วง + เทียบกับเวลาเลิกกะจริง บอกว่าออกก่อนไปกี่นาที
+  function _coMin(t) {
+    const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
+    return m ? (Number(m[1]) * 60 + Number(m[2])) : null;
+  }
+  // เวลาออกจริง (HH:MM ไทย) เทียบกับเวลาเลิกกะ — กะข้ามคืนคิดถูก
+  function _coEarlyMin(checkoutTs, endTime, startTime) {
+    const end = _coMin(endTime), st = _coMin(startTime);
+    if (end == null || !checkoutTs) return null;
+    let out;
+    try {
+      const d = new Date(checkoutTs);
+      if (isNaN(d)) return null;
+      const bkk = new Date(d.getTime() + 7 * 3600000);
+      out = bkk.getUTCHours() * 60 + bkk.getUTCMinutes();
+    } catch (e) { return null; }
+    let e2 = end, o2 = out;
+    if (st != null && end <= st) {                 // กะข้ามคืน เช่น 21:30–07:30
+      e2 = end + 1440;
+      if (out <= st) o2 = out + 1440;              // ออกหลังเที่ยงคืน
+    }
+    const diff = e2 - o2;
+    return (diff > -720 && diff < 1440) ? Math.round(diff) : null;
+  }
+
+  async function hrCheckoutOverrideReport(p, auth) {
+    p = p || {};
+    const a = await _tsActor(auth || p);
+    if (a.role === 'invalid') return { ok: false, error: 'PIN ไม่ถูกต้อง' };
+    const today = bkkToday();
+    const end = String(p.end || '') || today;
+    const start = String(p.start || '') || addDays(end, -29);
+    if (start > end) return { ok: false, error: 'ช่วงวันที่ไม่ถูกต้อง' };
+    const branch = (a.role === 'mgr') ? a.branch_id : String(p.branch || '');
+    let ovs;
+    try {
+      let q = sb().from('checkout_overrides').select('*')
+        .gte('work_date', start).lte('work_date', end).order('work_date', { ascending: false });
+      if (branch) q = q.eq('branch_id', branch);
+      const { data, error } = await q;
+      if (error) throw error;
+      ovs = data || [];
+    } catch (e) { return { ok: false, error: (e && e.message) || 'อ่านข้อมูลไม่สำเร็จ' }; }
+
+    const ids = [...new Set(ovs.map(x => String(x.emp_id)).filter(Boolean))];
+    const days = [...new Set(ovs.map(x => x.work_date))];
+    let sch = [], att = [], shifts = [], brs = [];
+    if (ovs.length) {
+      try {
+        const [s1, s2, s3, s4] = await Promise.all([
+          sb().from('schedules').select('emp_id,work_date,shift_id').in('emp_id', ids).in('work_date', days),
+          sb().from('attendance').select('emp_id,work_date,shift_id,check_in,check_out').in('emp_id', ids).in('work_date', days),
+          sb().from('shifts').select('shift_id,name,start_time,end_time'),
+          sb().from('branches').select('branch_id,name'),
+        ]);
+        sch = s1.data || []; att = s2.data || []; shifts = s3.data || []; brs = s4.data || [];
+      } catch (e) { /* ขาดบางส่วนก็ยังแสดงรายการหลักได้ */ }
+    }
+    const shBy = {}; shifts.forEach(s => { shBy[s.shift_id] = s; });
+    const bn = {}; brs.forEach(b => { bn[b.branch_id] = b.name; });
+    const schBy = {}; sch.forEach(x => { schBy[x.emp_id + '|' + x.work_date] = x.shift_id; });
+    const attBy = {}; att.forEach(x => { attBy[x.emp_id + '|' + x.work_date] = x; });
+
+    const rows = ovs.map(x => {
+      const k = String(x.emp_id) + '|' + x.work_date;
+      const at = attBy[k] || null;
+      const shId = x.shift_id || (at && at.shift_id) || schBy[k] || null;
+      const sh = shId ? shBy[shId] : null;
+      const outAt = x.used_at || (at && at.check_out) || null;
+      const early = sh ? _coEarlyMin(outAt, sh.end_time, sh.start_time) : null;
+      return {
+        id: x.id, work_date: x.work_date,
+        branch_id: x.branch_id || '', branch_name: bn[x.branch_id] || x.branch_id || '—',
+        emp_id: x.emp_id, emp_name: x.emp_name || x.emp_id,
+        reason: x.reason || '', granted_by: x.granted_by || '', granted_name: x.granted_name || x.granted_by || '—',
+        granted_at: x.granted_at || null,
+        shift_id: shId || '', shift_name: sh ? (sh.name || shId) : '',
+        shift_end: sh ? (sh.end_time || '') : '',
+        used_at: x.used_at || null,
+        check_out: (at && at.check_out) || null,
+        no_checkout: !x.used_at && !(at && at.check_out),      // ★ ปลดสิทธิ์แล้วแต่ไม่มีการสแกนออกเลย
+        early_min: early,
+      };
+    });
+    const cnt = (o, k) => { o[k] = (o[k] || 0) + 1; };
+    const eC = {}, gC = {}, bC = {}, mC = {};
+    rows.forEach(r => { cnt(eC, r.emp_name); cnt(gC, r.granted_name); cnt(bC, r.branch_name); cnt(mC, String(r.work_date).slice(0, 7)); });
+    const top = o => Object.keys(o).map(k => ({ name: k, n: o[k] })).sort((x, y) => y.n - x.n);
+    return {
+      ok: true, start, end, branch, rows,
+      summary: {
+        total: rows.length,
+        no_checkout: rows.filter(r => r.no_checkout).length,
+        by_emp: top(eC), by_granter: top(gC), by_branch: top(bC), by_month: top(mC),
+        avg_early: (() => {
+          const v = rows.map(r => r.early_min).filter(n => typeof n === 'number');
+          return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+        })(),
+      },
+      is_hq: a.role !== 'mgr',
+    };
   }
 
   async function hrCheckoutOverrideList(p) {
