@@ -507,6 +507,20 @@
   .ivc-qm{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:9px}
   .ivc-del{background:#fee2e2;color:#b91c1c;border:1.5px solid #fecaca}
   .iv-diag{white-space:pre-wrap;text-align:left;font-size:11.5px;line-height:1.65;color:var(--muted);background:#f7faf8;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  /* ★ 30 พ.ย. 69 — สรุปสิทธิออกงานก่อนเวลา */
+  .sx-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .sx-kpi{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px 14px}
+  .sx-kpi.warn{background:#fff4e0;border-color:#f3d38a}
+  .sx-kpi .lbl{font-size:12px;color:var(--muted)}
+  .sx-kpi .val{font-size:23px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
+  .sx-kpi .val .sm{font-size:13px;font-weight:500;color:var(--muted)}
+  tr.sx-bad td{background:#fff4e0}
+  .sx-cols{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px}
+  .sx-col{flex:1;min-width:190px}
+  .sx-h{font-size:12px;font-weight:800;letter-spacing:.3px;color:var(--muted);text-transform:uppercase;margin-bottom:5px}
+  .sx-li{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 0;border-bottom:1px dashed var(--line)}
+  .sx-li b{font-variant-numeric:tabular-nums;white-space:nowrap}
+  @media print{ #sxsub,.toolbar{display:none} }
   /* ★ 29 พ.ย. 69 — เป้าหมายรายเดือน */
   .goal-tb td{vertical-align:middle}
   .goal-in{font-variant-numeric:tabular-nums}
@@ -3534,7 +3548,13 @@ function mrNav(d){
     <button class="btn btn-sec btn-sm" id="sx_today">วันนี้</button>
     <select id="sx_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></select>
   </div>
+  <!-- ★ 30 พ.ย. 69 — แยก 2 แผง: รายวัน (ของเดิม) · สรุปย้อนหลังเป็นช่วงวัน -->
+  <div class="shsub" id="sxsub">
+    <button class="shsub-b on" type="button" data-sxpan="day">รายวัน</button>
+    <button class="shsub-b" type="button" data-sxpan="sum">สรุปย้อนหลัง</button>
+  </div>
   <div id="mt_exit"></div>
+  <div id="sx_sum" style="display:none"></div>
 </div>
 
 <div id="view_attnedit" class="container" style="display:none">
@@ -14061,6 +14081,127 @@ function sxWire(){
     }
   }
 }
+// ★ 30 พ.ย. 69 — สรุปการให้สิทธิออกงานก่อนเวลาแบบย้อนหลัง (ของเดิมดูได้ทีละวัน)
+function sxEnter(){
+  document.querySelectorAll('#sxsub .shsub-b').forEach(b => {
+    if(b.dataset.wired !== '1'){ b.dataset.wired = '1'; b.onclick = () => sxPan(b.dataset.sxpan); }
+  });
+  sxPan(SX_PAN || 'day');
+}
+let SX_PAN = 'day', SX_SUM = null;
+function sxPan(name){
+  SX_PAN = name;
+  document.querySelectorAll('#sxsub .shsub-b').forEach(b => b.classList.toggle('on', b.dataset.sxpan === name));
+  const day = (name === 'day');
+  $('mt_exit').style.display = day ? '' : 'none';
+  $('sx_sum').style.display  = day ? 'none' : '';
+  ['sx_prev','sx_date','sx_next','sx_today','sx_branch'].forEach(id => {
+    const el = $(id); if(!el) return;
+    if(id === 'sx_branch' && MGR_MODE){ el.style.display = 'none'; return; }
+    el.style.display = day ? '' : 'none';
+  });
+  if(day) loadExitOverrides(); else sxSumLoad();
+}
+// บวก/ลบวันแบบ UTC ล้วน — ถ้าใช้ new Date('...T00:00:00') จะถูกอ่านเป็นเวลาท้องถิ่น
+// แล้ว toISOString() แปลงกลับเป็น UTC ทำให้ร่นไปอีก 1 วัน (เวลาไทย +7)
+function sxShiftDay(base, n){
+  const d = new Date(String(base) + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0,10);
+}
+function sxMonthAgo(){ return sxShiftDay(bkkTodayStr(), -29); }
+function sxEarlyText(n){
+  if(typeof n !== 'number') return null;
+  if(n <= 0) return 'ครบกะ';
+  const h = Math.floor(n/60), m = n%60;
+  return (h ? (h + ' ชม') : '') + (h && m ? ' ' : '') + (m ? (m + ' นาที') : (h ? '' : '0 นาที'));
+}
+async function sxSumLoad(){
+  const box = $('sx_sum'); if(!box) return;
+  const s = ($('sxs_from') && $('sxs_from').value) || sxMonthAgo();
+  const e = ($('sxs_to') && $('sxs_to').value) || bkkTodayStr();
+  const br = MGR_MODE ? MGR_BRANCH : (($('sxs_branch') && $('sxs_branch').value) || '');
+  box.innerHTML = sxSumBarHTML(s, e, br) + '<div class="empty">กำลังโหลด…</div>';
+  sxSumWire();
+  let r; try{ r = await post({ action:'hr_checkout_override_report', ...authBody(), data:{ start:s, end:e, branch:br } }); }catch(ex){ r = null; }
+  if(!r || !r.ok){
+    box.innerHTML = sxSumBarHTML(s, e, br) + '<div class="card"><div class="card-b"><div class="empty">'
+      + esc((r && r.error) || 'โหลดไม่สำเร็จ') + '</div></div></div>';
+    sxSumWire(); return;
+  }
+  SX_SUM = r;
+  box.innerHTML = sxSumBarHTML(s, e, br) + sxSumHTML(r);
+  sxSumWire();
+}
+function sxSumBarHTML(s, e, br){
+  return '<div class="card" style="margin-bottom:12px"><div class="card-b" style="display:flex;gap:9px;flex-wrap:wrap;align-items:center">'
+    + '<label style="font-size:12.5px;color:var(--muted)">ตั้งแต่</label>'
+    + '<input id="sxs_from" type="date" value="'+esc(s)+'" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">'
+    + '<label style="font-size:12.5px;color:var(--muted)">ถึง</label>'
+    + '<input id="sxs_to" type="date" value="'+esc(e)+'" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">'
+    + (MGR_MODE ? '' : ('<select id="sxs_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">'
+        + '<option value="">ทุกสาขา</option>'
+        + (DATA.branches||[]).map(b => '<option value="'+esc(b.branch_id)+'"'+(b.branch_id===br?' selected':'')+'>'+esc(b.name)+'</option>').join('')
+        + '</select>'))
+    + '<button class="btn btn-pri btn-sm" id="sxs_go">แสดง</button>'
+    + '<span style="flex:1"></span>'
+    + '<button class="btn btn-sec btn-sm" id="sxs_90">ย้อน 90 วัน</button>'
+    + '<button class="btn btn-sec btn-sm" id="sxs_print">🖨 พิมพ์</button>'
+    + '</div></div>';
+}
+function sxSumHTML(r){
+  const m = r.summary, rows = r.rows || [];
+  if(!rows.length) return '<div class="card"><div class="card-b"><div class="empty">ช่วงนี้ไม่มีการให้สิทธิออกงานก่อนเวลาเลย</div></div></div>';
+  let h = '<div class="sx-kpis">'
+    + '<div class="sx-kpi"><div class="lbl">ให้สิทธิทั้งหมด</div><div class="val">'+m.total+'<span class="sm"> ครั้ง</span></div></div>'
+    + '<div class="sx-kpi'+(m.no_checkout?' warn':'')+'"><div class="lbl">ไม่มีบันทึกออกงาน</div><div class="val">'+m.no_checkout+'<span class="sm"> ครั้ง</span></div></div>'
+    + '<div class="sx-kpi"><div class="lbl">ออกก่อนเลิกกะเฉลี่ย</div><div class="val">'+(m.avg_early!=null?(sxEarlyText(m.avg_early)||'—'):'—')+'</div></div>'
+    + '</div>';
+  if(m.no_checkout) h += '<div class="iv-note3" style="margin-bottom:10px">มี <b>'+m.no_checkout+' ครั้ง</b> ที่ปลดสิทธิ์ให้แล้วแต่ไม่มีการสแกนออกงาน '
+    + '— ชั่วโมงทำงานวันนั้นอาจไม่ถูกต้อง ควรไปตรวจที่เมนู <b>ปรับปรุงเวลา</b></div>';
+
+  h += '<div class="card"><div class="card-b">'
+    + '<div class="jd-scroll"><table class="jd-tb"><thead><tr>'
+    + '<th style="width:86px">วันที่</th><th>พนักงาน</th><th style="width:96px">กะ</th>'
+    + '<th style="width:104px">ออกก่อน</th><th>เหตุผล</th><th style="width:104px">อนุมัติโดย</th></tr></thead><tbody>';
+  rows.forEach(x => {
+    h += '<tr'+(x.no_checkout?' class="sx-bad"':'')+'>'
+      + '<td>'+esc(beDate(x.work_date))+(r.branch?'':'<div class="jd-n">'+esc(String(x.branch_name).replace('สาขา ',''))+'</div>')+'</td>'
+      + '<td><b>'+esc(x.emp_name)+'</b><div class="jd-n">'+esc(x.emp_id)+'</div></td>'
+      + '<td>'+(x.shift_name?esc(x.shift_name):'<span class="jd-n">ไม่ระบุ</span>')
+        +(x.shift_end?('<div class="jd-n">เลิก '+esc(String(x.shift_end).slice(0,5))+'</div>'):'')+'</td>'
+      + '<td>'+(x.no_checkout
+          ? '<span class="pill warn" style="font-size:11px;padding:2px 8px">ไม่มีบันทึก</span>'
+          : (sxEarlyText(x.early_min) ? ('<b>'+esc(sxEarlyText(x.early_min))+'</b>') : '<span class="jd-n">—</span>'))
+        + (x.used_at||x.check_out ? ('<div class="jd-n">ออก '+esc(fmtDT(x.used_at||x.check_out))+'</div>') : '')+'</td>'
+      + '<td style="white-space:normal;line-height:1.5">'+esc(x.reason||'—')+'</td>'
+      + '<td>'+esc(x.granted_name)+'<div class="jd-n">'+esc(fmtDT(x.granted_at))+'</div></td></tr>';
+  });
+  h += '</tbody></table></div>';
+
+  const list = (title, arr, unit) => '<div class="sx-col"><div class="sx-h">'+title+'</div>'
+    + arr.slice(0,8).map(x => '<div class="sx-li"><span>'+esc(x.name)+'</span><b>'+x.n+' '+unit+'</b></div>').join('')
+    + (arr.length>8?'<div class="jd-n">และอีก '+(arr.length-8)+' รายการ</div>':'') + '</div>';
+  h += '<div class="sx-cols">'
+    + list('บ่อยสุด รายคน', m.by_emp, 'ครั้ง')
+    + list('ผู้อนุมัติ', m.by_granter, 'ครั้ง')
+    + (r.branch ? '' : list('รายสาขา', m.by_branch, 'ครั้ง'))
+    + '</div>';
+  h += '<div class="jd-n" style="margin-top:10px;line-height:1.7">'
+    + '"ออกก่อน" คิดจากเวลาสแกนออกจริงเทียบกับเวลาเลิกกะที่ลงตารางไว้ · แถวพื้นส้มคือปลดสิทธิ์แล้วแต่ไม่มีการสแกนออก</div>';
+  h += '</div></div>';
+  return h;
+}
+function sxSumWire(){
+  if($('sxs_go')) $('sxs_go').onclick = sxSumLoad;
+  if($('sxs_print')) $('sxs_print').onclick = () => window.print();
+  if($('sxs_90')) $('sxs_90').onclick = () => {
+    $('sxs_from').value = sxShiftDay(bkkTodayStr(), -89);
+    $('sxs_to').value = bkkTodayStr();
+    sxSumLoad();
+  };
+}
+
 async function loadExitOverrides(){
   const box=$('mt_exit'); if(!box) return;
   sxWire();
@@ -14846,7 +14987,7 @@ showTab = function(name){
   else if(name==='lineFeed'){ loadLineFeed(); }
   else if(name==='exams'){ loadExams(); }
   else if(name==='attnedit'){ loadAttnEdit(); }
-  else if(name==='shiftexit'){ loadExitOverrides(); }
+  else if(name==='shiftexit'){ sxEnter(); }
   else if(name==='salesDash'){ loadSalesDash(); }
   else if(name==='auditDash'){ qsInit(); }
   else if(name==='stock'){ stkInit(); }
