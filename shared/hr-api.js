@@ -4954,12 +4954,27 @@
 
   // ---------- LINE กลุ่มสาขา (ฟีดข้อความขาเข้า) ----------
   async function hrLineFeed(p) {
+    p = p || {};
     const hours = Math.min(Math.max(Number(p.hours) || 48, 1), 24 * 30);
     const limit = Math.min(Math.max(Number(p.limit) || 120, 1), 400);
-    const sinceIso = new Date(Date.now() - hours * 3600 * 1000).toISOString();
+    // ★ 1 ธ.ค. 69 — ค้นตามวันที่ได้ (ของเดิมย้อนหลังได้แค่ 24 ชม./2/3/7 วันจากตอนนี้)
+    //   ใส่ start (และ end) เป็น YYYY-MM-DD → อ่านเป็นเวลาไทยทั้งวัน 00:00–23:59
+    const _d10 = v => String(v || '').slice(0, 10);
+    const useRange = /^\d{4}-\d{2}-\d{2}$/.test(_d10(p.start));
+    let startD = '', endD = '', sinceIso, untilIso = null;
+    if (useRange) {
+      startD = _d10(p.start);
+      endD = /^\d{4}-\d{2}-\d{2}$/.test(_d10(p.end)) ? _d10(p.end) : startD;
+      if (endD < startD) { const t = startD; startD = endD; endD = t; }
+      sinceIso = startD + 'T00:00:00+07:00';
+      untilIso = endD + 'T23:59:59.999+07:00';
+    } else {
+      sinceIso = new Date(Date.now() - hours * 3600 * 1000).toISOString();
+    }
     let q = sb().from('line_messages')
       .select('id,sent_at,branch_id,group_id,display_name,msg_type,text,media_url,category,msg_class')
       .gte('sent_at', sinceIso).order('sent_at', { ascending: false }).limit(limit);
+    if (untilIso) q = q.lte('sent_at', untilIso);
     if (p.branch_id) q = q.eq('branch_id', String(p.branch_id));
     if (p.category) q = q.eq('category', String(p.category));
     const [{ data: msgs, error }, { data: brs }, { data: gls }] = await Promise.all([
@@ -4975,7 +4990,7 @@
       text: m.text || '', media_url: m.media_url || '',
       category: m.category || '', msg_class: m.msg_class || '',
     }));
-    return { ok: true, rows, hours };
+    return { ok: true, rows, hours, start: startD, end: endD, limit, capped: (msgs || []).length >= limit };
   }
   async function hrLineGroups() {
     const [{ data: gs }, { data: brs }] = await Promise.all([
