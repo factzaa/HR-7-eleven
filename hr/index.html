@@ -2116,8 +2116,15 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
     <h3 style="flex:1;font-size:15px;font-weight:600;min-width:180px"><svg class="ei" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.4 9 9 0 0 1-3.9-.9L3 20l1.3-3.9a8.4 8.4 0 0 1-1-4A8.38 8.38 0 0 1 12 3.6a8.38 8.38 0 0 1 9 7.9z"/></svg> ฟีดกลุ่มไลน์สาขา</h3>
     <select id="lf_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"><option value="">ทุกสาขา</option></select>
     <select id="lf_hours" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
-      <option value="24">24 ชม.</option><option value="48" selected>2 วัน</option><option value="72">3 วัน</option><option value="168">7 วัน</option>
+      <option value="24">24 ชม.</option><option value="48" selected>2 วัน</option><option value="72">3 วัน</option><option value="168">7 วัน</option><option value="720">30 วัน</option><option value="range">เลือกวันที่…</option>
     </select>
+    <!-- ★ 1 ธ.ค. 69 — ค้นหาตามวันที่ -->
+    <span id="lf_range" style="display:none;gap:7px;align-items:center;flex-wrap:wrap">
+      <input id="lf_from" type="date" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
+      <span style="color:var(--muted);font-size:13px">ถึง</span>
+      <input id="lf_to" type="date" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
+      <button class="btn btn-sec btn-sm" id="lf_today">วันนี้</button>
+    </span>
     <select id="lf_cat" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"><option value="">ทุกหมวด (ซ่อนระบบ/ภาพ)</option><option value="sales">ยอดขาย</option><option value="task">ส่งงาน</option><option value="audit">ตรวจร้าน/ออดิต</option><option value="announce">ประกาศ</option><option value="issue">ปัญหา/ด่วน</option><option value="handover">รับส่งผลัด</option><option value="general">ทั่วไป (คุย)</option><option value="photo">ภาพ</option><option value="system">ระบบ LINE</option></select>
     <label class="check" style="font-size:13px"><input type="checkbox" id="lf_urgent"> เฉพาะเรื่องด่วน</label>
     <button class="btn btn-sec btn-sm" id="lf_manage"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> จัดการกลุ่ม</button>
@@ -20329,7 +20336,14 @@ function qaTab(name){
 // ========== LINE ฟีดกลุ่มสาขา ==========
 const LF_URGENT=["ปิดร้าน","ปิดสาขา","ของขาด","สินค้าขาด","ของหมด","สต๊อกหมด","ไฟดับ","ไฟไหม้","น้ำท่วม","น้ำรั่ว","ตู้แช่","ตู้เสีย","เครื่องเสีย","ระบบล่ม","เน็ตล่ม","ด่วน","ฉุกเฉิน","ทะเลาะ","วิวาท","ต่อยกัน","ขโมย","ของหาย","เงินหาย","เงินขาด","อุบัติเหตุ","รถชน","บาดเจ็บ","ป่วย","ลาป่วย","ลากะทันหัน","ไม่มาทำงาน","ขาดงาน","ร้องเรียน","ลูกค้าโวย","ตำรวจ","หนี","ลาออก"];
 function lfFlags(t){ const s=String(t||''); return LF_URGENT.filter(k=>s.includes(k)); }
-let LF_ROWS=[];
+let LF_ROWS=[], LF_META=null;
+// ★ 1 ธ.ค. 69 — โหมดค้นตามวันที่
+function lfRangeOn(){ return $('lf_hours') && $('lf_hours').value==='range'; }
+function lfSyncRange(){
+  const on=lfRangeOn(), box=$('lf_range'); if(!box) return;
+  box.style.display = on ? 'inline-flex' : 'none';
+  if(on && !$('lf_from').value){ $('lf_from').value=bkkTodayStr(); $('lf_to').value=bkkTodayStr(); }
+}
 async function loadLineFeed(){
   if($('lf_branch') && $('lf_branch').options.length<=1){
     $('lf_branch').innerHTML='<option value="">ทุกสาขา</option>'+(DATA.branches||[]).map(b=>`<option value="${esc(b.branch_id)}">${esc(b.name)}</option>`).join('');
@@ -20337,17 +20351,29 @@ async function loadLineFeed(){
   if(!$('lf_body').dataset.wired){
     $('lf_refresh').onclick=loadLineFeed;
     $('lf_branch').onchange=loadLineFeed;
-    $('lf_hours').onchange=loadLineFeed;
+    $('lf_hours').onchange=()=>{ lfSyncRange(); loadLineFeed(); };
+    $('lf_from').onchange=loadLineFeed;
+    $('lf_to').onchange=()=>{ if($('lf_from').value && $('lf_to').value < $('lf_from').value) $('lf_from').value=$('lf_to').value; loadLineFeed(); };
+    $('lf_today').onclick=()=>{ $('lf_from').value=bkkTodayStr(); $('lf_to').value=bkkTodayStr(); loadLineFeed(); };
     $('lf_cat').onchange=loadLineFeed;
     $('lf_urgent').onchange=renderLineFeed;
-    $('lf_ask').onclick=()=>{ const bn=$('lf_branch').selectedOptions[0]?.textContent||'ทุกสาขา'; const h=$('lf_hours').value; if(typeof window.openAsstPop==='function') window.openAsstPop(); if(typeof asstAsk==='function') setTimeout(()=>asstAsk('สรุปความเคลื่อนไหว/ข่าวจากกลุ่มไลน์สาขา '+bn+' ย้อนหลัง '+h+' ชั่วโมง เน้นเรื่องด่วนที่ต้องรีบดู'),120); };
+    $('lf_ask').onclick=()=>{ const bn=$('lf_branch').selectedOptions[0]?.textContent||'ทุกสาขา';
+      const span = lfRangeOn() ? ('วันที่ '+beDate($('lf_from').value)+(($('lf_to').value&&$('lf_to').value!==$('lf_from').value)?(' ถึง '+beDate($('lf_to').value)):''))
+                               : ('ย้อนหลัง '+$('lf_hours').value+' ชั่วโมง');
+      if(typeof window.openAsstPop==='function') window.openAsstPop();
+      if(typeof asstAsk==='function') setTimeout(()=>asstAsk('สรุปความเคลื่อนไหว/ข่าวจากกลุ่มไลน์สาขา '+bn+' '+span+' เน้นเรื่องด่วนที่ต้องรีบดู'),120); };
     $('lf_manage').onclick=()=>{ const el=$('lf_groups'); if(el.style.display==='none'){ el.style.display=''; loadLineGroupsManage(); } else el.style.display='none'; };
     $('lf_body').dataset.wired='1';
   }
   $('lf_body').innerHTML='<div class="empty">กำลังโหลด…</div>';
-  const r=await post({ action:'hr_line_feed', password:pwd, branch_id:$('lf_branch').value||'', hours:Number($('lf_hours').value)||48, category:$('lf_cat')?$('lf_cat').value:'' });
+  lfSyncRange();
+  const body={ action:'hr_line_feed', password:pwd, branch_id:$('lf_branch').value||'',
+    category:$('lf_cat')?$('lf_cat').value:'' };
+  if(lfRangeOn()){ body.start=$('lf_from').value; body.end=$('lf_to').value||$('lf_from').value; body.limit=400; }
+  else body.hours=Number($('lf_hours').value)||48;
+  const r=await post(body);
   if(!r.ok){ $('lf_body').innerHTML='<div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div>'; return; }
-  LF_ROWS=r.rows||[];
+  LF_ROWS=r.rows||[]; LF_META=r;
   // เตือนถ้ามีกลุ่มยังไม่ผูกสาขา
   try{ const g=await post({ action:'hr_line_groups', password:pwd }); const un=(g.rows||[]).filter(x=>!x.branch_id).length; $('lf_unmapped').textContent = un? ('มี '+un+' กลุ่มยังไม่ผูกสาขา — ตั้งค่าที่ จัดการสาขา → LINE Group ID'):''; }catch(e){}
   renderLineFeed();
@@ -21535,16 +21561,28 @@ async function lfImportFile(inp){
   if(r.ok){ toast('ok','นำเข้าแล้ว '+r.imported+' รายการ'); loadLineFeed(); loadLineGroupsManage(); }
   else toast('err',r.error||'นำเข้าไม่สำเร็จ');
 }
+// แถบสรุปผลการค้น — บอกช่วงที่ดูอยู่ และเตือนถ้าข้อความถูกตัดเพราะชนเพดาน
+function lfHeadHTML(n){
+  if(!lfRangeOn()) return '';
+  const f=$('lf_from').value, t=$('lf_to').value||f;
+  if(!f) return '';
+  const span = (t&&t!==f) ? (beDate(f)+' – '+beDate(t)) : beDate(f);
+  let h='<div class="card" style="margin-bottom:10px"><div class="card-b" style="padding:9px 13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px">'
+    +'<b>'+esc(span)+'</b><span class="muted">แสดง '+n+' ข้อความ</span>';
+  if(LF_META && LF_META.capped) h+='<span class="pill warn" style="font-size:11.5px;padding:2px 9px">ข้อความเยอะเกิน '+LF_META.limit+' — แสดงเฉพาะล่าสุด ลองแคบช่วงวันหรือเลือกสาขา</span>';
+  return h+'</div></div>';
+}
 function renderLineFeed(){
   const onlyU=$('lf_urgent')&&$('lf_urgent').checked;
   const catSel=$('lf_cat')?$('lf_cat').value:'';
   let rows=LF_ROWS.slice();
   if(!catSel) rows=rows.filter(m=>m.category!=='system'&&m.category!=='photo');   // ทุกหมวด = ซ่อนภาพ/ข้อความระบบ ให้ดูสะอาด
   if(onlyU) rows=rows.filter(m=>lfFlags(m.text).length);
-  if(!rows.length){ $('lf_body').innerHTML='<div class="card"><div class="card-b"><div class="empty">'+(onlyU?'ไม่มีเรื่องด่วนในช่วงนี้':'ยังไม่มีข้อความในช่วงนี้ (เก็บได้เฉพาะตั้งแต่เปิด webhook)')+'</div></div></div>'; return; }
+  const head = lfHeadHTML(rows.length);
+  if(!rows.length){ $('lf_body').innerHTML=head+'<div class="card"><div class="card-b"><div class="empty">'+(onlyU?'ไม่มีเรื่องด่วนในช่วงนี้':(lfRangeOn()?'ไม่มีข้อความในวันที่เลือก':'ยังไม่มีข้อความในช่วงนี้ (เก็บได้เฉพาะตั้งแต่เปิด webhook)'))+'</div></div></div>'; return; }
   const CATLBL={sales:['ยอดขาย','#16a34a','#dcfce7'],task:['ส่งงาน','#2563eb','#dbeafe'],audit:['ตรวจร้าน','#b45309','#fef3c7'],announce:['ประกาศ','#0891b2','#cffafe'],handover:['รับส่งผลัด','#7c3aed','#ede9fe'],issue:['ปัญหา','#dc2626','#fee2e2'],general:['ทั่วไป','#64748b','#f1f5f9'],photo:['ภาพ','#64748b','#f1f5f9'],system:['ระบบ','#94a3b8','#f1f5f9']};
   const CLSLBL={urgent:'⚠ เร่งด่วน',follow_up:'⏳ ต้องติดตาม',policy:'📋 นโยบาย',rule:'📕 ระเบียบ',cooperation:'🤝 ขอความร่วมมือ',procedure:'📖 ขั้นตอนปฏิบัติ',news:'📣 ข่าวสาร'};
-  $('lf_body').innerHTML=rows.map(m=>{
+  $('lf_body').innerHTML=head+rows.map(m=>{
     const fl=lfFlags(m.text);
     const t=String(m.sent_at).slice(0,16).replace('T',' ');
     const body = m.text ? esc(m.text) : (m.media_url?('<a href="'+esc(m.media_url)+'" target="_blank"><img src="'+esc(m.media_url)+'" style="max-width:160px;max-height:160px;border-radius:8px;display:block;margin-top:4px"></a>'):('['+esc(m.msg_type)+']'));
