@@ -6794,6 +6794,12 @@ function meFlagBox(m){
   if(sl.pct!=null&&sl.pct<sWarn) f.push({t:'ยอดขาย '+sl.pct+'% ของเป้า'+(sl.gap_day!=null?(' · ขาดเฉลี่ยวันละ '+plB(Math.abs(sl.gap_day))+' บาท'):''),c:'#dc2626'});
   else if(sl.pct!=null&&sl.pct<sGood) f.push({t:'ยอดขาย '+sl.pct+'% ยังไม่ถึงเป้า'+(sl.gap_day!=null?(' · ขาดเฉลี่ยวันละ '+plB(Math.abs(sl.gap_day))+' บาท'):''),c:'#b45309'});
   if((sl.skipped||[]).length) f.push({t:'ข้อมูลเป้ายอดขาย '+sl.skipped.length+' วันใช้เทียบไม่ได้ (กดที่หัวข้อยอดขายเพื่อดู)',c:'#64748b'});
+  // ★ 3 ธ.ค. 69 — เป้าในไลน์ไม่ตรงกับเป้าที่ลงไว้ต้นเดือน / ยังไม่ได้ลงเป้า
+  (sl.tgt_audit||[]).forEach(m=>{
+    if(m.level==='bad')  f.push({t:'เป้าในไลน์เดือน '+tgtMon(m.period)+' เชื่อไม่ได้ (ต่างจากเป้าที่ลงไว้ '+(m.diff_pct>=0?'+':'')+m.diff_pct+'%) — ไม่เอามาคิดคะแนนยอดขาย',c:'#dc2626'});
+    else if(m.days_missing) f.push({t:'ขาดรายงานยอดขาย '+m.days_missing+' วันในเดือน '+tgtMon(m.period)+' — ผลรวมต่ำกว่าเป้าโดยปริยาย',c:'#b45309'});
+    else if(m.level==='nogoal') f.push({t:'ยังไม่ได้ลงเป้ายอดขายเดือน '+tgtMon(m.period)+' — สอบทานเป้าในไลน์กับของจริงไม่ได้',c:'#64748b'});
+  });
   if(!f.length) return '';
   return '<div style="margin-top:11px;display:flex;gap:6px;flex-wrap:wrap">'
     +f.map(x=>'<span style="font-size:11.5px;font-weight:600;color:'+x.c+';background:'+(x.c==='#dc2626'?'#fef2f2':x.c==='#b45309'?'#fff7ed':'#f1f5f9')+';border:1px solid '+(x.c==='#dc2626'?'#fecaca':x.c==='#b45309'?'#fed7aa':'#e2e8f0')+';border-radius:8px;padding:4px 9px">'+esc(x.t)+'</span>').join('')
@@ -6993,6 +6999,8 @@ function meEvalDocHtml(m){
     +'<h3>ข้อมูลประกอบ</h3>'
     +'<table><tbody>'
       +'<tr><td style="width:150px">ผลตรวจร้าน QSSI</td><td>'+(q.value!=null?(q.value+'% (ตรวจ '+meThDate(q.date)+')'+(q.stale?' — เป็นผลตรวจก่อนรอบนี้':'')):'ยังไม่มีผลตรวจ')+(qHist?('<br><span style="font-size:11px;color:#555">ย้อนหลัง: '+qHist+'</span>'):'')+'</td></tr>'
+      +((sl.tgt_audit||[]).length?('<tr><td>สอบทานเป้ากับเป้าที่ลงไว้</td><td style="font-size:12px;line-height:1.7">'
+          +sl.tgt_audit.map(m=>'<b>'+esc(tgtMon(m.period))+'</b> — '+esc(m.why||'—')).join('<br>')+'</td></tr>'):'')
       +'<tr><td>ยอดขายเทียบเป้า</td><td>'+(sl.pct!=null?(
             'เฉลี่ยวันละ '+Number(sl.avg_sales_day||0).toLocaleString('th-TH')+' บาท · เป้าเฉลี่ยวันละ '+Number(sl.avg_target_day||0).toLocaleString('th-TH')+' บาท'
             +' ('+((sl.gap_day||0)>=0?'สูงกว่าเป้า ':'ต่ำกว่าเป้า ')+Number(Math.abs(sl.gap_day||0)).toLocaleString('th-TH')+' บาท/วัน)'
@@ -20606,6 +20614,55 @@ function sdsTab(name){
   if(name==='people') drawSalesPeople();
   if(name==='quality') drawSalesQuality();
 }
+// ★ 3 ธ.ค. 69 — แถบสอบทานเป้ายอดขาย
+//   เป้าที่พนักงานคีย์มาในไลน์ ตรงกับเป้าที่ ผจก. ลงไว้ตั้งแต่วันที่ 1 หรือไม่
+//   เป้าในไลน์ยังเป็นตัวเลขหลัก (CP ALL ให้เป้าต่างกันทุกวัน) · เป้าที่กรอกเป็นตัวตรวจ
+const TGT_LV={
+  ok:    {t:'เป้าตรงกัน',      bg:'#ecfdf5',bd:'#a7f3d0',fg:'#065f46'},
+  warn:  {t:'คลาดเล็กน้อย',    bg:'#fff7e6',bd:'#f3d9a4',fg:'#8a5a00'},
+  bad:   {t:'เป้าในไลน์เชื่อไม่ได้',bg:'#fef2f2',bd:'#fecaca',fg:'#991b1b'},
+  early: {t:'ยังตัดสินไม่ได้',  bg:'#f6f7f9',bd:'#e7e9ee',fg:'#4b5563'},
+  nogoal:{t:'ยังไม่ได้ลงเป้า',  bg:'#eff6ff',bd:'#bfdbfe',fg:'#1e3a8a'},
+};
+const TGT_RANK={bad:0,warn:1,nogoal:2,early:3,ok:4};
+const tgtMon=p=>{ const M=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const s=String(p||''); return /^\d{4}-\d{2}$/.test(s) ? (M[+s.slice(5,7)-1]+' '+((+s.slice(0,4)+543)%100)) : s; };
+const tgtDay=d=>{ const s=String(d||''); return /^\d{4}-\d{2}-\d{2}$/.test(s)?((+s.slice(8,10))+'/'+(+s.slice(5,7))):s; };
+
+// list = r.tgt_month (เรียงตามสาขา|เดือน) · goalMissing = ยังไม่ได้รัน branch_goals.sql
+function tgtBandHTML(list, goalMissing){
+  if(goalMissing) return '<div style="background:'+TGT_LV.nogoal.bg+';border:1px solid '+TGT_LV.nogoal.bd+';border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:'+TGT_LV.nogoal.fg+';line-height:1.75">'
+    +'<b>ยังสอบทานเป้ากับของจริงไม่ได้</b> — ต้องรันไฟล์ <b>supabase/branch_goals.sql</b> ใน Supabase ก่อน '
+    +'ตอนนี้ด่านตรวจเป้าเทียบได้แค่กับค่ากลางของเป้าในไลน์เอง ซึ่งจับการคีย์ต่ำทั้งเดือนไม่ได้</div>';
+  const L=(list||[]).slice().sort((a,b)=>(TGT_RANK[a.level]??9)-(TGT_RANK[b.level]??9)||String(a.branch_id).localeCompare(String(b.branch_id)));
+  if(!L.length) return '';
+  const worst=L[0].level, st=TGT_LV[worst]||TGT_LV.early;
+  const multi=L.length>1;
+  const line=m=>{
+    const s=TGT_LV[m.level]||TGT_LV.early;
+    const nums=(m.goal!=null&&m.expect!=null)
+      ? ('เป้าที่ลงไว้ช่วงนี้ <b>'+_thb(m.expect)+'</b> · เป้าในไลน์ <b>'+_thb(m.line)+'</b>'
+         +(m.diff!=null?(' · ต่าง <b>'+(m.diff>=0?'+':'−')+_thb(Math.abs(m.diff))+'</b>'
+             +(m.diff_pct!=null?(' ('+(m.diff_pct>=0?'+':'')+m.diff_pct+'%)'):'')):''))
+      : (m.goal!=null?('เป้าเดือน '+_thb(m.goal)):'ยังไม่มีเป้าเดือนให้เทียบ');
+    return '<div style="padding:6px 0;border-top:1px solid '+st.bd+'">'
+      +'<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:baseline">'
+      +'<span style="font-weight:700">'+esc(tgtMon(m.period))+(multi?(' · '+esc(m.branch_id)):'')+'</span>'
+      +'<span style="font-size:11px;border-radius:6px;padding:1px 7px;background:'+s.bg+';border:1px solid '+s.bd+';color:'+s.fg+'">'+s.t+'</span>'
+      +'<span style="color:inherit;opacity:.85">'+nums+'</span></div>'
+      +'<div style="font-size:11.5px;opacity:.9;line-height:1.65;margin-top:2px">'+esc(m.verdict||m.why||'')+'</div>'
+      +(m.days_missing?('<div style="font-size:11.5px;line-height:1.65">ขาดรายงาน <b>'+m.days_missing+' วัน</b>: '
+          +(m.missing_days||[]).map(tgtDay).join(', ')+(m.days_missing>(m.missing_days||[]).length?' …':'')
+          +' <span style="opacity:.8">— ผลรวมจึงต่ำกว่าเป้าโดยปริยาย ไม่ใช่เพราะสาขาทำยอดไม่ถึง</span></div>'):'')
+      +'</div>';
+  };
+  return '<div style="background:'+st.bg+';border:1px solid '+st.bd+';border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:'+st.fg+';line-height:1.7">'
+    +'<div style="font-weight:700;margin-bottom:2px">สอบทานเป้ากับเป้าที่ลงไว้ต้นเดือน</div>'
+    +'<div style="font-size:11.5px;opacity:.85">เป้ารายวันใช้ของที่คีย์มาในไลน์ (CP ALL ให้เป้าต่างกันทุกวัน) ส่วนเป้าที่ ผจก. ลงไว้วันที่ 1 ใช้เป็นตัวตรวจว่าเชื่อได้ไหม — '
+    +'เดือนที่ขึ้น <b>เชื่อไม่ได้</b> จะไม่ถูกนำไปคิด % ทำเป้า และข้อมูลเดิมไม่ถูกแก้</div>'
+    +L.map(line).join('')+'</div>';
+}
+
 async function drawSalesShift(){
   const box=$('sds_body'); box.innerHTML='<div class="empty">กำลังโหลด…</div>';
   const r=await post({ action:'hr_sales_shift', password:pwd, branch_id:$('sd_branch').value||'', start:$('sd_start').value, end:$('sd_end').value });
@@ -20629,8 +20686,13 @@ async function drawSalesShift(){
     const med={}; Object.keys(grp).forEach(k=>{ med[k]=sdMedian(grp[k]); });
     rows.forEach(x=>{
       const m=med[x.branch_id+'|'+x.shift]||0;
-      x.tok = x.tgt>0 && m>0 && x.tgt>=m/3 && x.tgt<=m*3;
-      if(x.tgt>0 && m>0 && !x.tok) BAD.push({ b:x.branch_name, d:x.sale_date, sh:x.shift, t:x.tgt, m });
+      // ★ 3 ธ.ค. 69 — ด่านที่ 1 ค่ากลางของผลัดนั้น · ด่านที่ 2 สอบทานกับเป้าที่ลงไว้ต้นเดือน
+      //   ด่านที่ 1 เทียบเป้ากับเป้าในไลน์เอง ถ้าคีย์ต่ำทั้งเดือนอย่างเป็นระบบจะจับไม่ได้
+      const byMed = x.tgt>0 && m>0 && x.tgt>=m/3 && x.tgt<=m*3;
+      const byGoal = x.tgt_ok!==false;
+      x.tok = byMed && byGoal;
+      if(x.tgt>0 && m>0 && !byMed) BAD.push({ b:x.branch_name, d:x.sale_date, sh:x.shift, t:x.tgt, m, why:'' });
+      else if(byMed && !byGoal)    BAD.push({ b:x.branch_name, d:x.sale_date, sh:x.shift, t:x.tgt, m, why:x.tgt_why||'' });
       x.pct = (x.tok && x.sale>0) ? (x.sale/x.tgt*100) : null;
     });
   }
@@ -20763,9 +20825,10 @@ async function drawSalesShift(){
     +'</div>';
   const warn = BAD.length ? ('<div style="background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:#8a5a00;line-height:1.8">'
     +'<b>เป้าที่คีย์ผิด '+BAD.length+' รายการ — ไม่ถูกนำมาคิด % ของเป้า</b> (ยอดขายของวันนั้นยังนับตามปกติ)<br>'
-    +BAD.slice(0,6).map(z=>esc(z.b)+' · '+(+z.d.slice(8,10))+'/'+(+z.d.slice(5,7))+' ผลัด'+esc(z.sh)+' — คีย์ไว้ <b>'+_thb(z.t)+'</b> (ปกติราว '+_thb(z.m)+')').join('<br>')
+    +BAD.slice(0,6).map(z=>esc(z.b)+' · '+(+z.d.slice(8,10))+'/'+(+z.d.slice(5,7))+' ผลัด'+esc(z.sh)
+        +' — คีย์ไว้ <b>'+_thb(z.t)+'</b> '+(z.why?('<span style="opacity:.85">'+esc(z.why)+'</span>'):('(ปกติราว '+_thb(z.m)+')'))).join('<br>')
     +(BAD.length>6?'<br>…':'')+'<br>แก้ที่ต้นทางในกลุ่มไลน์แล้วกด "จัดหมวด/แยกยอดขายย้อนหลัง" ที่หน้าฟีด ตัวเลขจะกลับมาถูก</div>') : '';
-  box.innerHTML=note+warn+'<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin-bottom:12px">'+cards+'</div>'+chart+brTable+dayTable;
+  box.innerHTML=note+tgtBandHTML(r.tgt_month,r.tgt_goal_missing)+warn+'<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin-bottom:12px">'+cards+'</div>'+chart+brTable+dayTable;
   SDS_ROWS={}; rows.forEach(x=>{ SDS_ROWS[x.branch_id+'|'+x.sale_date+'|'+x.shift]=x; });
   box.querySelectorAll('[data-se]').forEach(td=>td.onclick=()=>sdsEdit(td.dataset.se));
 }
@@ -21136,7 +21199,15 @@ const SDQ_KIND={
   cheer_unit:  'ตัวเชียร์ขายคีย์ผิดหน่วย',
   missing:     'ผลัดที่ยังไม่มียอด',
   copy_blocked:'ระบบกันเลขเก่าทับไว้ (ยังไม่มียอด)',
+  // ★ 3 ธ.ค. 69 — ด่านสอบทานเป้ากับเป้าที่ ผจก. ลงไว้ต้นเดือน
+  tgt_split:        'เป้าสิ้นวันไม่เท่าผลรวม 3 ผลัด',
+  tgt_missing_shift:'เป้ารายผลัดไม่ครบ',
+  tgt_off_month:    'เป้ารายวันหลุดจากเป้าที่ลงไว้',
+  tgt_month:        'เป้ารวมเดือนไม่ตรงกับเป้าที่ลงไว้',
+  tgt_nogoal:       'ยังไม่ได้ลงเป้าเดือนนี้',
 };
+// รายการระดับเดือน ไม่ใช่แถวยอดขายจริง — กดปุ่ม "แก้" ไม่ได้
+const SDQ_NOFIX={ missing:1, tgt_month:1, tgt_nogoal:1 };
 const SDQ_SEV={ high:{t:'ต้องแก้',c:'bad'}, mid:{t:'ควรดู',c:'warn'}, low:{t:'เล็กน้อย',c:''} };
 async function drawSalesQuality(){
   const box=$('sdq_body'); box.innerHTML='<div class="empty">กำลังตรวจ…</div>';
@@ -21149,8 +21220,10 @@ function sdqRender(){
   const all=(r.issues||[]);
   const multi=!$('sd_branch').value;
   const note='<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:#1e3a8a;line-height:1.75">'
-    +'<b>หน้านี้คืออะไร</b> — ตรวจทุกแถวยอดขายในช่วงที่เลือก (ตรวจแล้ว '+_thb(r.rows_scanned)+' แถว) เทียบกับ<b>ค่ากลางของสาขานั้น × ผลัดนั้น</b> '
-    +'ไม่ได้ใช้เลขคงที่ จึงไม่ฟ้องผิดเวลายอดสาขาโตขึ้น<br>'
+    +'<b>หน้านี้คืออะไร</b> — ตรวจทุกแถวยอดขายในช่วงที่เลือก (ตรวจแล้ว '+_thb(r.rows_scanned)+' แถว) ด้วย 2 ด่าน<br>'
+    +'<b>ด่าน 1</b> เทียบกับ<b>ค่ากลางของสาขานั้น × ผลัดนั้น</b> ไม่ได้ใช้เลขคงที่ จึงไม่ฟ้องผิดเวลายอดสาขาโตขึ้น<br>'
+    +'<b>ด่าน 2</b> <b>สอบทานเป้ากับเป้าที่ ผจก. ลงไว้ตั้งแต่วันที่ 1</b> (เมนูเป้าหมายรายเดือน) — ด่านนี้จับสิ่งที่ด่าน 1 จับไม่ได้ '
+    +'คือการคีย์เป้าคลาดทั้งเดือนอย่างเป็นระบบ และวันที่ขาดรายงานไปเลย<br>'
     +'<b>ระบบคัดให้แล้ว</b> = เลขเพี้ยนนั้นไม่ถูกนำไปคิดในแดชบอร์ด/คะแนนพนักงานอยู่แล้ว (แต่ตารางยังโชว์ค่าดิบ) · '
     +'<b>ยังนับอยู่</b> = ต้องไปตามเอง<br>'
     +'ส่วนใหญ่กด <b>"แก้"</b> ท้ายแถวได้เลย — แก้ที่นี่ชนะไฟล์ไลน์เสมอ ถึงนำเข้าซ้ำทีหลังก็ไม่ถูกทับ และค่าเดิมถูกสำรองไว้กู้คืนได้'
@@ -21173,7 +21246,7 @@ function sdqRender(){
   const row=o=>{
     const wd=TH_D[new Date(o.sale_date+'T00:00:00Z').getUTCDay()];
     const sv=SDQ_SEV[o.sev]||SDQ_SEV.low;
-    const canFix=o.kind!=='missing';
+    const canFix=!SDQ_NOFIX[o.kind];
     return '<tr><td style="white-space:nowrap"><span class="pill '+sv.c+'">'+sv.t+'</span>'
         +'<div style="font-size:11px;color:var(--muted);margin-top:2px">'+(o.state==='auto'?'ระบบคัดให้แล้ว':'ยังนับอยู่')+'</div></td>'
       +'<td style="white-space:nowrap">'+(+o.sale_date.slice(8,10))+'/'+(+o.sale_date.slice(5,7))
@@ -21331,10 +21404,12 @@ async function drawSalesDash(){
     if((+x.sales_total||0)>SANE*50 && !((+x.sales_product||0)+(+x.sales_card||0))){ dq.drop.push({b:x.branch_id,d:x.sale_date,sh:x.shift,v:+x.sales_total}); return; }
     const k=x.branch_id+'|'+x.sale_date;
     const d=dayMap[k]||(dayMap[k]={branch_id:x.branch_id,branch_name:x.branch_name||nm(x.branch_id),sale_date:x.sale_date,end:null,endS:0,
-      sh:{},sTot:0,sTgt:0,sCust:0,card:0,cafe:0,deliv:0,dbill:0,dbillN:0,tmw:0,pai:0,jeeb:0,salapao:0});
+      sh:{},sTot:0,sTgt:0,sCust:0,card:0,cafe:0,deliv:0,dbill:0,dbillN:0,tmw:0,pai:0,jeeb:0,salapao:0,tgtBad:false,tgtWhy:''});
     const f=sdFixSales(x); let s=f.s;
     if(f.fix) dq.fix.push({b:x.branch_id,d:x.sale_date,sh:x.shift,t:f.fix});
     if(s>SANE){ dq.drop.push({b:x.branch_id,d:x.sale_date,sh:x.shift,v:s}); return; }
+    // ★ 3 ธ.ค. 69 — เป้าของวันนี้ผ่านการสอบทานกับเป้าที่ลงไว้ไหม (แถวไหนไม่ผ่าน ถือว่าวันนั้นเทียบเป้าไม่ได้)
+    if(x.tgt_ok===false){ d.tgtBad=true; d.tgtWhy=d.tgtWhy||x.tgt_why||''; }
     if(x.shift==='สิ้นวัน'){ d.end=x; d.endS=s; return; }
     d.sh[x.shift||'อื่นๆ']=(d.sh[x.shift||'อื่นๆ']||0)+s;
     d.sTot+=s; d.sTgt+=(+x.target_total||0); d.sCust+=(+x.customers||0);
@@ -21359,6 +21434,7 @@ async function drawSalesDash(){
     return { branch_id:d.branch_id, branch_name:d.branch_name, sale_date:d.sale_date, full, sales_total, target_total, customers,
       sales_card:pick(d.card,'sales_card'), allcafe_baht:pick(d.cafe,'allcafe_baht'), delivery_baht:pick(d.deliv,'delivery_baht'), delivery_bills:dBill, truewallet_baht:pick(d.tmw,'truewallet_baht'),
       _pai:d.pai,_jeeb:d.jeeb,_salapao:d.salapao, sh:d.sh, mis, nSh:Object.keys(d.sh).length,
+      tgtBad:!!d.tgtBad, tgtWhy:d.tgtWhy||'',
       wd:new Date(d.sale_date+'T00:00:00Z').getUTCDay() };
   });
   // ---- 2) ต่อสาขา: เกณฑ์เป้า/ลูกค้า/ยอดที่ผิดปกติ จากค่ากลาง (median) ของวันที่ครบ ----
@@ -21369,10 +21445,11 @@ async function drawSalesDash(){
     const mS=sdMedian(fullR.map(x=>x.sales_total)), mT=sdMedian(fullR.map(x=>x.target_total)), mC=sdMedian(fullR.map(x=>x.customers));
     b.rows.forEach(x=>{
       x.sok = x.full && mS>0 && x.sales_total>=mS/3 && x.sales_total<=mS*3;
-      x.tok = x.target_total>0 && mT>0 && x.target_total>=mT*0.5 && x.target_total<=mT*2;
+      // เป้าต้องผ่านทั้งค่ากลางของสาขา และการสอบทานกับเป้าที่ลงไว้ต้นเดือน
+      x.tok = x.target_total>0 && mT>0 && x.target_total>=mT*0.5 && x.target_total<=mT*2 && !x.tgtBad;
       x.cok = x.customers>0 && mC>0 && x.customers>=mC*0.3 && x.customers<=mC*3;
       if(x.full && !x.sok) dq.out.push({b:b.id,d:x.sale_date,v:x.sales_total});
-      if(x.sok && x.target_total>0 && !x.tok) dq.tgt.push({b:b.id,d:x.sale_date,v:x.target_total});
+      if(x.sok && x.target_total>0 && !x.tok) dq.tgt.push({b:b.id,d:x.sale_date,v:x.target_total,why:x.tgtBad?(x.tgtWhy||'เป้าไม่ตรงกับเป้าที่ลงไว้ต้นเดือน'):''});
       if(x.sok && x.customers>0 && !x.cok) dq.cust.push({b:b.id,d:x.sale_date,v:x.customers});
       if(!x.full) dq.part.push({b:b.id,d:x.sale_date,n:x.nSh,today:x.sale_date>=today});
       if(x.sok && x.mis) dq.mis.push({b:b.id,d:x.sale_date,v:x.mis});
@@ -21491,7 +21568,7 @@ async function drawSalesDash(){
           +'<td class="num">'+_thb(+x.truewallet_baht||0)+'</td><td class="num">'+_thb(+x.sales_card||0)+'</td></tr>'; }).join('')
       +'</tbody></table></div></div>';
   }
-  $('sd_body').innerHTML=h;
+  $('sd_body').innerHTML=tgtBandHTML(r.tgt_month,r.tgt_goal_missing)+h;
 }
 function sdKpi(label,val,sub,col,main,small){ return '<div class="card" style="'+(main?'border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset':'')+'"><div class="card-b" style="padding:12px 14px"><div style="font-size:12px;color:var(--muted)">'+esc(label)+'</div><div style="font-size:'+(small?'18':'24')+'px;font-weight:800;margin-top:2px;'+(col?'color:'+col:'')+'">'+esc(val)+'</div>'+(sub?'<div style="font-size:11.5px;color:var(--muted);margin-top:2px">'+esc(sub)+'</div>':'')+'</div></div>'; }
 // กล่องคุณภาพข้อมูล — ให้ HR ตามแก้ที่ต้นทาง (ข้อความในกลุ่มไลน์ / ตาราง sales_daily)
@@ -21501,7 +21578,8 @@ function sdQualityBox(dq,nm,fd){
   dq.fix.forEach(x=>li.push('<b>'+esc(nm(x.b))+'</b> '+fd(x.d)+' '+esc(x.sh||'')+' — '+esc(x.t)+tg('แก้อัตโนมัติ',T1)));
   dq.drop.forEach(x=>li.push('<b>'+esc(nm(x.b))+'</b> '+fd(x.d)+' '+esc(x.sh||'')+' — ยอด '+_thb(x.v)+' เกินจริง'+tg('ตัดออก',T2)));
   dq.out.forEach(x=>li.push('<b>'+esc(nm(x.b))+'</b> '+fd(x.d)+' — ยอดทั้งวัน '+_thb(x.v)+' ห่างจากปกติมาก'+tg('ไม่นับเฉลี่ย',T2)));
-  const grp=(arr,lbl)=>{ const g={}; arr.forEach(x=>(g[x.b]=g[x.b]||[]).push(x)); Object.entries(g).forEach(([b,a])=>li.push('<b>'+esc(nm(b))+'</b> '+a.map(x=>fd(x.d)).join(', ')+' — '+lbl+' '+a.map(x=>_thb(x.v)).join(' / ')+tg('ไม่นำมาคิด',T2))); };
+  const grp=(arr,lbl)=>{ const g={}; arr.forEach(x=>(g[x.b]=g[x.b]||[]).push(x)); Object.entries(g).forEach(([b,a])=>li.push('<b>'+esc(nm(b))+'</b> '+a.map(x=>fd(x.d)).join(', ')+' — '+lbl+' '+a.map(x=>_thb(x.v)).join(' / ')+tg('ไม่นำมาคิด',T2)
+    +((a.find(x=>x.why)||{}).why?('<div style="font-size:11px;color:var(--muted);line-height:1.6">'+esc((a.find(x=>x.why)||{}).why)+'</div>'):''))); };
   grp(dq.tgt,'เป้า'); grp(dq.cust,'ลูกค้า');
   if(dq.mis.length) li.push('ยอดสิ้นวันไม่ตรงกับผลรวม 3 ผลัด (ต่างเกิน 3%): '+dq.mis.slice(0,6).map(x=>esc(nm(x.b))+' '+fd(x.d)+' (฿'+_thb(Math.abs(x.v))+')').join(' · ')+(dq.mis.length>6?' …อีก '+(dq.mis.length-6):'')+tg('ใช้ยอดสิ้นวัน',T3));
   const pt=dq.part.filter(x=>!x.today), td=dq.part.filter(x=>x.today);
