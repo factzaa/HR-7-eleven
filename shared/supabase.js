@@ -4436,7 +4436,25 @@
       branch_id:a.branch_id||s.branch_id||null, detail:a.detail||'', checklist:cl, today_check:ckBy[a.shelf_id]||null,
       history:(hsBy[a.shelf_id]||[]).slice().reverse().map(h=>{ const it=Array.isArray(h.items)?h.items:[]; return { check_date:h.check_date, emp_name:hsNm[h.emp_id]||h.emp_id||'', status:h.status||'submitted', note:h.note||'', review_note:h.review_note||'', done:it.filter(x=>x&&x.done).length, total:it.length }; }) };
     }).sort((x,y)=>(x.name>y.name?1:-1));
-    return { emp, month, today, rows };
+    // ★ 2 ธ.ค. 69 — ผังร้านของสาขา เพื่อให้พนักงานเห็นว่าเชลฟ์ที่ตัวเองดูแลอยู่ตรงไหน
+    //   ห่อ try ไว้: ถ้ายังไม่ได้รัน supabase/shelf_map.sql หน้าเชลฟ์ต้องทำงานเหมือนเดิมทุกอย่าง
+    let map=null;
+    try{
+      const br=emp.branch_id||rowsA.map(a=>a.branch_id).find(Boolean)||null;
+      if(br){
+        const [mR,allR]=await Promise.all([
+          sb.from('branch_maps').select('grid_cols,grid_rows,fixtures').eq('branch_id',br).maybeSingle(),
+          sb.from('shelves').select('id,shelf_code,name,active,map_x,map_y,map_w,map_h').eq('branch_id',br),
+        ]);
+        const blocks=(allR.data||[]).filter(x=>x.active!==false&&x.map_x!=null).map(x=>({
+          id:x.id, code:x.shelf_code||'', name:x.name||'',
+          x:Number(x.map_x), y:Number(x.map_y), w:Number(x.map_w)||4, h:Number(x.map_h)||1 }));
+        if(blocks.length) map={ branch_id:br,
+          cols:Number((mR.data||{}).grid_cols)||24, rows:Number((mR.data||{}).grid_rows)||16,
+          fixtures:Array.isArray((mR.data||{}).fixtures)?(mR.data||{}).fixtures:[], blocks };
+      }
+    }catch(e){ map=null; }
+    return { emp, month, today, rows, map };
   }
   async function submitShelfCheck({ empId, shelf_id, items, note, photos }){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
