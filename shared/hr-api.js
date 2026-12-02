@@ -405,6 +405,8 @@
         case 'hr_line_group_ignore': return await hrLineGroupIgnore(p);
         case 'hr_line_import':       return await hrLineImport(p);
         case 'hr_line_setcat':       return await hrLineSetCat(p);
+        case 'hr_line_msg_preview':  return await hrLineMsgPreview(p.data, p);
+        case 'hr_line_msg_apply':    return await hrLineMsgApply(p.data, p);
         case 'hr_sales_list':        return await hrSalesList(p);
         case 'hr_sales_shift':       return await hrSalesShift(p);
         case 'hr_sales_update':      return await hrSalesUpdate(p);
@@ -4990,6 +4992,16 @@
       text: m.text || '', media_url: m.media_url || '',
       category: m.category || '', msg_class: m.msg_class || '',
     }));
+    // ★ 1 ธ.ค. 69 — ติดธงว่าข้อความไหนถูกแก้ในระบบไว้แล้ว (ยิงแยก + ห่อ try:
+    //   ถ้ายังไม่ได้รัน supabase/line_msg_edit.sql ฟีดต้องยังทำงานได้เหมือนเดิม)
+    if (rows.length) {
+      try {
+        const { data: ed } = await sb().from('line_messages')
+          .select('id,edited_at,edited_by').in('id', rows.map(r => r.id)).not('edited_at', 'is', null);
+        const em = {}; (ed || []).forEach(e => { em[e.id] = e; });
+        rows.forEach(r => { const e = em[r.id]; if (e) { r.edited_at = e.edited_at; r.edited_by = e.edited_by || ''; } });
+      } catch (e) { /* ยังไม่ได้รัน SQL — ข้ามไป */ }
+    }
     return { ok: true, rows, hours, start: startD, end: endD, limit, capped: (msgs || []).length >= limit };
   }
   async function hrLineGroups() {
@@ -5196,6 +5208,164 @@
     const auditRows = Object.values(auditMap); let auditSaved = 0;
     for (let i = 0; i < auditRows.length; i += 200) { const chunk = auditRows.slice(i, i + 200); const { error } = await sb().from('audit_reports').upsert(chunk, { onConflict: 'report_key', ignoreDuplicates: true }); if (!error) auditSaved += chunk.length; }
     return { ok: true, imported: recs.length, sales_saved: salesSaved, audit_saved: auditSaved };
+  }
+  // ============================================================
+  // ★ 1 ธ.ค. 69 — แก้ "ข้อความไลน์" ในฐานข้อมูล แล้วแยกยอดขายใหม่
+  // ------------------------------------------------------------
+  // ปัญหาจริง: พนักงานคีย์รายงานยอดขายในกลุ่มไลน์ผิด (วันที่ / ยอดขาย / ลูกค้า / All Cafe ฯลฯ)
+  //   ของเดิม hr_sales_update แก้ได้แค่ 5 ช่องบนแถวยอดขาย และ "ย้ายวันที่ไม่ได้"
+  //   ของใหม่: แก้ข้อความทั้งก้อน → ระบบแยกยอดใหม่ให้ ครบทุกช่องที่อยู่ในข้อความ
+  // กติกาที่ตกลงไว้ (1 ธ.ค. 69):
+  //   · สำนักงานเท่านั้น — ผจก. แก้ไม่ได้ (กันแก้ยอดสาขาตัวเอง)
+  //   · เฉพาะข้อความหมวดยอดขาย
+  //   · ถ้าแถวนั้นเคยแก้มือไว้ (hr_sales_update) → ไม่ทับเงียบ ๆ ต้องเลือกก่อน
+  //   · ถ้าแก้วันที่แล้วมีแถววันเก่าค้าง (= ยอดซ้ำ) → สรุปให้ดูก่อน ต้องกดยืนยัน
+  // ย้ำ: เปลี่ยนแค่สำเนาในฐานข้อมูลเรา ข้อความในกลุ่มไลน์จริงไม่เปลี่ยน
+  // ความปลอดภัย: เก็บข้อความเดิมไว้ใน text_orig (คืนค่าได้) + จดค่าแถวที่ลบลง activity_log
+  //   ต้องรัน supabase/line_msg_edit.sql ก่อน
+  // ============================================================
+  const LINE_EDIT_MAX = 4000;
+  const _lmKey = r => r.branch_id + '|' + r.sale_date + '|' + r.shift;
+  // แยกยอดขายจากข้อความหนึ่งก้อน ด้วยตัวแยกชุดเดียวกับที่ webhook/นำเข้าใช้ (ผลลัพธ์ต้องตรงกัน)
+  function _lmParse(text, msg) {
+    let sales = []; try { sales = _extractSales(text || ''); } catch (_e) { sales = []; }
+    const sdate = _salesDate(text || '', msg.sent_at);
+    const rows = (!sdate || !msg.branch_id) ? [] : sales.map(s => _salesRow(s, {
+      branch_id: String(msg.branch_id), group_id: msg.group_id, sale_date: sdate,
+      reporter: String(msg.display_name || '').slice(0, 120), source: 'live',
+      raw_text: String(text || '').slice(0, 2000),
+    }));
+    return { date: sdate, rows };
+  }
+  // คิดแผนว่าจะกระทบอะไร — ใช้ร่วมกันทั้งตอน "ดูก่อน" และตอน "ลงมือ" เพื่อให้ตรงกันแน่
+  async function _lmPlan(p, auth) {
+    const g = await _apGate(auth); if (g.err) return { err: g.err };
+    if (g.actor.role === 'mgr') return { err: 'แก้ข้อความไลน์ได้เฉพาะสำนักงาน' };
+    const id = Number(p.id); if (!id) return { err: 'ไม่ระบุข้อความ' };
+    const { data: msg, error: e0 } = await sb().from('line_messages')
+      .select('id,sent_at,branch_id,group_id,display_name,msg_type,text,text_orig,category,msg_class,edited_at,edited_by,edit_note')
+      .eq('id', id).maybeSingle();
+    if (e0) return { err: _lmErr(e0.message) };
+    if (!msg) return { err: 'ไม่พบข้อความนี้' };
+    if (msg.category !== 'sales') return { err: 'แก้ได้เฉพาะข้อความหมวดยอดขาย — ข้อความนี้อยู่หมวด "' + (msg.category || '—') + '" ถ้าเป็นรายงานยอดขายจริง ให้แก้หมวดเป็นยอดขายก่อน', msg };
+    if (!msg.branch_id) return { err: 'ข้อความนี้ยังไม่ผูกสาขา แก้แล้วยอดขายไม่เข้าระบบ — ไปผูกกลุ่มกับสาขาก่อน', msg };
+    const oldText = String(msg.text || '');
+    if (p.restore && msg.text_orig == null) return { err: 'ข้อความนี้ยังไม่เคยถูกแก้ ไม่มีของเดิมเก็บไว้', msg };
+    let newText = p.restore ? String(msg.text_orig) : String(p.text == null ? '' : p.text);
+    newText = newText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (!newText.trim()) return { err: 'ข้อความว่าง', msg };
+    if (newText.length > LINE_EDIT_MAX) return { err: 'ข้อความยาวเกิน ' + LINE_EDIT_MAX + ' ตัวอักษร', msg };
+    if (newText === oldText) return { err: 'ข้อความเหมือนเดิม ไม่มีอะไรเปลี่ยน', msg };
+    const was = _lmParse(oldText, msg), now = _lmParse(newText, msg);
+    if (!now.date) return { err: 'หาวันที่ในข้อความใหม่ไม่ได้ — ต้องมีบรรทัดแบบ "วันที่ 04/11/69"', msg };
+    if (!now.rows.length) return { err: 'แยกยอดขายจากข้อความใหม่ไม่ได้เลย — ตรวจรูปแบบว่ามีชื่อผลัด (เช้า/บ่าย/ดึก/สิ้นวัน) และบรรทัด "ชื่อช่อง = ตัวเลข"', msg };
+    // แถวที่ข้อความเดิมเคยสร้าง แต่ข้อความใหม่ไม่มีแล้ว — เช่นแก้วันที่ แถววันเก่าจะค้าง = ยอดซ้ำ
+    const newKeys = {}; now.rows.forEach(r => { newKeys[_lmKey(r)] = 1; });
+    const orphanKeys = was.rows.map(_lmKey).filter(k => !newKeys[k]);
+    // อ่านแถวจริงในฐานข้อมูล ทั้งแถวเป้าหมายและแถวที่จะค้าง
+    const allDates = Object.keys(now.rows.concat(was.rows).reduce((a, r) => (a[r.sale_date] = 1, a), {}));
+    let cur = [];
+    try {
+      cur = await fetchPaged(() => sb().from('sales_daily')
+        .select('branch_id,sale_date,shift,target_total,sales_total,customers,per_head,raw_text,edited_at,edited_by,edit_note')
+        .eq('branch_id', String(msg.branch_id)).in('sale_date', allDates).order('id'));
+    } catch (e) { return { err: 'อ่านยอดขายเดิมไม่ได้: ' + (e.message || e), msg }; }
+    const curMap = {}; cur.forEach(r => { curMap[_lmKey(r)] = r; });
+    const oldSnip = oldText.slice(0, 2000);
+    const orphans = orphanKeys.map(k => {
+      const r = curMap[k]; if (!r) return null;
+      return { key: k, sale_date: r.sale_date, shift: r.shift, sales_total: r.sales_total,
+               customers: r.customers, target_total: r.target_total,
+               mine: String(r.raw_text || '') === oldSnip,      // แถวนี้เกิดจากข้อความนี้จริงไหม
+               edited_at: r.edited_at || null, edited_by: r.edited_by || '' };
+    }).filter(Boolean);
+    // แถวที่เคยแก้มือไว้ แล้วกำลังจะถูกค่าจากข้อความใหม่ทับ
+    const conflicts = now.rows.map(r => {
+      const c = curMap[_lmKey(r)]; if (!c || !c.edited_at) return null;
+      return { key: _lmKey(r), sale_date: r.sale_date, shift: r.shift,
+               edited_at: c.edited_at, edited_by: c.edited_by || '', edit_note: c.edit_note || '',
+               manual: { target_total: c.target_total, sales_total: c.sales_total, customers: c.customers },
+               from_text: { target_total: r.target_total, sales_total: r.sales_total, customers: r.customers } };
+    }).filter(Boolean);
+    const changes = now.rows.map(r => {
+      const c = curMap[_lmKey(r)] || null;
+      return { sale_date: r.sale_date, shift: r.shift, is_new: !c,
+               before: c ? { target_total: c.target_total, sales_total: c.sales_total, customers: c.customers, per_head: c.per_head } : null,
+               after: { target_total: r.target_total, sales_total: r.sales_total, customers: r.customers, per_head: r.per_head } };
+    });
+    return { msg, oldText, newText, was, now, orphans, conflicts, changes, actor: g.actor,
+             dateMoved: !!(was.date && now.date && was.date !== now.date) };
+  }
+  const _lmErr = m => (/column .* does not exist|text_orig|edited_at/i.test(String(m)) && /does not exist/i.test(String(m))
+    ? 'ยังไม่ได้รัน supabase/line_msg_edit.sql — ' : '') + m;
+
+  // ขั้นที่ 1 — ดูก่อนว่าจะกระทบอะไร (ไม่เขียนอะไรลงฐานข้อมูลเลย)
+  async function hrLineMsgPreview(p, auth) {
+    const q = await _lmPlan(p || {}, auth);
+    // แม้ตรวจไม่ผ่าน ก็บอกหน้าเว็บว่าข้อความนี้เคยถูกแก้ไว้ไหม (ปุ่มคืนค่าเดิมต้องใช้)
+    if (q.err) return { ok: false, error: q.err, has_orig: !!(q.msg && q.msg.text_orig != null),
+                        edited_at: (q.msg && q.msg.edited_at) || null, edited_by: (q.msg && q.msg.edited_by) || '' };
+    return { ok: true, branch_id: q.msg.branch_id, old_date: q.was.date, new_date: q.now.date,
+             date_moved: q.dateMoved, changes: q.changes, orphans: q.orphans, conflicts: q.conflicts,
+             has_orig: q.msg.text_orig != null, edited_at: q.msg.edited_at || null, edited_by: q.msg.edited_by || '' };
+  }
+  // ขั้นที่ 2 — ลงมือ (ธงยืนยันต้องส่งมาจากหน้าเว็บ ไม่มีการเดาแทนผู้ใช้)
+  async function hrLineMsgApply(p, auth) {
+    p = p || {};
+    const q = await _lmPlan(p, auth); if (q.err) return { ok: false, error: q.err };
+    const who = String(q.actor.name || 'สำนักงาน (HR)').slice(0, 120);
+    const note = String(p.note || '').slice(0, 300);
+    const removable = q.orphans.filter(o => o.mine);
+    if (removable.length && !p.delete_orphans)
+      return { ok: false, need: 'orphans', error: 'ยังมีแถวยอดขายของวันเก่าค้างอยู่ ' + removable.length + ' ผลัด — ต้องกดยืนยันก่อน' };
+    if (q.conflicts.length && !p.overwrite_manual)
+      return { ok: false, need: 'conflicts', error: 'มี ' + q.conflicts.length + ' ผลัดที่เคยแก้มือไว้ — ต้องเลือกก่อนว่าจะทับหรือข้าม' };
+    // 1) เขียนข้อความใหม่ลง line_messages — เก็บของเดิมไว้ครั้งแรกครั้งเดียว (แก้ซ้ำยังย้อนถึงต้นฉบับ)
+    const cl = _classify(q.newText, q.now.rows.length > 0);
+    const mu = { text: q.newText, category: cl.category, msg_class: cl.msg_class };
+    if (p.restore) { mu.text_orig = null; mu.edited_at = null; mu.edited_by = null; mu.edit_note = null; }
+    else {
+      if (q.msg.text_orig == null) mu.text_orig = q.oldText;
+      mu.edited_at = new Date().toISOString(); mu.edited_by = who; mu.edit_note = note;
+    }
+    const { error: e1 } = await sb().from('line_messages').update(mu).eq('id', q.msg.id);
+    if (e1) return { ok: false, error: _lmErr(e1.message) };
+    // 2) เขียนยอดขายใหม่ — ถ้าเลือก "ข้ามแถวที่แก้มือ" ก็ไม่แตะแถวนั้นเลย
+    const skipSet = {}; let skipped = 0;
+    if (String(p.overwrite_manual) === 'skip') q.conflicts.forEach(c => { skipSet[c.key] = 1; skipped++; });
+    const rows = q.now.rows.filter(r => !skipSet[_lmKey(r)]).map(r => Object.assign({}, r, {
+      // ตัวเลขชุดนี้มาจากข้อความแล้ว ไม่ใช่ค่าที่แก้มือ — ล้างธงไว้ ไม่งั้น _salesKeepEdited
+      // จะดึงค่าเก่ากลับมาทับตอนนำเข้าแชทไลน์รอบหน้า
+      edited_at: null, edited_by: null, edit_note: null, orig: null,
+    }));
+    let saved = 0, saveErr = null;
+    for (let i = 0; i < rows.length; i += 200) {
+      const chunk = rows.slice(i, i + 200);
+      const { error } = await sb().from('sales_daily').upsert(chunk, { onConflict: 'branch_id,sale_date,shift' });
+      if (error) { saveErr = error.message; break; }
+      saved += chunk.length;
+    }
+    // 3) เก็บแถววันเก่าที่ค้าง — ค่าเดิมถูกจดลง activity_log ก่อนลบ (เอากลับได้ด้วยมือ)
+    let removed = 0;
+    if (removable.length && p.delete_orphans && !saveErr) {
+      for (const o of removable) {
+        const { error } = await sb().from('sales_daily').delete()
+          .eq('branch_id', String(q.msg.branch_id)).eq('sale_date', o.sale_date).eq('shift', o.shift);
+        if (!error) removed++;
+      }
+    }
+    const detail = 'ข้อความ #' + q.msg.id + ' สาขา ' + q.msg.branch_id
+      + (q.dateMoved ? (' · ย้ายวันที่ ' + q.was.date + ' → ' + q.now.date) : (' · วันที่ ' + q.now.date))
+      + ' · เขียนยอด ' + saved + ' ผลัด'
+      + (skipped ? (' · ข้ามแถวที่แก้มือ ' + skipped) : (q.conflicts.length ? (' · ทับค่าที่แก้มือ ' + q.conflicts.length) : ''))
+      + (removed ? (' · ลบแถวค้าง ' + removed + ' ' + JSON.stringify(removable.map(o => ({ d: o.sale_date, s: o.shift, sale: o.sales_total, cust: o.customers, tgt: o.target_total })))) : '')
+      + (note ? (' · เหตุผล: ' + note) : '')
+      + (saveErr ? (' · ⚠ เขียนยอดไม่สำเร็จ: ' + saveErr) : '');
+    await logAct(p.restore ? 'คืนค่าข้อความไลน์' : 'แก้ข้อความไลน์', null, detail, who);
+    if (saveErr) return { ok: false, error: 'แก้ข้อความแล้ว แต่เขียนยอดขายไม่สำเร็จ: ' + saveErr };
+    return { ok: true, saved, removed, skipped, old_date: q.was.date, new_date: q.now.date,
+             date_moved: q.dateMoved, changes: q.changes, restored: !!p.restore,
+             orphans_left: q.orphans.filter(o => !o.mine) };
   }
   // HR แก้หมวดข้อความไลน์เอง (เช่น รูปข่าวสารที่ระบบจับเป็น "ทั่วไป")
   async function hrLineSetCat(p) {
