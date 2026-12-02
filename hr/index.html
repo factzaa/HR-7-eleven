@@ -903,6 +903,15 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   </div>
 </div>
 
+<!-- ★ 1 ธ.ค. 69 — แก้ข้อความไลน์ในฐานข้อมูล แล้วแยกยอดขายใหม่ (สำนักงานเท่านั้น) -->
+<div class="overlay" id="lmDlg">
+  <div class="modal" style="max-width:620px">
+    <div class="modal-h"><h2 id="lmDlgTitle">แก้ข้อความไลน์</h2><button class="close" id="lmDlgX">×</button></div>
+    <div class="modal-b" id="lmDlgBody"></div>
+    <div class="modal-f" id="lmDlgFoot"></div>
+  </div>
+</div>
+
 <!-- ★ 29 พ.ย. 69 — ป็อปอัพเตือน ผจก. ว่ายังไม่ได้ลงเป้าเดือนนี้ -->
 <div class="overlay" id="goalDue">
   <div class="modal" style="max-width:480px">
@@ -12052,6 +12061,7 @@ $('rcClose') && ($('rcClose').onclick=closeApplicant);
 $('rcOverlay') && $('rcOverlay').addEventListener('click', e=>{ if(e.target===$('rcOverlay')) closeApplicant(); });
 $('ivqClose') && ($('ivqClose').onclick = ivcEditClose);
 $('goalDlgX') && ($('goalDlgX').onclick = ()=>$('goalDlg').classList.remove('show'));
+$('lmDlgX') && ($('lmDlgX').onclick = ()=>$('lmDlg').classList.remove('show'));
 $('goalDlg') && $('goalDlg').addEventListener('click', e=>{ if(e.target===$('goalDlg')) $('goalDlg').classList.remove('show'); });
 $('ivqOverlay') && $('ivqOverlay').addEventListener('click', e=>{ if(e.target===$('ivqOverlay')) ivcEditClose(); });
 
@@ -21572,6 +21582,111 @@ function lfHeadHTML(n){
   if(LF_META && LF_META.capped) h+='<span class="pill warn" style="font-size:11.5px;padding:2px 9px">ข้อความเยอะเกิน '+LF_META.limit+' — แสดงเฉพาะล่าสุด ลองแคบช่วงวันหรือเลือกสาขา</span>';
   return h+'</div></div>';
 }
+// ★ 1 ธ.ค. 69 — แก้ข้อความไลน์ในฐานข้อมูล แล้วให้ระบบแยกยอดขายใหม่
+//   สำนักงานเท่านั้น · เฉพาะข้อความหมวดยอดขาย · ดูสรุปก่อนบันทึกทุกครั้ง
+//   ย้ำกับผู้ใช้ชัด ๆ ว่าเปลี่ยนแค่สำเนาในระบบ ข้อความในกลุ่มไลน์จริงไม่เปลี่ยน
+let LM = { id:0, plan:null, orig:'' };
+const lmN = v => (v==null||v==='') ? '—' : Number(v).toLocaleString('th-TH',{maximumFractionDigits:2});
+function lmOpen(id){
+  const m = LF_ROWS.find(x=>String(x.id)===String(id)); if(!m) return;
+  LM = { id:m.id, plan:null, orig:String(m.text||'') };
+  $('lmDlgTitle').textContent='แก้ข้อความไลน์ · '+(m.branch_name||'');
+  $('lmDlgBody').innerHTML=
+    '<div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:9px">'
+   +'<b>'+esc(m.display_name||'')+'</b> · '+esc(String(m.sent_at).slice(0,16).replace('T',' '))
+   +'<br>เปลี่ยนแค่สำเนาในระบบเพื่อใช้คำนวณ — ข้อความในกลุ่มไลน์จริงไม่เปลี่ยน</div>'
+   +'<textarea id="lm_text" rows="13" spellcheck="false" style="width:100%;padding:10px;border:1.5px solid var(--line2);border-radius:10px;font:inherit;font-size:13.5px;line-height:1.6;white-space:pre;overflow-wrap:normal;overflow-x:auto"></textarea>'
+   +'<input id="lm_note" placeholder="เหตุผลที่แก้ (เช่น พนักงานคีย์วันที่ผิด)" style="width:100%;margin-top:8px;padding:9px 11px;border:1.5px solid var(--line2);border-radius:10px;font:inherit;font-size:14px">'
+   +'<div id="lm_plan" style="margin-top:10px"></div>';
+  $('lm_text').value=LM.orig;
+  $('lmDlgFoot').innerHTML=
+    '<button class="btn btn-sec" id="lm_restore" style="display:none">คืนค่าข้อความเดิม</button>'
+   +'<button class="btn btn-sec" id="lm_cancel">ปิด</button>'
+   +'<button class="btn btn-pri" id="lm_check">ตรวจสอบก่อนบันทึก</button>';
+  $('lm_cancel').onclick=()=>$('lmDlg').classList.remove('show');
+  $('lm_check').onclick=lmCheck;
+  $('lm_restore').onclick=()=>lmRestore();
+  $('lm_text').oninput=()=>{ LM.plan=null; $('lm_plan').innerHTML=''; lmFoot(false); };
+  $('lmDlg').classList.add('show');
+  lmCheck(true);                 // ยิงรอบแรกเพื่อรู้ว่าเคยแก้ไว้หรือยัง (ถ้าข้อความยังไม่เปลี่ยนจะได้ error เฉย ๆ ไม่เป็นไร)
+}
+function lmFoot(ready){
+  const b=$('lm_save'); if(ready && !b){
+    $('lmDlgFoot').insertAdjacentHTML('beforeend','<button class="btn btn-pri" id="lm_save">บันทึก &amp; คำนวณใหม่</button>');
+    $('lm_save').onclick=lmApply;
+  } else if(!ready && b) b.remove();
+  if($('lm_check')) $('lm_check').classList.toggle('btn-sec', !!ready);
+}
+async function lmCheck(silent){
+  const txt=$('lm_text').value;
+  const r=await post(Object.assign({ action:'hr_line_msg_preview' }, authBody(), { data:{ id:LM.id, text:txt } }));
+  if(r && r.has_orig!==undefined && r.has_orig) $('lm_restore').style.display='';
+  if(!r || !r.ok){
+    LM.plan=null; lmFoot(false);
+    $('lm_plan').innerHTML = silent ? '' : '<div class="pill bad" style="font-size:12.5px;padding:5px 11px;white-space:normal;line-height:1.5">'+esc((r&&r.error)||'ตรวจสอบไม่สำเร็จ')+'</div>';
+    return;
+  }
+  LM.plan=r; $('lm_plan').innerHTML=lmPlanHTML(r); lmFoot(true);
+}
+function lmPlanHTML(r){
+  const box=(t,b)=>'<div style="border:1px solid var(--line);border-radius:11px;padding:9px 12px;margin-bottom:8px"><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:5px">'+t+'</div>'+b+'</div>';
+  let h='';
+  if(r.date_moved) h+='<div class="pill warn" style="font-size:12.5px;padding:5px 11px;margin-bottom:8px;white-space:normal">วันที่เปลี่ยน '+esc(beDate(r.old_date))+' → <b>'+esc(beDate(r.new_date))+'</b></div>';
+  h+=box('ยอดขายที่จะเขียน ('+esc(beDate(r.new_date))+')', '<table style="width:100%;font-size:12.5px;border-collapse:collapse"><tr style="color:var(--muted)"><th style="text-align:left;font-weight:600">ผลัด</th><th style="text-align:right;font-weight:600">เป้า</th><th style="text-align:right;font-weight:600">ยอดขาย</th><th style="text-align:right;font-weight:600">ลูกค้า</th></tr>'
+   +r.changes.map(c=>{
+      const cell=(bv,av)=>{ const same=String(bv==null?'':bv)===String(av==null?'':av);
+        return '<td style="text-align:right;font-variant-numeric:tabular-nums">'+(same?lmN(av):('<span style="color:var(--muted);text-decoration:line-through">'+lmN(bv)+'</span> <b>'+lmN(av)+'</b>'))+'</td>'; };
+      const b=c.before||{};
+      return '<tr><td>'+esc(c.shift)+(c.is_new?' <span class="pill" style="font-size:10.5px;padding:0 6px">ใหม่</span>':'')+'</td>'
+        +cell(b.target_total,c.after.target_total)+cell(b.sales_total,c.after.sales_total)+cell(b.customers,c.after.customers)+'</tr>';
+   }).join('')+'</table>');
+  const rm=r.orphans.filter(o=>o.mine), keep=r.orphans.filter(o=>!o.mine);
+  if(rm.length) h+=box('<span style="color:#b91c1c">แถววันเก่าที่ค้างอยู่ — จะกลายเป็นยอดซ้ำ</span>',
+    rm.map(o=>'<div style="font-size:12.5px;padding:2px 0">'+esc(beDate(o.sale_date))+' · '+esc(o.shift)+' — ยอด '+lmN(o.sales_total)+' · ลูกค้า '+lmN(o.customers)+'</div>').join('')
+    +'<label style="display:flex;gap:7px;align-items:flex-start;margin-top:7px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="lm_del" style="margin-top:3px"><span>ยืนยันลบ '+rm.length+' แถวนี้ (ค่าเดิมถูกจดไว้ในบันทึกกิจกรรมแล้ว เอากลับได้)</span></label>');
+  if(keep.length) h+=box('แถววันเก่าที่ไม่ใช่ของข้อความนี้ — ไม่แตะ',
+    keep.map(o=>'<div style="font-size:12.5px;padding:2px 0;color:var(--muted)">'+esc(beDate(o.sale_date))+' · '+esc(o.shift)+' — ยอด '+lmN(o.sales_total)+' (มาจากข้อความอื่น ต้องไปแก้ที่ข้อความนั้น)</div>').join(''));
+  if(r.conflicts.length) h+=box('<span style="color:#b45309">ผลัดที่เคยแก้มือไว้ '+r.conflicts.length+' รายการ</span>',
+    r.conflicts.map(c=>'<div style="font-size:12.5px;padding:3px 0;border-bottom:1px dashed var(--line)">'+esc(beDate(c.sale_date))+' · '+esc(c.shift)
+      +'<br><span style="color:var(--muted)">ค่าที่แก้มือ</span> ยอด '+lmN(c.manual.sales_total)+' · ลูกค้า '+lmN(c.manual.customers)
+      +' <span style="color:var(--muted)">(โดย '+esc(c.edited_by||'—')+(c.edit_note?(' · '+esc(c.edit_note)):'')+')</span>'
+      +'<br><span style="color:var(--muted)">จากข้อความใหม่</span> ยอด '+lmN(c.from_text.sales_total)+' · ลูกค้า '+lmN(c.from_text.customers)+'</div>').join('')
+    +'<div style="margin-top:7px;font-size:12.5px"><label style="display:block;padding:3px 0;cursor:pointer"><input type="radio" name="lm_ow" value="yes" checked> ใช้ค่าจากข้อความใหม่ (ทับค่าที่แก้มือ)</label>'
+    +'<label style="display:block;padding:3px 0;cursor:pointer"><input type="radio" name="lm_ow" value="skip"> คงค่าที่แก้มือไว้ (ข้ามผลัดนี้)</label></div>');
+  if(r.edited_at) h+='<div style="font-size:12px;color:var(--muted);margin-top:4px">ข้อความนี้เคยถูกแก้แล้ว โดย '+esc(r.edited_by||'—')+' · '+esc(String(r.edited_at).slice(0,16).replace('T',' '))+'</div>';
+  return h;
+}
+async function lmApply(){
+  if(!LM.plan) return;
+  const rm=LM.plan.orphans.filter(o=>o.mine);
+  if(rm.length && !($('lm_del')&&$('lm_del').checked)){ toast('err','ต้องติ๊กยืนยันลบแถววันเก่าก่อน'); return; }
+  const ow=document.querySelector('input[name=lm_ow]:checked');
+  const body={ id:LM.id, text:$('lm_text').value, note:$('lm_note').value||'' };
+  if(rm.length) body.delete_orphans=true;
+  if(LM.plan.conflicts.length) body.overwrite_manual = ow ? ow.value : 'yes';
+  $('lm_save').disabled=true; $('lm_save').textContent='กำลังบันทึก…';
+  const r=await post(Object.assign({ action:'hr_line_msg_apply' }, authBody(), { data:body }));
+  $('lm_save').disabled=false; $('lm_save').textContent='บันทึก & คำนวณใหม่';
+  if(!r||!r.ok){ toast('err',(r&&r.error)||'บันทึกไม่สำเร็จ'); return; }
+  toast('ok','แก้แล้ว · เขียนยอด '+r.saved+' ผลัด'+(r.removed?(' · ลบแถวค้าง '+r.removed):'')+(r.skipped?(' · ข้าม '+r.skipped):''));
+  $('lmDlg').classList.remove('show');
+  loadLineFeed();
+}
+async function lmRestore(){
+  if(!confirm('คืนค่าข้อความเดิมที่พนักงานส่งมา แล้วคำนวณยอดขายใหม่จากของเดิม?')) return;
+  const r0=await post(Object.assign({ action:'hr_line_msg_preview' }, authBody(), { data:{ id:LM.id, restore:true } }));
+  if(!r0||!r0.ok){ toast('err',(r0&&r0.error)||'คืนค่าไม่ได้'); return; }
+  const rm=r0.orphans.filter(o=>o.mine);
+  if(rm.length && !confirm('จะมีแถวค้าง '+rm.length+' ผลัด ('+rm.map(o=>beDate(o.sale_date)+' '+o.shift).join(', ')+') ให้ลบด้วยไหม? กดตกลงเพื่อลบ')) return;
+  const body={ id:LM.id, restore:true, note:'คืนค่าข้อความเดิม' };
+  if(rm.length) body.delete_orphans=true;
+  if(r0.conflicts.length) body.overwrite_manual='yes';
+  const r=await post(Object.assign({ action:'hr_line_msg_apply' }, authBody(), { data:body }));
+  if(!r||!r.ok){ toast('err',(r&&r.error)||'คืนค่าไม่สำเร็จ'); return; }
+  toast('ok','คืนค่าข้อความเดิมแล้ว · เขียนยอด '+r.saved+' ผลัด');
+  $('lmDlg').classList.remove('show'); loadLineFeed();
+}
+
 function renderLineFeed(){
   const onlyU=$('lf_urgent')&&$('lf_urgent').checked;
   const catSel=$('lf_cat')?$('lf_cat').value:'';
@@ -21592,12 +21707,15 @@ function renderLineFeed(){
       +'<div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="font-size:13.5px">'+esc(m.display_name)+'</b>'
       +'<span style="font-size:12px;color:var(--muted)">'+esc(m.branch_name)+'</span>'
       +catB+clB
+      +(m.edited_at?'<span style="font-size:11px;padding:1px 7px;border-radius:8px;background:#fef3c7;color:#b45309;font-weight:600" title="แก้ในระบบเมื่อ '+esc(String(m.edited_at).slice(0,16).replace('T'," "))+' โดย '+esc(m.edited_by||'—')+'">✎ แก้แล้ว</span>':'')
+      +((!MGR_MODE&&m.id&&m.category==='sales')?'<button class="btn btn-sec btn-sm" data-lmedit="'+m.id+'" style="font-size:11px;padding:1px 8px" title="แก้ข้อความแล้วให้ระบบแยกยอดขายใหม่">✎ ข้อความ</button>':'')
       +(m.id?'<select data-lfcat="'+m.id+'" title="แก้หมวด" style="font-size:11px;padding:1px 4px;border:1px solid var(--line2);border-radius:6px;background:var(--card);color:var(--muted)">'+['','sales','task','audit','announce','issue','handover','general','photo','system'].map(k=>'<option value="'+k+'"'+(k===m.category?' selected':'')+'>'+(k===''?'✎ แก้หมวด':(CATLBL[k]?CATLBL[k][0]:k))+'</option>').join('')+'</select>':'')
       +'<span style="font-size:12px;color:var(--muted);margin-left:auto">'+t+'</span></div>'
       +(fl.length?'<div style="margin:3px 0"><span class="pill bad" style="font-size:11px">⚠ '+fl.map(esc).join(' · ')+'</span></div>':'')
       +'<div style="font-size:14px;margin-top:2px;white-space:pre-wrap;word-break:break-word">'+body+'</div>'
       +'</div></div>';
   }).join('');
+  $('lf_body').querySelectorAll('[data-lmedit]').forEach(b=>b.onclick=()=>lmOpen(b.dataset.lmedit));
   $('lf_body').querySelectorAll('[data-lfcat]').forEach(sel=>sel.onchange=async()=>{
     if(!sel.value) return; const r=await post({ action:'hr_line_setcat', password:pwd, id:sel.dataset.lfcat, category:sel.value });
     if(r.ok){ toast('ok','เปลี่ยนหมวดแล้ว'); loadLineFeed(); } else toast('err',r.error||'ไม่สำเร็จ');
