@@ -567,6 +567,15 @@
     padding-bottom:calc(9px + env(safe-area-inset-bottom,0px))}
   .sm-bar .t{font-size:13.5px;flex:1;min-width:130px}
   .sm-bar .t b{font-weight:600}
+  .sm-off{padding:0 13px 13px}
+  .sm-offlist{display:flex;flex-wrap:wrap;gap:6px}
+  .sm-offi{font:inherit;font-weight:300;font-size:12.5px;text-align:left;cursor:pointer;color:var(--txt);
+    background:var(--bg2);border:1.5px solid var(--line);border-left:4px solid var(--line2);
+    border-radius:9px;padding:5px 10px;display:flex;gap:7px;align-items:baseline;max-width:100%}
+  .sm-offi.sel{border-color:var(--green-d);background:var(--green-soft)}
+  .sm-offi .c{font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.3px}
+  .sm-offi .n{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sm-offi .w{font-size:11px}
   @media print{ .sm-bar,#sm_colorby,#shsub{display:none} .sm-stage{grid-template-columns:1fr} }
   /* ★ 30 พ.ย. 69 — สรุปสิทธิออกงานก่อนเวลา */
   .sx-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
@@ -2607,9 +2616,8 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
     <button class="shsub-b on" type="button" data-shpan="pending"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 11l5 4 5-4"/><path d="M4 20h16"/></svg> รอตรวจ <span id="shsub_pend" class="shsub-badge" style="display:none">0</span></button>
     <button class="shsub-b" type="button" data-shpan="recent"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ตรวจผ่านแล้ว</button>
     <button class="shsub-b" type="button" data-shpan="settings"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> ตั้งค่าเชลฟ์</button>
-    <button class="shsub-b" type="button" data-shpan="assign"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg> มอบหมายรายเดือน</button>
+    <button class="shsub-b" type="button" data-shpan="map"><svg class="ei" viewBox="0 0 24 24"><path d="M9 4L3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5z"/><path d="M9 4v13M15 6.5v13"/></svg> มอบหมาย &amp; ผัง</button>
     <button class="shsub-b" type="button" data-shpan="list"><svg class="ei" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg> รายการมอบหมาย</button>
-    <button class="shsub-b" type="button" data-shpan="map"><svg class="ei" viewBox="0 0 24 24"><path d="M9 4L3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5z"/><path d="M9 4v13M15 6.5v13"/></svg> ผังเชลฟ์</button>
   </div>
   <div class="shpan" id="shpan_pending">
   <!-- ★ กล่องรอตรวจ (บนสุด — ตรวจจบได้ในหน้าเดียว ไม่ต้องเลื่อนหา) -->
@@ -2652,34 +2660,6 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
   <div id="sh_list"><div class="empty">กำลังโหลด…</div></div>
   </div><!-- /shpan_settings -->
 
-  <div class="shpan" id="shpan_assign" style="display:none">
-  <!-- B: มอบหมายรายเดือน -->
-  <div class="toolbar"><h3 style="flex:1; font-size:15px; font-weight:600"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg> มอบหมายดูแลเชลฟ์รายเดือน</h3></div>
-  <div class="card" style="padding:14px">
-    <div style="display:flex;flex-direction:column;gap:10px">
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
-        <div style="flex:1;min-width:220px"><label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">เลือกเชลฟ์ *</label>
-          <select id="sh_asg_shelf" style="width:100%;padding:9px 12px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></select></div>
-        <div><label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">เดือน *</label>
-          <input id="sh_asg_month" type="month" style="padding:9px 12px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></div>
-      </div>
-      <div><label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">รายละเอียดงาน/คำสั่งถึงพนักงาน</label>
-        <textarea id="sh_asg_detail" placeholder="เช่น ดูแลความสะอาด จัดเรียงหน้าตรง FIFO ตรวจวันหมดอายุทุกวัน" style="width:100%;min-height:52px;padding:9px 12px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px;resize:vertical"></textarea></div>
-      <div>
-        <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">ผู้รับผิดชอบ (ได้หลายคน) *</label>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-          <select id="sh_branchfilter" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></select>
-          <input id="sh_empsearch" type="text" placeholder="ค้นหาชื่อ/รหัส" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
-          <button class="btn btn-sec btn-sm" id="sh_selall" type="button">เลือกทั้งหมดที่แสดง</button>
-          <button class="btn btn-sec btn-sm" id="sh_selnone" type="button">ล้าง</button>
-          <span id="sh_selcount" style="font-size:13px;color:var(--muted)">เลือกแล้ว 0 คน</span>
-        </div>
-        <div id="sh_emplist" style="max-height:200px;overflow:auto;border:1.5px solid var(--line2);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:2px"></div>
-      </div>
-      <div style="text-align:right"><button class="btn btn-pri" id="sh_assign">มอบหมายเชลฟ์</button></div>
-    </div>
-  </div>
-  </div><!-- /shpan_assign -->
 
   <div class="shpan" id="shpan_list" style="display:none">
   <!-- C: รายการมอบหมาย -->
@@ -2717,6 +2697,7 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
           <span id="sm_size" style="font-size:11.5px;color:var(--muted)"></span>
         </div>
         <div class="sm-canvas" id="sm_canvas"><div class="sm-plan" id="sm_plan"></div></div>
+        <div id="sm_off"></div>
       </div>
       <div class="card">
         <div class="card-h" style="padding:9px 13px;border-bottom:1px solid var(--line)"><h3 id="sm_rail_t" style="font-size:14px;font-weight:600">คำอธิบายสี</h3></div>
@@ -22140,27 +22121,22 @@ async function qaSubmitItem(){
 }
 
 // ========== เชลฟ์ประจำเดือน (Shelf Care) ==========
-let SH_SEL=new Set(), SH_EDIT=null, SH_SHELVES=[];
+let SH_EDIT=null, SH_SHELVES=[];
 function shCurMonth(){ return bkkTodayStr().slice(0,7); }
 function loadShelfTab(){
   fillSelect($('sh_branch'), (DATA.branches||[]).map(b=>[b.branch_id,b.name]));
   fillSelect($('sh_listbranch'), (DATA.branches||[]).map(b=>[b.branch_id,b.name]), '— ทุกสาขา —');
-  fillSelect($('sh_branchfilter'), (DATA.branches||[]).map(b=>[b.branch_id,b.name]), '— ทุกสาขา —');
   fillSelect($('sh_view_branch'), (DATA.branches||[]).map(b=>[b.branch_id,b.name]), '— ทุกสาขา —');
-  if(!$('sh_emplist').dataset.wired){
+  // ★ 2 ธ.ค. 69 — แผง "มอบหมายรายเดือน" เดิมถูกยุบรวมเข้าแท็บ "มอบหมาย & ผัง" แล้ว
+  //   ตัวจัดการที่อ้าง element ของแผงนั้นจึงถูกตัดออก (เหลือเฉพาะทะเบียนเชลฟ์กับรายการมอบหมาย)
+  if(!$('sh_list').dataset.wired){
     $('sh_add').onclick=shSave;
     $('sh_cancel').onclick=shCancelEdit;
     $('sh_refresh').onclick=loadShelves;
     $('sh_listbranch').addEventListener('change', loadShelves);
-    $('sh_branchfilter').addEventListener('change', renderShEmpList);
-    $('sh_empsearch').addEventListener('input', renderShEmpList);
-    $('sh_selall').onclick=()=>{ shVisibleEmps().forEach(e=>SH_SEL.add(e.emp_id)); renderShEmpList(); };
-    $('sh_selnone').onclick=()=>{ SH_SEL.clear(); renderShEmpList(); };
-    $('sh_assign').onclick=shAssign;
     $('sh_view_refresh').onclick=loadShAssignments;
-    $('sh_emplist').dataset.wired='1';
+    $('sh_list').dataset.wired='1';
   }
-  if(!$('sh_asg_month').value) $('sh_asg_month').value=shCurMonth();
   if(!$('sh_view_month').value) $('sh_view_month').value=shCurMonth();
   // ★ กล่องรอตรวจ (บนสุด)
   if($('shp_branch') && !$('shp_branch').dataset.wired){
@@ -22171,14 +22147,13 @@ function loadShelfTab(){
   }
   if(MGR_MODE && $('shp_branch')) $('shp_branch').style.display='none';   // ผจก. เห็นเฉพาะสาขาตัวเองอยู่แล้ว
   loadShelfPending();
-  renderShEmpList();
   loadShelves();
   loadShAssignments();
   if(!$('shsub').dataset.wired){ $('shsub').querySelectorAll('.shsub-b').forEach(b=>b.onclick=()=>shelfTab(b.dataset.shpan)); $('shsub').dataset.wired='1'; shelfTab('pending'); }
 }
 // สลับแผงย่อยหน้าเชลฟ์ (รอตรวจ/ตรวจผ่านแล้ว/ตั้งค่า/มอบหมาย/รายการ)
 function shelfTab(name){
-  ['pending','recent','settings','assign','list','map'].forEach(k=>{ const p=$('shpan_'+k); if(p) p.style.display=(k===name)?'':'none'; });
+  ['pending','recent','settings','list','map'].forEach(k=>{ const p=$('shpan_'+k); if(p) p.style.display=(k===name)?'':'none'; });
   document.querySelectorAll('#shsub .shsub-b').forEach(b=>b.classList.toggle('on', b.dataset.shpan===name));
   if(name==='map' && typeof smInit==='function') smInit();   // ★ โหลดผังตอนเปิดแท็บเท่านั้น ไม่หน่วงแท็บอื่น
 }
@@ -22324,6 +22299,12 @@ function smPlan(){
     if(SM.mode!=='edit') return;
     SM.selfx=(SM.selfx===+b.dataset.fx?null:+b.dataset.fx); SM.sel=[]; SM.placing=null; SM.form=null; smDraw(); });
   p.querySelectorAll('[data-sh]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); smTapShelf(+b.dataset.sh); });
+  // แถบเชลฟ์ที่ยังไม่ได้วาง (เฉพาะโหมดมอบหมาย — โหมดแก้ผังมีรายการรอวางในแถบขวาอยู่แล้ว)
+  const off=$('sm_off');
+  if(off){
+    off.innerHTML = SM.mode==='assign' ? smOffplanHTML() : '';
+    off.querySelectorAll('[data-off]').forEach(b=>b.onclick=()=>smTapShelf(+b.dataset.off));
+  }
 }
 
 function smCell(x,y){
@@ -22346,6 +22327,20 @@ function smTapShelf(id){
   if(SM.mode==='edit') SM.sel = SM.sel[0]===id ? [] : [id];
   else SM.sel = SM.sel.includes(id) ? SM.sel.filter(i=>i!==id) : SM.sel.concat(id);
   smDraw();
+}
+// ★ 2 ธ.ค. 69 — เชลฟ์ที่ยังไม่ได้วางบนผังต้องมอบหมายได้ด้วย ไม่งั้นต้องวาดผังเสร็จก่อนถึงใช้งานได้
+//   แถบนี้อยู่ใต้ผังในโหมดมอบหมาย แตะเลือกปนกับบล็อกบนผังได้ แล้วมอบหมายรอบเดียว
+function smOffplanHTML(){
+  const up=smUnplaced(); if(!up.length) return '';
+  return '<div class="sm-off"><div class="sm-h" style="margin-bottom:6px">ยังไม่ได้วางบนผัง ('+up.length+') — เลือกมอบหมายได้เหมือนกัน</div>'
+    +'<div class="sm-offlist">'+up.map(s=>{
+        const on=SM.sel.includes(s.id);
+        const hue=s.who.length?smHueOf(s.who[0]):'var(--line2)';
+        return '<button type="button" class="sm-offi'+(on?' sel':'')+'" data-off="'+s.id+'" style="border-left-color:'+hue+'">'
+          +'<span class="c">'+esc(s.code)+'</span><span class="n">'+esc(s.name)+'</span>'
+          +(s.who.length?'<span class="w" style="color:'+hue+'">'+s.who.map(w=>esc(smNick(w))).join(', ')+'</span>':'<span class="w" style="color:var(--red)">ยังไม่มีคนดูแล</span>')
+          +'</button>';
+      }).join('')+'</div></div>';
 }
 
 // ---------- แถบข้าง ----------
@@ -22603,7 +22598,15 @@ function smBar(){
              mk('บันทึกผัง','btn-pri',smSave));
     return;
   }
-  if(!SM.sel.length){ t.textContent='แตะบล็อกบนผังเพื่อเลือก — เลือกได้หลายเชลฟ์'; return; }
+  // ★ มอบหมายทั้งร้านรอบเดียว — แตะทีละบล็อกทุกเดือนทรมานเกินไป
+  const all=(SM.data.shelves||[]);
+  const none=all.filter(x=>!x.who.length);
+  if(!SM.sel.length){
+    t.textContent='แตะบล็อกบนผังเพื่อเลือก — เลือกได้หลายเชลฟ์';
+    if(all.length) b.appendChild(mk('เลือกทั้งหมด ('+all.length+')','btn-sec',()=>{ SM.sel=all.map(x=>x.id); smDraw(); }));
+    if(none.length) b.appendChild(mk('เฉพาะที่ยังไม่มีคนดูแล ('+none.length+')','btn-sec',()=>{ SM.sel=none.map(x=>x.id); smDraw(); }));
+    return;
+  }
   t.innerHTML='เลือกแล้ว <b>'+SM.sel.length+'</b> เชลฟ์ — '+SM.sel.map(i=>esc((smById(i)||{}).code||'')).join(', ');
   b.append(mk('ล้างที่เลือก','btn-sec',()=>{ SM.sel=[]; SM.sheet=false; smDraw(); }),
            mk('มอบหมาย '+SM.sel.length+' เชลฟ์','btn-pri',()=>{
@@ -22666,6 +22669,10 @@ async function smAssign(emps){
   if(!r||!r.ok){ toast('err',(r&&r.error)||'มอบหมายไม่สำเร็จ');
     if(btn){ btn.disabled=false; btn.textContent='บันทึกการมอบหมาย'; } return; }
   SM.sel.forEach(i=>{ const s=smById(i); if(s) s.who=emps.slice(); });
+  // แจ้งพนักงานทางไลน์เหมือนแผงมอบหมายเดิม
+  if(r.notify && typeof staffNotify==='function')
+    staffNotify({ kind:'shelf_assign', branch_id:r.notify.branch_id, shelf:r.notify.shelf,
+                  assignee:(r.notify.assignees||[]).join(', '), month:r.notify.month });
   const n=SM.sel.length;
   SM.sel=[]; SM.pick=[]; SM.sheet=false; smDraw();
   toast('ok', emps.length ? ('มอบหมาย '+n+' เชลฟ์ ให้ '+emps.map(smNick).join(', ')+' แล้ว') : ('ล้างผู้รับผิดชอบ '+n+' เชลฟ์แล้ว'));
@@ -22866,7 +22873,6 @@ async function loadShelves(){
   if(!r.ok){ $('sh_list').innerHTML='<div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div>'; return; }
   SH_SHELVES=r.rows||[];
   // เติมดรอปดาวน์เลือกเชลฟ์ในส่วนมอบหมาย
-  fillSelect($('sh_asg_shelf'), SH_SHELVES.filter(s=>s.active!==false).map(s=>[s.id, '['+s.shelf_code+'] '+s.name+' · '+s.branch_name]), '— เลือกเชลฟ์ —');
   if(!SH_SHELVES.length){ $('sh_list').innerHTML='<div class="empty">ยังไม่มีเชลฟ์ กดเพิ่มด้านบน</div>'; return; }
   $('sh_list').innerHTML=SH_SHELVES.map(s=>
     '<div class="card" style="padding:12px;margin-bottom:8px;display:flex;gap:10px;align-items:center">'
@@ -22877,36 +22883,6 @@ async function loadShelves(){
   ).join('');
   $('sh_list').querySelectorAll('[data-shedit]').forEach(b=>b.onclick=()=>shStartEdit(SH_SHELVES.find(x=>String(x.id)===b.dataset.shedit)));
   $('sh_list').querySelectorAll('[data-shdel]').forEach(b=>b.onclick=async()=>{ if(!confirm('ลบเชลฟ์นี้? (จะลบการมอบหมายและประวัติการตรวจของเชลฟ์นี้ด้วย)'))return; const rr=await post({action:'hr_shelf_delete',password:pwd,id:Number(b.dataset.shdel)}); if(rr.ok){ toast('ok','ลบแล้ว'); loadShelves(); loadShAssignments(); } else toast('err',rr.error||'ไม่สำเร็จ'); });
-}
-// --- ผู้รับผิดชอบ (ตัวเลือกพนักงาน) ---
-function shVisibleEmps(){
-  const bf=MGR_MODE?MGR_BRANCH:$('sh_branchfilter').value; const q=($('sh_empsearch').value||'').trim().toLowerCase();
-  return (DATA.rows||[]).filter(e=>e.active!==false).filter(e=>!bf||e.branch_id===bf).filter(e=>!q||(e.emp_id+' '+(e.name||'')+' '+(e.nickname||'')).toLowerCase().includes(q));
-}
-function renderShEmpList(){
-  const brName={}; (DATA.branches||[]).forEach(b=>brName[b.branch_id]=b.name);
-  const list=shVisibleEmps();
-  $('sh_selcount').textContent='เลือกแล้ว '+SH_SEL.size+' คน';
-  if(!list.length){ $('sh_emplist').innerHTML='<div class="empty" style="padding:10px">ไม่พบพนักงาน</div>'; return; }
-  $('sh_emplist').innerHTML=list.map(e=>{
-    const ck=SH_SEL.has(e.emp_id)?'checked':'';
-    return '<label style="display:flex;align-items:center;gap:8px;padding:5px 4px;cursor:pointer;font-size:14px"><input type="checkbox" data-shemp="'+esc(e.emp_id)+'" '+ck+'><span style="flex:1">'+esc(e.name||e.emp_id)+(e.nickname?' <span style="color:var(--muted)">('+esc(e.nickname)+')</span>':'')+'</span><span style="color:var(--muted);font-size:12px">'+esc(brName[e.branch_id]||e.branch_id||'—')+'</span></label>';
-  }).join('');
-  $('sh_emplist').querySelectorAll('[data-shemp]').forEach(cb=>cb.onchange=()=>{ const id=cb.dataset.shemp; if(cb.checked)SH_SEL.add(id); else SH_SEL.delete(id); $('sh_selcount').textContent='เลือกแล้ว '+SH_SEL.size+' คน'; });
-}
-async function shAssign(){
-  const shelf_id=$('sh_asg_shelf').value; const month=$('sh_asg_month').value;
-  if(!shelf_id){ toast('err','เลือกเชลฟ์'); return; }
-  if(!month){ toast('err','เลือกเดือน'); return; }
-  if(!SH_SEL.size){ toast('err','เลือกผู้รับผิดชอบอย่างน้อย 1 คน'); return; }
-  const btn=$('sh_assign'); btn.disabled=true; const old=btn.textContent; btn.textContent='กำลังบันทึก…';
-  const r=await post({ action:'hr_shelf_assign', password:pwd, data:{ shelf_id:Number(shelf_id), month, detail:$('sh_asg_detail').value, emp_ids:[...SH_SEL] } });
-  btn.disabled=false; btn.textContent=old;
-  if(!r.ok){ toast('err', r.error||'ไม่สำเร็จ'); return; }
-  toast('ok','มอบหมาย '+r.assigned+' คนแล้ว');
-  if(r.notify) staffNotify({ kind:'shelf_assign', branch_id:r.notify.branch_id, shelf:r.notify.shelf, assignee:(r.notify.assignees||[]).join(', '), month:r.notify.month });
-  SH_SEL.clear(); $('sh_asg_detail').value=''; renderShEmpList();
-  $('sh_view_month').value=month; loadShAssignments();
 }
 // --- รายการมอบหมาย ---
 async function loadShAssignments(){
