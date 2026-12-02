@@ -507,6 +507,67 @@
   .ivc-qm{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:9px}
   .ivc-del{background:#fee2e2;color:#b91c1c;border:1.5px solid #fecaca}
   .iv-diag{white-space:pre-wrap;text-align:left;font-size:11.5px;line-height:1.65;color:var(--muted);background:#f7faf8;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-top:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  /* ★ 2 ธ.ค. 69 — ผังเชลฟ์รับผิดชอบ */
+  :root{ --sm-cell:26px; --sm-tint:10%; --sm-grid:#edeef1; --sm-grid2:#e1e3e8; --sm-fx:#f4f5f7;
+    --sm-p1:#2f6fd0; --sm-p2:#c2410c; --sm-p3:#6d28d9; --sm-p4:#0f766e;
+    --sm-p5:#be185d; --sm-p6:#a16207; --sm-p7:#1d4ed8; --sm-p8:#9a3412; }
+  html[data-theme="dark"]{ --sm-tint:26%; --sm-grid:#222a35; --sm-grid2:#2d3744; --sm-fx:#1b222d;
+    --sm-p1:#7aa9ef; --sm-p2:#f0905c; --sm-p3:#a78bfa; --sm-p4:#45b5aa;
+    --sm-p5:#f07fb4; --sm-p6:#d4a63c; --sm-p7:#93b4ff; --sm-p8:#f0a882; }
+  .sm-stage{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:13px;align-items:start;margin-top:10px}
+  @media (max-width:900px){ .sm-stage{grid-template-columns:minmax(0,1fr)} }
+  .sm-canvas{overflow:auto;padding:14px;background:var(--card);border-radius:0 0 13px 13px}
+  .sm-plan{display:grid;position:relative;width:max-content;background:var(--card);border:1px solid var(--sm-grid2)}
+  .sm-c{border-right:1px solid var(--sm-grid);border-bottom:1px solid var(--sm-grid);background:none;padding:0;margin:0;cursor:default}
+  .sm-c.m{border-right-color:var(--sm-grid2)} .sm-c.mr{border-bottom-color:var(--sm-grid2)}
+  .sm-plan.placing .sm-c{cursor:crosshair} .sm-plan.placing .sm-c:hover{background:var(--green-soft)}
+  .sm-b{position:relative;z-index:2;overflow:hidden;text-align:left;margin:1px;font:inherit;font-weight:300;
+    cursor:pointer;padding:3px 5px;border:1px solid var(--line2);border-left:4px solid var(--line2);
+    border-radius:4px;background:var(--card);color:var(--txt);display:flex;flex-direction:column;justify-content:center}
+  .sm-b .bc{font-size:9.5px;font-weight:500;color:var(--muted);line-height:1.25;letter-spacing:.3px}
+  .sm-b .bn{font-size:10.5px;font-weight:400;line-height:1.3;overflow:hidden}
+  .sm-b .ba{font-size:9.5px;line-height:1.25;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .sm-b.sel{border-color:var(--green-d);box-shadow:0 0 0 2px var(--green-d) inset}
+  .sm-b.flat{flex-direction:row;align-items:center;gap:6px}
+  .sm-b.flat .bn{white-space:nowrap;text-overflow:ellipsis}
+  .sm-b.vert{writing-mode:vertical-rl;text-orientation:mixed;flex-direction:row;align-items:center;
+    justify-content:flex-start;gap:5px;padding:5px 2px}
+  .sm-b.vert .bn,.sm-b.vert .ba{white-space:nowrap;text-overflow:ellipsis}
+  .sm-b.fx{z-index:1;cursor:default;background:var(--sm-fx);color:var(--muted);
+    border:1px dashed var(--line2);border-left:1px dashed var(--line2);align-items:center;justify-content:center;text-align:center}
+  .sm-b.fx .bn{font-size:10px;white-space:normal}
+  #shpan_map .sm-b.fx{cursor:pointer}
+  .sm-tray{display:flex;flex-direction:column;gap:6px}
+  .sm-t{font:inherit;font-weight:300;text-align:left;cursor:pointer;color:var(--txt);border:1.5px solid var(--line);
+    border-radius:10px;background:var(--bg2);padding:7px 10px;display:flex;gap:8px;align-items:baseline}
+  .sm-t[aria-pressed="true"]{border-color:var(--green-d);background:var(--green-soft)}
+  .sm-t .c{font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.3px}
+  .sm-t .n{font-size:13px;flex:1}
+  .sm-d{height:1px;background:var(--line);margin:11px 0}
+  .sm-h{font-size:11px;font-weight:500;letter-spacing:.4px;color:var(--muted);margin-bottom:7px}
+  .sm-hint{font-size:12px;color:var(--muted);line-height:1.6}
+  .sm-hint b{color:var(--txt);font-weight:500}
+  .sm-lg{display:flex;align-items:center;gap:8px;font-size:13px;padding:1px 0}
+  .sm-sw{width:14px;height:14px;border-radius:3px;border:1px solid var(--line2);border-left:4px solid var(--line2);flex:none}
+  .sm-lg .n{flex:1} .sm-lg .v{font-size:12px;color:var(--muted)}
+  .sm-kv{display:flex;justify-content:space-between;gap:9px;font-size:13px;padding:4px 0;border-bottom:1px dashed var(--line)}
+  .sm-kv:last-child{border-bottom:0} .sm-kv .k{color:var(--muted)}
+  .sm-form{border:1.5px solid var(--line2);border-radius:11px;background:var(--bg2);padding:11px;margin-top:10px;
+    display:flex;flex-direction:column;gap:7px}
+  .sm-form .sm-ft{font-size:13px;font-weight:600}
+  .sm-form .sm-fl{font-size:11.5px;color:var(--muted)}
+  .sm-form .sm-err{font-size:12px;color:var(--red)}
+  .sm-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .sm-chip{font:inherit;font-size:12.5px;font-weight:300;cursor:pointer;background:var(--card);color:var(--txt);
+    border:1.5px solid var(--line2);border-radius:999px;padding:5px 12px;min-height:32px}
+  .sm-chip[aria-pressed="true"]{border-color:var(--green-d);background:var(--green-soft);font-weight:500}
+  .sm-bar{position:sticky;bottom:0;z-index:20;margin-top:10px;background:var(--card);border:1px solid var(--line2);
+    border-radius:13px;box-shadow:0 -4px 16px -10px rgba(31,36,48,.4);padding:9px 13px;
+    display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+    padding-bottom:calc(9px + env(safe-area-inset-bottom,0px))}
+  .sm-bar .t{font-size:13.5px;flex:1;min-width:130px}
+  .sm-bar .t b{font-weight:600}
+  @media print{ .sm-bar,#sm_colorby,#shsub{display:none} .sm-stage{grid-template-columns:1fr} }
   /* ★ 30 พ.ย. 69 — สรุปสิทธิออกงานก่อนเวลา */
   .sx-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
   .sx-kpi{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px 14px}
@@ -2548,6 +2609,7 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
     <button class="shsub-b" type="button" data-shpan="settings"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> ตั้งค่าเชลฟ์</button>
     <button class="shsub-b" type="button" data-shpan="assign"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg> มอบหมายรายเดือน</button>
     <button class="shsub-b" type="button" data-shpan="list"><svg class="ei" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg> รายการมอบหมาย</button>
+    <button class="shsub-b" type="button" data-shpan="map"><svg class="ei" viewBox="0 0 24 24"><path d="M9 4L3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5z"/><path d="M9 4v13M15 6.5v13"/></svg> ผังเชลฟ์</button>
   </div>
   <div class="shpan" id="shpan_pending">
   <!-- ★ กล่องรอตรวจ (บนสุด — ตรวจจบได้ในหน้าเดียว ไม่ต้องเลื่อนหา) -->
@@ -2627,6 +2689,44 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
     <button class="btn btn-sec btn-sm" id="sh_view_refresh">แสดง</button></div>
   <div id="sh_asg_list"><div class="empty">เลือกเดือนแล้วกด "แสดง"</div></div>
   </div><!-- /shpan_list -->
+
+  <!-- ★ 2 ธ.ค. 69 — ผังเชลฟ์: วาดผังร้านเอง แล้วแตะบนผังเพื่อมอบหมาย -->
+  <div class="shpan" id="shpan_map" style="display:none">
+  <div id="sm_wrap">
+    <div class="toolbar" style="flex-wrap:wrap;gap:9px">
+      <div class="shsub" style="margin:0;flex:none" role="group" aria-label="โหมด">
+        <button class="shsub-b on" type="button" id="sm_mode_a" aria-pressed="true">มอบหมาย</button>
+        <button class="shsub-b" type="button" id="sm_mode_e" aria-pressed="false">แก้ผัง</button>
+      </div>
+      <label style="font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px">สาขา
+        <select id="sm_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></select></label>
+      <label style="font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px">เดือน
+        <input id="sm_month" type="month" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></label>
+      <label style="font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px;margin-left:auto">ย่อ–ขยาย
+        <input id="sm_zoom" type="range" min="16" max="42" value="26" style="width:110px;accent-color:var(--green-d)"></label>
+    </div>
+    <div class="sm-stage">
+      <div class="card">
+        <div class="card-h" style="padding:9px 13px;display:flex;gap:9px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)">
+          <h3 style="flex:1;min-width:86px;font-size:14px;font-weight:600">ผังร้าน</h3>
+          <div class="shsub" id="sm_colorby" style="margin:0;flex:none" role="group" aria-label="ระบายสีตาม">
+            <button class="shsub-b on" type="button" data-cb="who" aria-pressed="true">ผู้รับผิดชอบ</button>
+            <button class="shsub-b" type="button" data-cb="none" aria-pressed="false">ยังไม่มีคนดูแล</button>
+            <button class="shsub-b" type="button" data-cb="chk" aria-pressed="false">ตรวจวันนี้</button>
+          </div>
+          <span id="sm_size" style="font-size:11.5px;color:var(--muted)"></span>
+        </div>
+        <div class="sm-canvas" id="sm_canvas"><div class="sm-plan" id="sm_plan"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h" style="padding:9px 13px;border-bottom:1px solid var(--line)"><h3 id="sm_rail_t" style="font-size:14px;font-weight:600">คำอธิบายสี</h3></div>
+        <div class="card-b" style="padding:13px" id="sm_rail"></div>
+      </div>
+    </div>
+    <div class="sm-bar"><span class="t" id="sm_bar_t">แตะบล็อกบนผังเพื่อเลือก</span><span id="sm_bar_b" style="display:flex;gap:8px;flex-wrap:wrap"></span></div>
+    <div id="sm_sheet"></div>
+  </div>
+  </div><!-- /shpan_map -->
 </div>
 
 <!-- Leaves -->
@@ -22078,8 +22178,498 @@ function loadShelfTab(){
 }
 // สลับแผงย่อยหน้าเชลฟ์ (รอตรวจ/ตรวจผ่านแล้ว/ตั้งค่า/มอบหมาย/รายการ)
 function shelfTab(name){
-  ['pending','recent','settings','assign','list'].forEach(k=>{ const p=$('shpan_'+k); if(p) p.style.display=(k===name)?'':'none'; });
+  ['pending','recent','settings','assign','list','map'].forEach(k=>{ const p=$('shpan_'+k); if(p) p.style.display=(k===name)?'':'none'; });
   document.querySelectorAll('#shsub .shsub-b').forEach(b=>b.classList.toggle('on', b.dataset.shpan===name));
+  if(name==='map' && typeof smInit==='function') smInit();   // ★ โหลดผังตอนเปิดแท็บเท่านั้น ไม่หน่วงแท็บอื่น
+}
+
+// ============================================================
+// ★ 2 ธ.ค. 69 — ผังเชลฟ์รับผิดชอบ
+//   วาดผังร้านเอง แล้วแตะบนผังเพื่อมอบหมายเชลฟ์รายเดือน
+//   โหมดมอบหมาย = แตะหลายบล็อกแล้วมอบรอบเดียว · โหมดแก้ผัง = แตะวาง ไม่ต้องลากนิ้ว
+//   ต้องรัน supabase/shelf_map.sql ก่อน (ถ้ายังไม่รัน จะขึ้นกล่องบอกแทนที่จะเงียบ)
+// ============================================================
+let SM = { mode:'assign', colorby:'who', sel:[], selfx:null, placing:null, form:null,
+           sheet:false, pick:[], data:null, dirty:false, branch:'', month:'' };
+
+function smBranch(){ return MGR_MODE ? MGR_BRANCH : (($('sm_branch')||{}).value || ''); }
+function smCanEdit(){ return true; }                 // ผจก. แก้ได้เฉพาะสาขาตัวเอง — เช็กจริงที่เซิร์ฟเวอร์
+const smHue = i => 'var(--sm-p' + ((i % 8) + 1) + ')';
+function smStaff(){
+  const br = smBranch();
+  return (DATA.rows||[]).filter(e=>e.active!==false).filter(e=>!br||e.branch_id===br);
+}
+function smHueOf(empId){
+  const list = smStaff(); const i = list.findIndex(e=>String(e.emp_id)===String(empId));
+  return i < 0 ? 'var(--line2)' : smHue(i);
+}
+function smNick(empId){
+  const e = (DATA.rows||[]).find(e=>String(e.emp_id)===String(empId));
+  return e ? (e.nickname || e.name || e.emp_id) : empId;
+}
+const smById = id => (SM.data.shelves||[]).find(s=>s.id===id);
+const smPlaced = () => (SM.data.shelves||[]).filter(s=>s.x!=null);
+const smUnplaced = () => (SM.data.shelves||[]).filter(s=>s.x==null);
+
+function smInit(){
+  if($('sm_wrap').dataset.wired!=='1'){
+    fillSelect($('sm_branch'), (DATA.branches||[]).map(b=>[b.branch_id,b.name]));
+    if(MGR_MODE){ $('sm_branch').value=MGR_BRANCH; $('sm_branch').parentElement.style.display='none'; }
+    else if(!$('sm_branch').value) $('sm_branch').value=(DATA.branches||[])[0]?.branch_id||'';
+    $('sm_month').value = shCurMonth();
+    $('sm_branch').onchange=()=>{ if(smLeaveGuard()) smLoad(); else $('sm_branch').value=SM.branch; };
+    $('sm_month').onchange=()=>{ SM.month=$('sm_month').value; smLoad(); };
+    $('sm_mode_a').onclick=()=>smSetMode('assign');
+    $('sm_mode_e').onclick=()=>smSetMode('edit');
+    $('sm_colorby').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+      SM.colorby=b.dataset.cb;
+      $('sm_colorby').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+      smDraw();
+    });
+    $('sm_zoom').oninput=e=>document.documentElement.style.setProperty('--sm-cell', e.target.value+'px');
+    $('sm_wrap').dataset.wired='1';
+  }
+  smLoad();
+}
+// กันกดออกตอนแก้ผังค้าง
+function smLeaveGuard(){
+  if(SM.mode!=='edit' || !SM.dirty) return true;
+  return confirm('ผังที่แก้ไว้ยังไม่ได้บันทึก จะทิ้งการแก้ไหม?');
+}
+
+async function smLoad(){
+  SM.branch=smBranch(); SM.month=$('sm_month').value||shCurMonth();
+  SM.sel=[]; SM.selfx=null; SM.placing=null; SM.form=null; SM.sheet=false; SM.pick=[]; SM.dirty=false;
+  $('sm_plan').innerHTML=''; $('sm_rail').innerHTML='<div class="empty">กำลังโหลด…</div>';
+  const r=await post(Object.assign({ action:'hr_shelf_map_get' }, authBody(), { data:{ branch_id:SM.branch, month:SM.month } }));
+  if(!r||!r.ok){
+    SM.data=null;
+    const need = r && r.need_sql;
+    $('sm_rail').innerHTML='';
+    $('sm_plan').innerHTML='';
+    $('sm_canvas').innerHTML='<div class="card" style="margin:0"><div class="card-b" style="padding:16px">'
+      +(need
+        ? '<b>ยังใช้ผังเชลฟ์ไม่ได้</b><div style="margin-top:6px;font-size:13.5px;color:var(--muted);line-height:1.7">ต้องรันไฟล์ <code>supabase/shelf_map.sql</code> บน Supabase ก่อนหนึ่งครั้ง<br>(SQL Editor → วาง → Run · รันซ้ำได้ ไม่กระทบข้อมูลเดิม)<br>เมนูเชลฟ์แท็บอื่นยังใช้งานได้ตามปกติ</div>'
+        : '<div class="empty">'+esc((r&&r.error)||'โหลดผังไม่สำเร็จ')+'</div>')
+      +'</div></div>';
+    smBar();
+    return;
+  }
+  SM.data=r;
+  if(!$('sm_canvas').querySelector('#sm_plan')) $('sm_canvas').innerHTML='<div class="sm-plan" id="sm_plan"></div>';
+  smDraw();
+}
+
+function smSetMode(m){
+  if(m!==SM.mode && !smLeaveGuard()) return;
+  SM.mode=m; SM.sel=[]; SM.selfx=null; SM.placing=null; SM.form=null; SM.sheet=false; SM.pick=[];
+  if(m==='assign') SM.dirty=false;
+  $('sm_mode_a').setAttribute('aria-pressed',String(m==='assign'));
+  $('sm_mode_e').setAttribute('aria-pressed',String(m==='edit'));
+  $('sm_colorby').style.display = m==='assign'?'':'none';
+  $('sm_month').parentElement.style.display = m==='assign'?'':'none';
+  smDraw();
+}
+
+// ---------- ชนกันไหม ----------
+function smHits(x,y,w,h,skipS,skipF){
+  const C=SM.data.cols, R=SM.data.rows;
+  if(x<0||y<0||x+w>C||y+h>R) return 'ขอบผัง';
+  const over=a=>!(x+w<=a.x||a.x+a.w<=x||y+h<=a.y||a.y+a.h<=y);
+  for(const s of smPlaced()) if(s.id!==skipS&&over(s)) return s.code+' '+s.name;
+  for(const f of (SM.data.fixtures||[])) if(f.id!==skipF&&over(f)) return f.label;
+  return null;
+}
+
+// ---------- วาดผัง ----------
+function smFill(s){
+  if(SM.mode==='edit') return ['var(--line2)',0];
+  if(SM.colorby==='who') return s.who.length?[smHueOf(s.who[0]),1]:['var(--line2)',0];
+  if(SM.colorby==='none') return s.who.length?['var(--line2)',0]:['var(--red)',1];
+  const M={ done:['var(--ok-d)',1], wait:['var(--orange)',1], back:['var(--red)',1], none:['var(--line2)',0] };
+  return M[s.chk]||['var(--line2)',0];
+}
+function smDraw(){ smPlan(); smRail(); smBar(); smSheet(); }
+
+function smPlan(){
+  const p=$('sm_plan'); if(!p||!SM.data) return;
+  const C=SM.data.cols, R=SM.data.rows;
+  p.style.gridTemplateColumns='repeat('+C+', var(--sm-cell))';
+  p.style.gridTemplateRows='repeat('+R+', var(--sm-cell))';
+  p.classList.toggle('placing', !!SM.placing);
+  $('sm_size').textContent=C+' × '+R+' ช่อง';
+  let h='';
+  for(let y=0;y<R;y++) for(let x=0;x<C;x++)
+    h+='<button type="button" class="sm-c'+(x%4===3?' m':'')+(y%4===3?' mr':'')+'" data-cx="'+x+'" data-cy="'+y+'" '
+      +'tabindex="'+(SM.placing?0:-1)+'" aria-label="ช่อง '+(x+1)+','+(y+1)+'" style="grid-area:'+(y+1)+'/'+(x+1)+'/span 1/span 1"></button>';
+  (SM.data.fixtures||[]).forEach(f=>{
+    h+='<button type="button" class="sm-b fx'+(SM.selfx===f.id?' sel':'')+'" data-fx="'+f.id+'" '
+      +'style="grid-area:'+(f.y+1)+'/'+(f.x+1)+'/span '+f.h+'/span '+f.w+'"><span class="bn">'+esc(f.label)+'</span></button>';
+  });
+  smPlaced().forEach(s=>{
+    const [hue,tint]=smFill(s);
+    const on=SM.sel.includes(s.id), flat=s.h===1&&s.w>=3, vert=s.w===1&&s.h>=3, tiny=s.w===1&&s.h<3;
+    h+='<button type="button" class="sm-b'+(on?' sel':'')+(flat?' flat':'')+(vert?' vert':'')+'" data-sh="'+s.id+'"'
+      +' title="'+esc(s.code+' · '+s.name+(s.who.length?(' — '+s.who.map(smNick).join(', ')):' — ยังไม่มีคนดูแล'))+'"'
+      +' style="grid-area:'+(s.y+1)+'/'+(s.x+1)+'/span '+s.h+'/span '+s.w+';border-left-color:'+hue
+      +(tint?(';background:color-mix(in srgb,'+hue+' var(--sm-tint),var(--card))'):'')+'">'
+      +'<span class="bc">'+esc(s.code)+'</span>'
+      +(tiny?'':'<span class="bn">'+esc(s.name)+'</span>')
+      +((SM.mode==='assign'&&s.who.length&&!tiny)?'<span class="ba" style="color:'+hue+'">'+s.who.map(w=>esc(smNick(w))).join(', ')+'</span>':'')
+      +'</button>';
+  });
+  p.innerHTML=h;
+  p.querySelectorAll('[data-cx]').forEach(c=>c.onclick=()=>smCell(+c.dataset.cx,+c.dataset.cy));
+  p.querySelectorAll('[data-fx]').forEach(b=>b.onclick=e=>{ e.stopPropagation();
+    if(SM.mode!=='edit') return;
+    SM.selfx=(SM.selfx===+b.dataset.fx?null:+b.dataset.fx); SM.sel=[]; SM.placing=null; SM.form=null; smDraw(); });
+  p.querySelectorAll('[data-sh]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); smTapShelf(+b.dataset.sh); });
+}
+
+function smCell(x,y){
+  const P=SM.placing; if(!P) return;
+  const bad=smHits(x,y,P.w,P.h, P.kind==='shelf'?P.id:null, P.kind==='fix'?P.id:null);
+  if(bad){ toast('err','วางไม่ได้ — ชนกับ '+bad); return; }
+  if(P.kind==='shelf'){
+    const s=smById(P.id); s.x=x; s.y=y; s.w=P.w; s.h=P.h;
+    SM.sel=[s.id]; SM.selfx=null; toast('ok','วาง '+s.code+' แล้ว');
+  } else {
+    if(P.id){ const f=(SM.data.fixtures||[]).find(f=>f.id===P.id); f.x=x; f.y=y; SM.selfx=f.id; }
+    else { const id=Math.max(0,...(SM.data.fixtures||[]).map(f=>f.id))+1;
+           SM.data.fixtures.push({ id, label:P.label, x, y, w:P.w, h:P.h }); SM.selfx=id; }
+    SM.sel=[]; toast('ok','วางจุดอ้างอิงแล้ว');
+  }
+  SM.placing=null; SM.dirty=true; smDraw();
+}
+function smTapShelf(id){
+  SM.placing=null; SM.selfx=null; SM.form=null;
+  if(SM.mode==='edit') SM.sel = SM.sel[0]===id ? [] : [id];
+  else SM.sel = SM.sel.includes(id) ? SM.sel.filter(i=>i!==id) : SM.sel.concat(id);
+  smDraw();
+}
+
+// ---------- แถบข้าง ----------
+function smRail(){
+  const r=$('sm_rail'); if(!r||!SM.data) return;
+  r.innerHTML='';
+  if(SM.mode==='assign'){
+    $('sm_rail_t').textContent = SM.sel.length===1 ? 'รายละเอียดเชลฟ์' : 'คำอธิบายสี';
+    r.innerHTML = SM.sel.length===1 ? smDetailHTML(smById(SM.sel[0])) : smLegendHTML();
+    return;
+  }
+  $('sm_rail_t').textContent='เครื่องมือแก้ผัง';
+  const up=smUnplaced();
+  let h='<div class="sm-h">เชลฟ์ที่ยังไม่ได้วาง ('+up.length+')</div>';
+  h += up.length
+    ? '<div class="sm-tray">'+up.map(s=>'<button type="button" class="sm-t" data-place="'+s.id+'" aria-pressed="'
+        +String(!!SM.placing&&SM.placing.kind==='shelf'&&SM.placing.id===s.id)+'">'
+        +'<span class="c">'+esc(s.code)+'</span><span class="n">'+esc(s.name)+'</span><span class="c">'+s.w+'×'+s.h+'</span></button>').join('')+'</div>'
+    : '<div class="sm-hint">วางครบทุกเชลฟ์แล้ว</div>';
+  h += '<div class="sm-d"></div><div style="display:flex;gap:8px;flex-wrap:wrap">'
+     + '<button class="btn btn-sec btn-sm" id="sm_newsh">＋ เชลฟ์ใหม่</button>'
+     + '<button class="btn btn-sec btn-sm" id="sm_newfx">＋ จุดอ้างอิง</button></div>';
+  r.innerHTML=h;
+  if(SM.form&&(SM.form.kind==='shelf'||SM.form.kind==='fix')) r.appendChild(smFormCard());
+
+  const s=SM.sel.length===1?smById(SM.sel[0]):null;
+  const fx=SM.selfx?(SM.data.fixtures||[]).find(f=>f.id===SM.selfx):null;
+  if(s||fx){
+    const d=document.createElement('div');
+    d.innerHTML='<div class="sm-d"></div><div class="sm-h">'+(s?('เชลฟ์ '+esc(s.code)):'จุดอ้างอิง')+'</div>'
+      +'<div style="font-size:13.5px;font-weight:500;margin-bottom:8px">'+esc(s?s.name:fx.label)+'</div>';
+    r.appendChild(d);
+    r.appendChild(smTools(s||fx,!!s));
+    if(SM.form&&SM.form.kind==='rename') r.appendChild(smFormCard());
+  } else if(!SM.form){
+    const d=document.createElement('div');
+    d.innerHTML='<div class="sm-d"></div><div class="sm-hint"><b>วิธีวาง</b> แตะเชลฟ์ในรายการข้างบน แล้วแตะช่องบนผัง ช่องที่แตะคือมุมซ้ายบน<br><br><b>วิธีแก้</b> แตะบล็อกบนผัง แล้วใช้ปุ่มย้าย / ปรับขนาด</div>';
+    r.appendChild(d);
+  }
+
+  const gs=document.createElement('div');
+  gs.innerHTML='<div class="sm-d"></div><div class="sm-h">ขนาดผัง</div>'
+    +'<div style="display:flex;gap:10px;flex-wrap:wrap">'
+    +'<label style="font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px">กว้าง (ช่อง)<input id="sm_gc" type="number" min="8" max="40" value="'+SM.data.cols+'" style="width:86px;padding:7px 9px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></label>'
+    +'<label style="font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px">สูง (ช่อง)<input id="sm_gr" type="number" min="6" max="30" value="'+SM.data.rows+'" style="width:86px;padding:7px 9px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></label></div>';
+  r.appendChild(gs);
+  $('sm_gc').onchange=()=>smResize('cols',$('sm_gc').value);
+  $('sm_gr').onchange=()=>smResize('rows',$('sm_gr').value);
+
+  r.querySelectorAll('[data-place]').forEach(b=>b.onclick=()=>{
+    const id=+b.dataset.place, s=smById(id);
+    SM.placing=(SM.placing&&SM.placing.id===id)?null:{ kind:'shelf', id, w:s.w, h:s.h };
+    SM.sel=[]; SM.selfx=null; SM.form=null;
+    if(SM.placing) toast('ok','แตะช่องบนผังที่จะวาง '+s.code);
+    smDraw();
+  });
+  if($('sm_newsh')) $('sm_newsh').onclick=()=>{ SM.form=(SM.form&&SM.form.kind==='shelf')?null:{ kind:'shelf', w:4, h:1 }; SM.placing=null; smDraw(); };
+  if($('sm_newfx')) $('sm_newfx').onclick=()=>{ SM.form=(SM.form&&SM.form.kind==='fix')?null:{ kind:'fix', label:'', w:3, h:2 }; SM.placing=null; smDraw(); };
+}
+
+// ย่อผังแล้วของที่อยู่นอกขอบต้องไม่หายเงียบ ๆ — เตือนก่อน
+function smResize(key,val){
+  const lo=key==='cols'?8:6, hi=key==='cols'?40:30;
+  const n=Math.min(hi,Math.max(lo,parseInt(val,10)||SM.data[key]));
+  const C=key==='cols'?n:SM.data.cols, R=key==='rows'?n:SM.data.rows;
+  const out=smPlaced().filter(s=>s.x+s.w>C||s.y+s.h>R).map(s=>s.code)
+    .concat((SM.data.fixtures||[]).filter(f=>f.x+f.w>C||f.y+f.h>R).map(f=>f.label));
+  if(out.length){ toast('err','ย่อไม่ได้ — '+out.join(', ')+' จะเลยขอบผัง ย้ายเข้ามาก่อน');
+    $('sm_gc').value=SM.data.cols; $('sm_gr').value=SM.data.rows; return; }
+  SM.data[key]=n; SM.dirty=true; smDraw();
+}
+
+const SM_FIXKINDS=['เคาน์เตอร์แคชเชียร์','ประตูเข้า','All Cafe','ตู้แช่','ห้องน้ำ','หลังร้าน / สต๊อก','กำแพง'];
+// ฟอร์มในหน้า — ไม่ใช้ prompt() เพราะบางเบราว์เซอร์/หน้าต่างบล็อกไว้ กดแล้วเงียบ
+function smFormCard(){
+  const F=SM.form, box=document.createElement('div');
+  box.className='sm-form';
+  const inp=(id,ph,val)=>'<input id="'+id+'" type="text" placeholder="'+esc(ph)+'" value="'+esc(val||'')+'" style="width:100%;padding:8px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">';
+  const sizes='<div style="display:flex;gap:8px"><label style="flex:1;font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px">กว้าง (ช่อง)<input id="sm_fw" type="number" min="1" max="12" value="'+F.w+'" style="width:100%;padding:7px 9px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></label>'
+    +'<label style="flex:1;font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px">สูง (ช่อง)<input id="sm_fh" type="number" min="1" max="12" value="'+F.h+'" style="width:100%;padding:7px 9px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></label></div>';
+  const foot=ok=>'<div id="sm_ferr" class="sm-err"></div><div style="display:flex;gap:7px;justify-content:flex-end">'
+    +'<button class="btn btn-sec btn-sm" id="sm_fc">ยกเลิก</button><button class="btn btn-pri btn-sm" id="sm_fo">'+ok+'</button></div>';
+
+  if(F.kind==='shelf'){
+    box.innerHTML='<div class="sm-ft">เชลฟ์ใหม่</div>'
+      +'<label class="sm-fl">รหัสเชลฟ์</label>'+inp('sm_fcode','เช่น A03',F.code)
+      +'<label class="sm-fl">ชื่อเชลฟ์</label>'+inp('sm_fname','เช่น ชั้นขนมปัง',F.name)
+      +sizes+foot('สร้างแล้ววาง');
+  } else if(F.kind==='fix'){
+    box.innerHTML='<div class="sm-ft">จุดอ้างอิงใหม่</div>'
+      +'<div class="sm-chips">'+SM_FIXKINDS.map(k=>'<button type="button" class="sm-chip" data-fk="'+esc(k)+'" aria-pressed="'+String((F.label||'')===k)+'">'+esc(k)+'</button>').join('')+'</div>'
+      +'<label class="sm-fl">ชื่อ</label>'+inp('sm_flabel','พิมพ์ชื่อเอง',F.label)
+      +sizes+foot('วางบนผัง');
+  } else {
+    box.innerHTML='<div class="sm-ft">เปลี่ยนชื่อ</div><label class="sm-fl">ชื่อใหม่</label>'+inp('sm_fname','',F.name)+foot('บันทึกชื่อ');
+  }
+  setTimeout(()=>{
+    const err=m=>{ const e=$('sm_ferr'); if(e) e.textContent=m; };
+    if($('sm_fcode')) $('sm_fcode').oninput=e=>{ F.code=e.target.value; err(''); };
+    if($('sm_fname')) $('sm_fname').oninput=e=>{ F.name=e.target.value; err(''); };
+    if($('sm_flabel')) $('sm_flabel').oninput=e=>{ F.label=e.target.value; err('');
+      box.querySelectorAll('[data-fk]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fk===(F.label||'').trim()))); };
+    if($('sm_fw')) $('sm_fw').onchange=e=>{ F.w=Math.min(12,Math.max(1,parseInt(e.target.value,10)||1)); e.target.value=F.w; };
+    if($('sm_fh')) $('sm_fh').onchange=e=>{ F.h=Math.min(12,Math.max(1,parseInt(e.target.value,10)||1)); e.target.value=F.h; };
+    box.querySelectorAll('[data-fk]').forEach(b=>b.onclick=()=>{ F.label=b.dataset.fk; $('sm_flabel').value=F.label; err('');
+      box.querySelectorAll('[data-fk]').forEach(x=>x.setAttribute('aria-pressed',String(x===b))); });
+    $('sm_fc').onclick=()=>{ SM.form=null; smDraw(); };
+    $('sm_fo').onclick=async()=>{
+      if(F.kind==='shelf'){
+        const code=(F.code||'').trim(), name=(F.name||'').trim();
+        if(!code) return err('ยังไม่ได้ใส่รหัสเชลฟ์');
+        if((SM.data.shelves||[]).some(s=>s.code.toLowerCase()===code.toLowerCase())) return err('รหัส '+code+' มีอยู่แล้วในสาขานี้');
+        if(!name) return err('ยังไม่ได้ใส่ชื่อเชลฟ์');
+        $('sm_fo').disabled=true;
+        const r=await post({ action:'hr_shelf_save', password:pwd, data:{ shelf_code:code, name, branch_id:SM.branch } });
+        $('sm_fo').disabled=false;
+        if(!r||!r.ok) return err((r&&r.error)||'สร้างเชลฟ์ไม่สำเร็จ');
+        const g=await post(Object.assign({ action:'hr_shelf_map_get' }, authBody(), { data:{ branch_id:SM.branch, month:SM.month } }));
+        if(g&&g.ok){ const keep=SM.data; SM.data=g;
+          // คงตำแหน่งที่กำลังแก้ค้างไว้ (ยังไม่ได้กดบันทึก)
+          (keep.shelves||[]).forEach(o=>{ const n=smById(o.id); if(n){ n.x=o.x; n.y=o.y; n.w=o.w; n.h=o.h; } });
+          SM.data.fixtures=keep.fixtures; SM.data.cols=keep.cols; SM.data.rows=keep.rows; }
+        const made=(SM.data.shelves||[]).find(s=>s.code.toLowerCase()===code.toLowerCase());
+        if(made){ made.w=F.w; made.h=F.h; SM.placing={ kind:'shelf', id:made.id, w:F.w, h:F.h }; }
+        SM.form=null; SM.sel=[]; SM.selfx=null; smDraw();
+        toast('ok','สร้าง '+code.toUpperCase()+' แล้ว — แตะช่องบนผังเพื่อวาง');
+      } else if(F.kind==='fix'){
+        const label=(F.label||'').trim();
+        if(!label) return err('ยังไม่ได้เลือกหรือพิมพ์ชื่อ');
+        if((SM.data.fixtures||[]).length>=40) return err('จุดอ้างอิงได้ไม่เกิน 40 จุดต่อสาขา');
+        SM.placing={ kind:'fix', label, w:F.w, h:F.h }; SM.form=null; SM.sel=[]; SM.selfx=null;
+        smDraw(); toast('ok','แตะช่องบนผังเพื่อวาง “'+label+'”');
+      } else {
+        const v=(F.name||'').trim();
+        if(!v) return err('ชื่อว่างไม่ได้');
+        if(F.isShelf){
+          const s=smById(F.id); if(!s) return err('ไม่พบเชลฟ์');
+          $('sm_fo').disabled=true;
+          const r=await post({ action:'hr_shelf_save', password:pwd, data:{ id:F.id, shelf_code:s.code, name:v, branch_id:SM.branch } });
+          $('sm_fo').disabled=false;
+          if(!r||!r.ok) return err((r&&r.error)||'เปลี่ยนชื่อไม่สำเร็จ');
+          s.name=v;
+        } else {
+          const f=(SM.data.fixtures||[]).find(x=>x.id===F.id); if(!f) return err('ไม่พบจุดอ้างอิง');
+          f.label=v; SM.dirty=true;
+        }
+        SM.form=null; smDraw(); toast('ok','เปลี่ยนชื่อแล้ว');
+      }
+    };
+  },0);
+  return box;
+}
+
+// ---------- ปุ่มย้าย / ปรับขนาด ----------
+function smTools(o,isShelf){
+  const box=document.createElement('div');
+  box.style.cssText='display:flex;flex-direction:column;gap:9px';
+  const mk=(t,cls)=>{ const b=document.createElement('button'); b.className='btn '+(cls||'btn-sec'); b.type='button'; b.textContent=t; return b; };
+  const sp=()=>document.createElement('span');
+  const move=(dx,dy)=>{ const bad=smHits(o.x+dx,o.y+dy,o.w,o.h,isShelf?o.id:null,isShelf?null:o.id);
+    if(bad) return toast('err','ย้ายไม่ได้ — ชนกับ '+bad);
+    o.x+=dx; o.y+=dy; SM.dirty=true; smDraw(); };
+  const size=(dw,dh)=>{ const nw=Math.max(1,o.w+dw), nh=Math.max(1,o.h+dh);
+    const bad=smHits(o.x,o.y,nw,nh,isShelf?o.id:null,isShelf?null:o.id);
+    if(bad) return toast('err','ปรับขนาดไม่ได้ — ชนกับ '+bad);
+    o.w=nw; o.h=nh; SM.dirty=true; smDraw(); };
+  const pad=document.createElement('div');
+  pad.style.cssText='display:grid;grid-template-columns:repeat(3,40px);gap:5px;justify-content:start';
+  const up=mk('↑','btn-sec btn-sm'), lf=mk('←','btn-sec btn-sm'), rt=mk('→','btn-sec btn-sm'), dn=mk('↓','btn-sec btn-sm');
+  up.onclick=()=>move(0,-1); lf.onclick=()=>move(-1,0); rt.onclick=()=>move(1,0); dn.onclick=()=>move(0,1);
+  pad.append(sp(),up,sp(),lf,sp(),rt,sp(),dn,sp());
+  const t1=document.createElement('div'); t1.className='sm-h'; t1.textContent='ย้าย';
+  const t2=document.createElement('div'); t2.className='sm-h'; t2.textContent='ขนาด '+o.w+'×'+o.h;
+  box.append(t1,pad,t2);
+  const sz=document.createElement('div'); sz.style.cssText='display:flex;gap:5px;flex-wrap:wrap';
+  const w1=mk('กว้าง −','btn-sec btn-sm'), w2=mk('กว้าง ＋','btn-sec btn-sm'),
+        h1=mk('สูง −','btn-sec btn-sm'), h2=mk('สูง ＋','btn-sec btn-sm'), rot=mk('⤡ สลับแนว','btn-sec btn-sm');
+  w1.onclick=()=>size(-1,0); w2.onclick=()=>size(1,0); h1.onclick=()=>size(0,-1); h2.onclick=()=>size(0,1);
+  rot.onclick=()=>{ const bad=smHits(o.x,o.y,o.h,o.w,isShelf?o.id:null,isShelf?null:o.id);
+    if(bad) return toast('err','สลับแนวไม่ได้ — ชนกับ '+bad);
+    const t=o.w; o.w=o.h; o.h=t; SM.dirty=true; smDraw(); };
+  sz.append(w1,w2,h1,h2,rot); box.appendChild(sz);
+  const act=document.createElement('div'); act.style.cssText='display:flex;gap:5px;flex-wrap:wrap;margin-top:3px';
+  const rn=mk('เปลี่ยนชื่อ','btn-sec btn-sm');
+  rn.onclick=()=>{ SM.form={ kind:'rename', id:o.id, isShelf, name:isShelf?o.name:o.label }; SM.placing=null; smDraw(); };
+  act.appendChild(rn);
+  if(isShelf){
+    const off=mk('เอาออกจากผัง','btn-sec btn-sm');
+    off.onclick=()=>{ o.x=null; o.y=null; SM.sel=[]; SM.form=null; SM.dirty=true; smDraw();
+      toast('ok',o.code+' กลับไปอยู่ในรายการรอวาง (ยังอยู่ในทะเบียน)'); };
+    act.appendChild(off);
+  } else {
+    const del=mk('ลบจุดอ้างอิง','btn-sec btn-sm');
+    del.onclick=()=>{ SM.data.fixtures=(SM.data.fixtures||[]).filter(x=>x.id!==o.id); SM.selfx=null; SM.form=null; SM.dirty=true; smDraw(); toast('ok','ลบจุดอ้างอิงแล้ว'); };
+    act.appendChild(del);
+  }
+  box.appendChild(act);
+  return box;
+}
+
+// ---------- คำอธิบายสี / รายละเอียด ----------
+function smLegendHTML(){
+  const sw=hue=>'<span class="sm-sw" style="border-left-color:'+hue+';background:color-mix(in srgb,'+hue+' var(--sm-tint),var(--card))"></span>';
+  const pl=smPlaced();
+  let lg='';
+  if(SM.colorby==='who'){
+    const used=smStaff().map((e,i)=>({ e, i, n:pl.filter(s=>s.who.includes(String(e.emp_id))).length })).filter(x=>x.n);
+    lg = used.length
+      ? used.map(x=>'<div class="sm-lg">'+sw(smHue(x.i))+'<span class="n">'+esc(x.e.nickname||x.e.name||x.e.emp_id)+'</span><span class="v">'+x.n+' เชลฟ์</span></div>').join('')
+      : '<div class="sm-hint">เดือนนี้ยังไม่มีใครถูกมอบหมาย</div>';
+    lg+='<div class="sm-lg"><span class="sm-sw"></span><span class="n">ยังไม่มีคนดูแล</span><span class="v">'+pl.filter(s=>!s.who.length).length+' เชลฟ์</span></div>';
+  } else if(SM.colorby==='none'){
+    const n0=pl.filter(s=>!s.who.length).length;
+    lg='<div class="sm-lg">'+sw('var(--red)')+'<span class="n">ยังไม่มีคนดูแล</span><span class="v">'+n0+'</span></div>'
+      +'<div class="sm-lg"><span class="sm-sw"></span><span class="n">มอบหมายแล้ว</span><span class="v">'+(pl.length-n0)+'</span></div>';
+  } else {
+    const c=k=>pl.filter(s=>s.chk===k).length;
+    lg='<div class="sm-lg">'+sw('var(--ok-d)')+'<span class="n">ตรวจผ่านแล้ว</span><span class="v">'+c('done')+'</span></div>'
+      +'<div class="sm-lg">'+sw('var(--orange)')+'<span class="n">ส่งแล้วรอตรวจ</span><span class="v">'+c('wait')+'</span></div>'
+      +'<div class="sm-lg">'+sw('var(--red)')+'<span class="n">ถูกตีกลับ</span><span class="v">'+c('back')+'</span></div>'
+      +'<div class="sm-lg"><span class="sm-sw"></span><span class="n">ยังไม่ตรวจ</span><span class="v">'+c('none')+'</span></div>';
+  }
+  const asg=pl.filter(s=>s.who.length).length;
+  return lg+'<div class="sm-d"></div><div class="sm-h">สรุปเดือนนี้</div>'
+    +'<div class="sm-kv"><span class="k">เชลฟ์บนผัง</span><span class="v">'+pl.length+'</span></div>'
+    +'<div class="sm-kv"><span class="k">มอบหมายแล้ว</span><span class="v">'+asg+'</span></div>'
+    +'<div class="sm-kv"><span class="k">ยังไม่มีคนดูแล</span><span class="v">'+((pl.length-asg)?('<span class="pill bad">'+(pl.length-asg)+' เชลฟ์</span>'):'<span class="pill ok">ครบ</span>')+'</span></div>'
+    +'<div class="sm-kv"><span class="k">ยังไม่ได้วางบนผัง</span><span class="v">'+smUnplaced().length+'</span></div>'
+    +'<div class="sm-d"></div><div class="sm-hint">แตะบล็อกเดียว = ดูรายละเอียด · แตะหลายบล็อก = มอบหมายรอบเดียว</div>'
+    +(SM.data.updated_by?('<div class="sm-hint" style="margin-top:7px">ผังแก้ล่าสุดโดย '+esc(SM.data.updated_by)+' · '+esc(String(SM.data.updated_at||'').slice(0,16).replace('T',' '))+'</div>'):'');
+}
+function smDetailHTML(s){
+  if(!s) return '';
+  const CH={ done:['ตรวจผ่านแล้ว','ok'], wait:['ส่งแล้วรอตรวจ','warn'], back:['ถูกตีกลับ','bad'], none:['ยังไม่ตรวจ',''] }[s.chk]||['—',''];
+  return '<div style="font-size:12px;color:var(--muted)">'+esc(s.code)+'</div>'
+    +'<div style="font-size:16px;font-weight:600;margin-bottom:9px">'+esc(s.name)+'</div>'
+    +'<div class="sm-kv"><span class="k">ผู้รับผิดชอบ</span><span class="v">'+(s.who.length?s.who.map(w=>esc(smNick(w))).join(', '):'<span class="pill bad">ยังไม่มี</span>')+'</span></div>'
+    +'<div class="sm-kv"><span class="k">ตรวจวันนี้</span><span class="v"><span class="pill '+CH[1]+'">'+CH[0]+'</span></span></div>'
+    +'<div class="sm-kv"><span class="k">ตำแหน่ง</span><span class="v">'+(s.x+1)+','+(s.y+1)+' · '+s.w+'×'+s.h+'</span></div>'
+    +'<div class="sm-d"></div><div class="sm-hint">แตะบล็อกอื่นเพิ่มเพื่อมอบหมายหลายเชลฟ์พร้อมกัน</div>';
+}
+
+// ---------- แถบล่าง ----------
+function smBar(){
+  const t=$('sm_bar_t'), b=$('sm_bar_b');
+  if(!t||!b) return;
+  b.innerHTML='';
+  if(!SM.data){ t.textContent='—'; return; }
+  const mk=(txt,cls,fn)=>{ const x=document.createElement('button'); x.className='btn '+cls; x.type='button'; x.textContent=txt; x.onclick=fn; return x; };
+  if(SM.mode==='edit'){
+    t.innerHTML = SM.placing ? 'แตะช่องบนผังเพื่อวาง'
+      : 'เชลฟ์บนผัง <b>'+smPlaced().length+'</b> · รอวาง <b>'+smUnplaced().length+'</b> · จุดอ้างอิง <b>'+(SM.data.fixtures||[]).length+'</b>'
+        +(SM.dirty?' · <span class="pill warn">ยังไม่ได้บันทึก</span>':'');
+    b.append(mk('ยกเลิกการแก้','btn-sec',()=>{ if(!SM.dirty||confirm('ทิ้งการแก้ผังทั้งหมด แล้วโหลดผังที่บันทึกไว้?')) smLoad(); }),
+             mk('บันทึกผัง','btn-pri',smSave));
+    return;
+  }
+  if(!SM.sel.length){ t.textContent='แตะบล็อกบนผังเพื่อเลือก — เลือกได้หลายเชลฟ์'; return; }
+  t.innerHTML='เลือกแล้ว <b>'+SM.sel.length+'</b> เชลฟ์ — '+SM.sel.map(i=>esc((smById(i)||{}).code||'')).join(', ');
+  b.append(mk('ล้างที่เลือก','btn-sec',()=>{ SM.sel=[]; SM.sheet=false; smDraw(); }),
+           mk('มอบหมาย '+SM.sel.length+' เชลฟ์','btn-pri',()=>{
+             SM.pick=[]; const first=smById(SM.sel[0]);
+             if(first&&first.who.length) SM.pick=first.who.slice();   // เริ่มจากคนเดิมของเชลฟ์แรก แก้ง่ายกว่าเริ่มจากศูนย์
+             SM.sheet=true; smDraw();
+           }));
+}
+
+async function smSave(){
+  const r=await post(Object.assign({ action:'hr_shelf_map_save' }, authBody(), { data:{
+    branch_id:SM.branch, cols:SM.data.cols, rows:SM.data.rows,
+    fixtures:SM.data.fixtures||[],
+    placements:(SM.data.shelves||[]).map(s=>({ id:s.id, x:s.x, y:s.y, w:s.w, h:s.h })),
+  }}));
+  if(!r||!r.ok){ toast('err',(r&&r.error)||'บันทึกผังไม่สำเร็จ'); return; }
+  SM.dirty=false;
+  toast('ok','บันทึกผังแล้ว · เชลฟ์บนผัง '+r.on_plan+' · จุดอ้างอิง '+r.fixtures);
+  smDraw();
+}
+
+// ---------- ชีตมอบหมาย ----------
+function smSheet(){
+  const host=$('sm_sheet'); if(!host) return;
+  host.innerHTML='';
+  if(SM.mode!=='assign'||!SM.sheet||!SM.sel.length) return;
+  const list=smStaff();
+  const box=document.createElement('div');
+  box.className='card'; box.style.marginTop='10px';
+  box.innerHTML='<div class="card-b" style="padding:13px;display:flex;flex-direction:column;gap:10px">'
+    +'<div><div style="font-size:15px;font-weight:600">มอบหมาย '+SM.sel.length+' เชลฟ์ · เดือน '+esc(SM.month)+'</div>'
+    +'<div style="font-size:12.5px;color:var(--muted);margin-top:2px">'+SM.sel.map(i=>{const s=smById(i);return esc(s.code+' '+s.name);}).join(' · ')+'</div></div>'
+    +'<div class="sm-h">ผู้รับผิดชอบ (เลือกได้หลายคน) — เฉพาะพนักงานสาขานี้</div>'
+    +'<div class="sm-chips" id="sm_pick">'+(list.length?list.map(e=>'<button type="button" class="sm-chip" data-emp="'+esc(e.emp_id)+'" aria-pressed="'+String(SM.pick.includes(String(e.emp_id)))+'">'+esc(e.nickname||e.name||e.emp_id)+'</button>').join(''):'<span class="sm-hint">ไม่พบพนักงานในสาขานี้</span>')+'</div>'
+    +'<label style="font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px">คำสั่งถึงพนักงาน'
+    +'<textarea id="sm_detail" placeholder="เช่น ดูแลความสะอาด จัดเรียงหน้าตรง FIFO ตรวจวันหมดอายุทุกวัน" style="width:100%;min-height:58px;padding:9px 11px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px;resize:vertical"></textarea></label>'
+    +'<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">'
+    +'<button class="btn btn-sec" id="sm_sc">ยกเลิก</button>'
+    +'<button class="btn btn-sec" id="sm_sclr">ล้างผู้รับผิดชอบ</button>'
+    +'<button class="btn btn-pri" id="sm_so">บันทึกการมอบหมาย</button></div></div>';
+  host.appendChild(box);
+  box.querySelectorAll('[data-emp]').forEach(b=>b.onclick=()=>{
+    const id=String(b.dataset.emp);
+    SM.pick = SM.pick.includes(id) ? SM.pick.filter(i=>i!==id) : SM.pick.concat(id);
+    b.setAttribute('aria-pressed',String(SM.pick.includes(id)));
+    $('sm_so').disabled=!SM.pick.length;
+  });
+  $('sm_so').disabled=!SM.pick.length;
+  $('sm_sc').onclick=()=>{ SM.sheet=false; smDraw(); };
+  $('sm_sclr').onclick=()=>smAssign([]);
+  $('sm_so').onclick=()=>smAssign(SM.pick);
+}
+async function smAssign(emps){
+  if(!emps.length && !confirm('ล้างผู้รับผิดชอบของ '+SM.sel.length+' เชลฟ์ในเดือน '+SM.month+' ใช่ไหม?')) return;
+  const btn=$('sm_so'); if(btn){ btn.disabled=true; btn.textContent='กำลังบันทึก…'; }
+  const r=await post(Object.assign({ action:'hr_shelf_assign_bulk' }, authBody(), { data:{
+    branch_id:SM.branch, month:SM.month, shelf_ids:SM.sel.slice(), emp_ids:emps,
+    detail:($('sm_detail')||{}).value||'',
+  }}));
+  if(!r||!r.ok){ toast('err',(r&&r.error)||'มอบหมายไม่สำเร็จ');
+    if(btn){ btn.disabled=false; btn.textContent='บันทึกการมอบหมาย'; } return; }
+  SM.sel.forEach(i=>{ const s=smById(i); if(s) s.who=emps.slice(); });
+  const n=SM.sel.length;
+  SM.sel=[]; SM.pick=[]; SM.sheet=false; smDraw();
+  toast('ok', emps.length ? ('มอบหมาย '+n+' เชลฟ์ ให้ '+emps.map(smNick).join(', ')+' แล้ว') : ('ล้างผู้รับผิดชอบ '+n+' เชลฟ์แล้ว'));
+  if(typeof loadShAssignments==='function') loadShAssignments();
 }
 
 // ============================================================
