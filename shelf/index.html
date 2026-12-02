@@ -27,6 +27,32 @@
   .btn-warn{background:#fff7ed;color:#9a3412;border:1.5px solid #fed7aa;} .btn-danger{background:#fff;color:var(--red);border:1.5px solid #f1bcbe;}
   .btn-sm{padding:10px 12px;font-size:14px;}
   .row2{display:flex;gap:8px;} .row2>*{flex:1;}
+  /* ★ 2 ธ.ค. 69 — ผังร้าน: เห็นว่าเชลฟ์ที่ตัวเองดูแลอยู่ตรงไหน */
+  .mapcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;}
+  .maphead{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+  .maphead h4{font-size:14px;font-weight:600;flex:1;}
+  .mapwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  .mapgrid{display:grid;width:max-content;margin:0 auto;background:#fff;border:1px solid #e1e3e8;}
+  .mc{border-right:1px solid #edeef1;border-bottom:1px solid #edeef1;}
+  .mc.m{border-right-color:#e1e3e8;} .mc.mr{border-bottom-color:#e1e3e8;}
+  .mb{position:relative;z-index:2;margin:1px;overflow:hidden;border-radius:4px;padding:2px 4px;
+      border:1px solid #d6d9e0;border-left:4px solid #d6d9e0;background:#fff;
+      display:flex;flex-direction:column;justify-content:center;font:inherit;text-align:left;}
+  .mb .c{font-size:8.5px;font-weight:500;color:#9aa3ab;line-height:1.2;}
+  .mb .n{font-size:9.5px;font-weight:400;color:#9aa3ab;line-height:1.25;overflow:hidden;}
+  .mb.vert{writing-mode:vertical-rl;text-orientation:mixed;flex-direction:row;align-items:center;
+      justify-content:flex-start;gap:4px;padding:4px 2px;}
+  .mb.vert .n{white-space:nowrap;text-overflow:ellipsis;}
+  .mb.fx{z-index:1;background:#f4f5f7;border:1px dashed #d6d9e0;align-items:center;justify-content:center;text-align:center;}
+  /* เชลฟ์ของฉัน — เด่นกว่าที่เหลือชัด ๆ */
+  .mb.mine{cursor:pointer;border-color:var(--green);border-left-color:var(--green);background:var(--green-soft);}
+  .mb.mine .c{color:var(--green-d);} .mb.mine .n{color:var(--txt);font-weight:500;}
+  .mb.mine.done{border-left-color:#16a34a;background:#eaf7ef;}
+  .mb.mine.wait{border-left-color:#f5821f;background:#fff6ec;}
+  .mb.mine.back{border-left-color:var(--red);background:#fdeaea;}
+  .mb .dot{position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;}
+  .maplg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11.5px;color:var(--muted);}
+  .maplg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;font-style:normal;vertical-align:middle;}
   .who{display:flex;align-items:center;gap:12px;background:var(--green-soft);border-radius:12px;padding:12px 14px;margin-bottom:14px;}
   .who .nm{font-weight:600;font-size:16px;} .who .sub{font-size:12.5px;color:var(--green-d);}
   .who .ch{margin-left:auto;font-size:12.5px;color:var(--green-d);background:#fff;border:1px solid var(--green-soft);padding:5px 10px;border-radius:8px;cursor:pointer;}
@@ -76,6 +102,7 @@
     <div id="step_shelves" class="hide">
       <div class="who"><div><div class="nm" id="s_nm">—</div><div class="sub" id="s_sub"></div></div><span class="ch" id="changeBtn">เปลี่ยนรหัส</span></div>
       <h3 class="sec" id="s_month">เชลฟ์ที่ฉันดูแลเดือนนี้</h3>
+      <div id="map_box"></div>
       <div id="shelves_body"><div class="card muted">กำลังโหลด…</div></div>
     </div>
 
@@ -300,6 +327,54 @@ async function loadShelves(){
       +'</div>';
   }).join('');
   document.querySelectorAll('[data-sid]').forEach(el=>el.onclick=()=>openShelf(r.rows.find(x=>String(x.shelf_id)===el.dataset.sid)));
+  renderMyMap(r);
+}
+
+// ★ 2 ธ.ค. 69 — ผังร้าน: เชลฟ์ของฉันเด่น ที่เหลือเทาจางไว้ให้รู้ว่าอยู่ตรงไหนของร้าน
+//   แตะบล็อกของตัวเอง = เปิดเช็กลิสต์เลย · สาขาที่ยังไม่ได้วาดผัง จะไม่ขึ้นอะไร (เหมือนเดิมทุกอย่าง)
+function renderMyMap(r){
+  const box=$('map_box'); if(!box) return;
+  const map=r&&r.map;
+  if(!map||!map.blocks||!map.blocks.length){ box.innerHTML=''; return; }
+  const mine={}; (r.rows||[]).forEach(x=>{ mine[x.shelf_id]=x; });
+  const stOf=x=>{ const tc=x.today_check; if(!tc) return ''; return tc.status==='sent_back'?'back':(tc.status==='approved'?'done':'wait'); };
+  const C=Math.max(1,map.cols), R=Math.max(1,map.rows);
+  // ขนาดช่องให้พอดีจอมือถือ แต่ไม่เล็กจนแตะไม่โดน
+  const cell=Math.max(13, Math.min(26, Math.floor((Math.min(window.innerWidth,480)-66)/C)));
+  let h='';
+  for(let y=0;y<R;y++) for(let x=0;x<C;x++)
+    h+='<div class="mc'+(x%4===3?' m':'')+(y%4===3?' mr':'')+'" style="grid-area:'+(y+1)+'/'+(x+1)+'/span 1/span 1"></div>';
+  (map.fixtures||[]).forEach(f=>{
+    if(f.x==null||f.y==null) return;
+    h+='<div class="mb fx" style="grid-area:'+(f.y+1)+'/'+(f.x+1)+'/span '+f.h+'/span '+f.w+'"><span class="n">'+esc(f.label)+'</span></div>';
+  });
+  let nMine=0;
+  map.blocks.forEach(b=>{
+    const m=mine[b.id]; if(m) nMine++;
+    const st=m?stOf(m):'';
+    const vert=b.w===1&&b.h>=3, tiny=b.w===1&&b.h<3;
+    const dot=st==='done'?'#16a34a':(st==='wait'?'#f5821f':(st==='back'?'#e11f26':''));
+    h+='<'+(m?'button type="button" ':'div ')+'class="mb'+(m?' mine':'')+(st?(' '+st):'')+(vert?' vert':'')+'"'
+      +(m?(' data-mb="'+b.id+'"'):'')+' title="'+esc(b.code+' '+b.name)+'"'
+      +' style="grid-area:'+(b.y+1)+'/'+(b.x+1)+'/span '+b.h+'/span '+b.w+'">'
+      +'<span class="c">'+esc(b.code)+'</span>'
+      +(tiny?'':'<span class="n">'+esc(b.name)+'</span>')
+      +(dot?'<span class="dot" style="background:'+dot+'"></span>':'')
+      +'</'+(m?'button':'div')+'>';
+  });
+  box.innerHTML='<div class="mapcard"><div class="maphead">'
+    +'<svg class="ei" viewBox="0 0 24 24" style="color:var(--green)"><path d="M9 4L3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5z"/><path d="M9 4v13M15 6.5v13"/></svg>'
+    +'<h4>ผังร้าน · '+esc(branchName(map.branch_id))+'</h4>'
+    +'<span class="muted" style="font-size:12px">ของฉัน '+nMine+' เชลฟ์</span></div>'
+    +'<div class="mapwrap"><div class="mapgrid" style="grid-template-columns:repeat('+C+','+cell+'px);grid-template-rows:repeat('+R+','+cell+'px)"></div></div>'
+    +'<div class="maplg"><span><i style="background:var(--green-soft);border:1px solid var(--green)"></i>เชลฟ์ของฉัน (แตะเพื่อตรวจ)</span>'
+    +'<span><i style="background:#16a34a"></i>ผ่านแล้ว</span><span><i style="background:#f5821f"></i>รอตรวจ</span>'
+    +'<span><i style="background:#e11f26"></i>ตีกลับ</span></div></div>';
+  box.querySelector('.mapgrid').innerHTML=h;
+  box.querySelectorAll('[data-mb]').forEach(el=>el.onclick=()=>{
+    const row=(r.rows||[]).find(x=>String(x.shelf_id)===el.dataset.mb);
+    if(row) openShelf(row);
+  });
 }
 
 
