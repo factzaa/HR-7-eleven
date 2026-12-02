@@ -12588,7 +12588,20 @@
       + (emps.length ? (' · ' + emps.length + ' คน') : ' · ไม่มีผู้รับผิดชอบ')
       + (detail ? (' · ' + detail) : ''),
       String(g.actor.name || 'HR').slice(0, 120));
-    return { ok: true, shelves: okIds.length, people: emps.length, rows: saved, month };
+    // ★ 2 ธ.ค. 69 — ของเดิม (hr_shelf_assign) แจ้งพนักงานทางไลน์ตอนถูกมอบหมาย
+    //   พอยุบแผงเดิมมารวมที่ผัง ต้องแจ้งเหมือนกัน ไม่งั้นพนักงานไม่รู้ตัวว่าได้เชลฟ์ใหม่
+    let notify = null;
+    if (emps.length) {
+      try {
+        const { data: es } = await sb().from('employees').select('emp_id,name,nickname').in('emp_id', emps);
+        const nm = {}; (es || []).forEach(e => { nm[e.emp_id] = e.nickname || e.name || e.emp_id; });
+        const list = (mine || []).map(s => (s.shelf_code ? s.shelf_code + ' ' : '') + s.name);
+        const shelfTxt = list.slice(0, 5).join(' · ') + (list.length > 5 ? (' · และอีก ' + (list.length - 5) + ' เชลฟ์') : '');
+        notify = { branch_id: g.branch, shelf: shelfTxt.slice(0, 400),
+                   assignees: emps.map(id => nm[id] || id), month };
+      } catch (e) { /* แจ้งไม่ได้ก็ไม่ควรทำให้การมอบหมายล้ม */ }
+    }
+    return { ok: true, shelves: okIds.length, people: emps.length, rows: saved, month, notify };
   }
   async function hrShelfList(branch) {
     const [shR, brR] = await Promise.all([
