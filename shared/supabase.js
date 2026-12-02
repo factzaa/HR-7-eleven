@@ -5299,6 +5299,31 @@
   const HO_TAG = '[งานฝาก] ';
 
   // ผลัดหลักถัดไป — กระจกของ _prevMainGroup (ใช้ธง report_shift เดียวกัน)
+  // ★ 2 ธ.ค. 69 — สายส่งผลัดจริง (เช้า→บ่าย→ดึก) · กะที่ไม่ติดธง report_shift จะไม่อยู่ในสาย
+  //   เช่น MNG (ผจก. 08:00–20:00) และ D (Delivery 08:00–21:00) → ไม่มี "ผลัดถัดไป" ให้ไล่
+  async function _reportChain(){
+    const list=(await sb.from('shifts').select('shift_id,name,start_time,end_time,main_shift,report_shift').order('start_time')).data||[];
+    const hasRS=list.some(s=>s.report_shift===true);
+    return list.filter(s=>hasRS?(s.report_shift===true):(s.main_shift&&s.main_shift===s.shift_id));
+  }
+  // ผลัดปลายทางที่เลือกส่งได้ พร้อม "วันทำงาน" ของผลัดนั้น
+  //   กะที่ยังไม่เลิก = วันนี้ · กะที่เลิกไปแล้ว = พรุ่งนี้ (รองรับกะข้ามคืนอย่างกะดึก)
+  async function _handoverTargets(baseDate){
+    const today=bangkokDate();
+    const day=baseDate||today;
+    const _m=t=>{const q=String(t||'').match(/(\d{1,2}):(\d{2})/);return q?(+q[1]*60+ +q[2]):null;};
+    const n=new Date(Date.now()+7*3600000);
+    const nowMin=n.getUTCHours()*60+n.getUTCMinutes();
+    return (await _reportChain()).map(sh=>{
+      const a=_m(sh.start_time); let b=_m(sh.end_time);
+      if(a!=null&&b!=null&&b<=a) b+=1440;                 // กะข้ามคืน
+      const over = (day===today) && b!=null && nowMin>b;  // กะนี้เลิกไปแล้ววันนี้
+      const d = over ? _addDays(day,1) : day;
+      return { shift_id:sh.shift_id, name:sh.name||sh.shift_id, work_date:d,
+               when: d===today ? 'วันนี้' : (d===_addDays(today,1) ? 'พรุ่งนี้' : d),
+               time: String(sh.start_time||'').slice(0,5)+'–'+String(sh.end_time||'').slice(0,5) };
+    });
+  }
   async function _nextMainGroup(group, baseDate){
     const today = baseDate || bangkokDate();
     const list = (await sb.from('shifts').select('shift_id,main_shift,start_time,report_shift').order('start_time')).data || [];
@@ -5340,14 +5365,18 @@
     if (!shift) return { ok: true, has_shift: false };
     const lead = await _leadOf(branch, workDate, shift);
     const nx = await _nextMainGroup(shift, workDate);
-    const [outR, inR, crew, nxName] = await Promise.all([
+    const [outR, inR, crew, nxName, targets, chain] = await Promise.all([
       sb.from('shift_handovers').select('*').eq('branch_id', branch || '')
         .eq('work_date', workDate).eq('shift_id', shift).order('id'),
       sb.from('shift_handovers').select('*').eq('branch_id', branch || '')
         .eq('to_work_date', workDate).eq('to_shift_id', shift).eq('review', 'approved').order('id'),
       _crewOf(branch, workDate, shift),
       _shiftName(nx.group),
+      _handoverTargets(workDate),
+      _reportChain(),
     ]);
+    // กะของคนเปิดหน้านี้อยู่ในสายส่งผลัดไหม — ถ้าไม่อยู่ ต้องเลือกปลายทางเอง
+    const inChain = chain.some(x => x.shift_id === shift);
     const inbox = inR.data || [];
     const mids = inbox.filter(x => x.kind === 'msg').map(x => x.id);
     const acks = mids.length
@@ -5366,14 +5395,25 @@
       is_lead: !!(lead && String(lead.emp_id) === String(emp.emp_id)), lead,
       me: { emp_id: String(emp.emp_id), name: emp.nickname || emp.name || '' },
       crew, next_shift: nx.group, next_shift_name: nxName || nx.group || '', next_date: nx.date,
+      // ★ 2 ธ.ค. 69 — เลือกผลัดปลายทางเองได้: ผจก. เลือกได้เสมอ · กะนอกสายส่งผลัดต้องเลือก
+      in_chain: inChain, targets, must_pick: !inChain,
+      can_pick: !inChain || !!emp.is_manager, is_manager: !!emp.is_manager,
       outgoing: outR.data || [], msgs, tasks: inbox.filter(x => x.kind === 'task') };
   }
 
   // ---- ฝากเรื่องใหม่ (ใครในกะก็ฝากได้ — รอหัวหน้าผลัดอนุมัติ) ----
-  async function handoverAdd({ empId, kind, title, photos }){
+  async function handoverAdd({ empId, kind, title, photos, to_shift }){
     const emp = await lookupEmployee(empId); if (!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const { workDate, group: shift, branch } = await _shiftCtx(emp);
     if (!shift) throw new Error('วันนี้คุณไม่มีกะ จึงยังฝากเรื่องให้ผลัดถัดไปไม่ได้');
+    // ★ 2 ธ.ค. 69 — กะนอกสายส่งผลัด (ผจก. / Delivery) ไม่มีผลัดถัดไปให้ไล่ ต้องเลือกเอง
+    //   ของเดิม: ฝากได้ แต่พอกดอนุมัติจะเด้ง "หาผลัดถัดไปไม่เจอ" แล้วค้างตลอดไป
+    const chainIds = (await _reportChain()).map(x => x.shift_id);
+    const inChain = chainIds.includes(shift);
+    const pick = String(to_shift || '').trim();
+    if (pick && !chainIds.includes(pick)) throw new Error('ผลัดปลายทางไม่ถูกต้อง');
+    if (!inChain && !pick) throw new Error('กะของคุณไม่ได้อยู่ในสายส่งผลัด — ต้องเลือกเองว่าจะส่งให้ผลัดไหน');
+    if (pick && inChain && !emp.is_manager) throw new Error('เลือกผลัดปลายทางเองได้เฉพาะ ผจก.');
     const k = String(kind || '').trim();
     if (k !== 'task' && k !== 'msg') throw new Error('เลือกก่อนว่าเป็น "งาน" หรือ "ข้อความ"');
     const t = String(title || '').trim();
@@ -5386,12 +5426,28 @@
     const row = { branch_id: branch || '', work_date: workDate, shift_id: shift,
       kind: k, title: t, photos: urls, created_by: String(emp.emp_id),
       created_by_name: emp.nickname || emp.name || '' };
+    if (pick) {
+      const tg = (await _handoverTargets(workDate)).find(x => x.shift_id === pick);
+      row.to_shift_id = pick;
+      row.to_work_date = tg ? tg.work_date : workDate;
+      // ผจก. มีอำนาจเหนือหัวหน้าผลัดอยู่แล้ว — ที่ ผจก. ฝากเอง ส่งถึงปลายทางได้เลย ไม่ต้องรอใครอนุมัติ
+      if (emp.is_manager) {
+        row.review = 'approved';
+        row.reviewed_by = String(emp.emp_id);
+        row.reviewed_name = emp.nickname || emp.name || '';
+        row.reviewed_at = new Date().toISOString();
+        row.status = (k === 'task') ? 'open' : 'done';
+      }
+    }
     const { data, error } = await sb.from('shift_handovers').insert(row).select('id').single();
     if (error) throw new Error(/relation .* does not exist/i.test(error.message || '')
       ? 'ยังไม่ได้รัน supabase/shift_handover.sql' : error.message);
     try{ await sb.from('activity_log').insert({ action: 'ฝากให้ผลัดถัดไป', emp_id: String(emp.emp_id),
-      detail: (k === 'task' ? 'งาน: ' : 'ข้อความ: ') + t.slice(0, 120), actor: emp.nickname || emp.name || '' }); }catch(e){}
-    return { ok: true, id: data && data.id };
+      detail: (k === 'task' ? 'งาน: ' : 'ข้อความ: ') + t.slice(0, 120)
+        + (row.to_shift_id ? (' → ผลัด ' + row.to_shift_id + ' ' + row.to_work_date + (row.review === 'approved' ? ' (ผจก. ส่งเอง)' : '')) : ''),
+      actor: emp.nickname || emp.name || '' }); }catch(e){}
+    return { ok: true, id: data && data.id, to_shift: row.to_shift_id || null,
+             to_date: row.to_work_date || null, sent: row.review === 'approved' };
   }
 
   // ---- คนฝากถอนเรื่องของตัวเองได้ ถ้าหัวหน้ายังไม่ตรวจ ----
@@ -5410,8 +5466,11 @@
     const emp = await lookupEmployee(empId); if (!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const h = await _hoOne(id);
     const lead = await _leadOf(h.branch_id, h.work_date, h.shift_id);
-    if (!lead) throw new Error('กะนี้ยังไม่มีหัวหน้าผลัด');
-    if (String(lead.emp_id) !== String(emp.emp_id))
+    // ★ 2 ธ.ค. 69 — กะนอกสายส่งผลัด (ผจก./Delivery) แทบไม่เคยมีแถวหัวหน้าผลัด
+    //   เดิมจะเด้ง "กะนี้ยังไม่มีหัวหน้าผลัด" แล้วเรื่องค้างถาวร → ให้ ผจก. อนุมัติแทนได้
+    //   เฉพาะกรณีที่ "ไม่มีหัวหน้าผลัดจริง ๆ" เท่านั้น กะที่มีหัวหน้าผลัดอยู่แล้วยังเป็นของหัวหน้าผลัดเหมือนเดิม
+    if (!lead && !emp.is_manager) throw new Error('กะนี้ยังไม่มีหัวหน้าผลัด');
+    if (lead && String(lead.emp_id) !== String(emp.emp_id))
       throw new Error('อนุมัติได้เฉพาะหัวหน้าผลัด (' + (lead.emp_name || lead.emp_id) + ')');
     if (h.review !== 'pending') throw new Error('เรื่องนี้ตรวจไปแล้ว');
     const why = String(note || '').trim();
@@ -5419,9 +5478,14 @@
     const upd = { review: approve ? 'approved' : 'rejected', reviewed_by: String(emp.emp_id),
       reviewed_name: emp.nickname || emp.name || '', review_note: why || null, reviewed_at: new Date().toISOString() };
     if (approve) {
-      const nx = await _nextMainGroup(h.shift_id, h.work_date);
-      if (!nx.group) throw new Error('หาผลัดถัดไปไม่เจอ — ตรวจการตั้งค่ากะก่อน');
-      upd.to_work_date = nx.date; upd.to_shift_id = nx.group;
+      if (h.to_shift_id) {                                   // คนฝากเลือกปลายทางไว้แล้ว — ใช้ตามนั้น
+        upd.to_shift_id = h.to_shift_id;
+        upd.to_work_date = h.to_work_date || h.work_date;
+      } else {
+        const nx = await _nextMainGroup(h.shift_id, h.work_date);
+        if (!nx.group) throw new Error('กะนี้ไม่ได้อยู่ในสายส่งผลัด — ต้องเลือกผลัดปลายทางตอนฝาก');
+        upd.to_work_date = nx.date; upd.to_shift_id = nx.group;
+      }
       upd.status = (h.kind === 'task') ? 'open' : 'done';   // ข้อความไม่ต้องแจก
     }
     const { error } = await sb.from('shift_handovers').update(upd).eq('id', Number(id));
