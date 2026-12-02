@@ -5390,13 +5390,297 @@
     const [{ data, error }, { data: brs }] = await Promise.all([q, sb().from('branches').select('branch_id,name')]);
     if (error) return { ok: false, error: error.message };
     const bn = {}; (brs || []).forEach(b => bn[b.branch_id] = b.name);
-    const rows = (data || []).map(r => Object.assign({}, r, { branch_name: bn[r.branch_id] || r.branch_id }));
-    return { ok: true, rows };
+    // ★ 3 ธ.ค. 69 — ติดธงความน่าเชื่อถือของเป้าไปกับทุกแถว (อ่านอย่างเดียว ไม่แก้ข้อมูล)
+    const aud = await _tgtAuditDB(data || []);
+    const rows = (data || []).map(r => {
+      const ad = aud.day[_tgtK(r.branch_id, r.sale_date)] || null;
+      const isEod = String(r.shift) === TGT_EOD;
+      return Object.assign({}, r, { branch_name: bn[r.branch_id] || r.branch_id,
+        tgt_ok: ad ? (isEod ? !!ad.day_ok : !!ad.shift_ok) : true,
+        tgt_why: ad ? (ad.why || '') : '',
+        tgt_level: ad ? ad.level : 'ok' });
+    });
+    return { ok: true, rows, tgt_month: _tgtMonthList(aud), tgt_goal_missing: !!aud.goal_missing };
   }
   // ★ 17 พ.ย. 69 — ยอดขายแยกรายผลัด (เป้า vs ยอดจริง) + ใครคุมผลัดนั้น
   //   ข้อมูลเดิมใน sales_daily มีรายผลัดอยู่แล้ว (เช้า/บ่าย/ดึก/สิ้นวัน) แต่หน้าเดิมรวบเป็นรายวัน
   //   ที่เพิ่มคือผูกกับ "คนทำงาน": หัวหน้าผลัดจาก shift_leads + จำนวนคนในกะจากตารางเวร
   //   ชื่อผลัดในรายงานไลน์เป็นภาษาไทย ส่วนกะในระบบเป็นรหัส (M/A/N + กะย่อย เช่น M8, N17) → จับคู่ผ่าน main_shift
+  // ================= ชั้นสอบทานเป้ายอดขาย =================
+  // ★ 3 ธ.ค. 69 — เอาเป้าที่ ผจก. ลงไว้ตั้งแต่วันที่ 1 (branch_goals.g_sale_total)
+  //   มาสอบทานเป้าที่พนักงานคีย์มาในไลน์ (sales_daily.target_total)
+  //
+  //   ทำไมไม่ใช้เป้าเดือนหารจำนวนวันไปเลย: CP ALL ให้เป้าต่างกันทุกวัน (ศุกร์–อาทิตย์สูงกว่า)
+  //   หารเฉลี่ยเองจะหยาบกว่าเป้ารายวันที่คีย์ถูก → เป้าในไลน์ยังเป็น "ตัวเลขหลัก"
+  //   เป้าที่กรอกเป็น "ตัวตรวจ" ว่าตัวเลขหลักเชื่อได้ไหม
+  //
+  //   ด่านเดิมเทียบเป้าแต่ละกะกับค่ากลางของเป้าในไลน์เอง — ถ้าคีย์ต่ำทั้งเดือนอย่างเป็นระบบ
+  //   จะไม่มีอะไรจับได้ ชั้นนี้จึงเพิ่มการเทียบกับของจริงที่อยู่นอกไลน์
+  //
+  //   ★ อ่านอย่างเดียว ไม่เขียนทับข้อมูลใน sales_daily เลยแม้แต่ช่องเดียว
+  const TGT_SHIFTS = ['เช้า', 'บ่าย', 'ดึก'];
+  const TGT_EOD    = 'สิ้นวัน';
+  const TGT_M_OK   = 1;      // ผลรวมเป้าทั้งเดือนห่างจากเป้าที่กรอก ≤1% = ตรง
+  const TGT_M_WARN = 5;      // ≤5% = เตือน · เกินนั้น = เชื่อไม่ได้
+  const TGT_MIN_DAYS = 7;    // มีข้อมูลน้อยกว่านี้ ยังตัดสินเดือนไม่ได้
+  const TGT_DAY_TOL  = 0.02; // เป้าสิ้นวัน vs ผลรวมเป้า 3 ผลัด ต่างกันได้ 2%
+  const TGT_DAY_LO = 0.45, TGT_DAY_HI = 2.2;  // เป้ารายวันเทียบเป้าเฉลี่ยต่อวัน (เผื่อความเหวี่ยงตามวันในสัปดาห์)
+
+  const _tgtNum = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+  const _tgtPer = d => String(d || '').slice(0, 7);
+  const _tgtK   = (b, d) => String(b == null ? '' : b) + '|' + String(d == null ? '' : d);
+  const _tgtB   = n => Math.round(Number(n) || 0).toLocaleString('th-TH');
+  const _tgtPct1 = n => Math.round(Number(n) * 10) / 10;
+
+  // '2026-11-25' → '25 พ.ย.' (อ่านง่ายในข้อความเตือน)
+  const _TGT_MN = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  function _tgtD(d) {
+    const s = String(d || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    return Number(s.slice(8, 10)) + ' ' + (_TGT_MN[Number(s.slice(5, 7)) - 1] || s.slice(5, 7));
+  }
+  // ทุกวันตั้งแต่ a ถึง b (รวมปลายทั้งสอง) — ใช้หาวันที่ขาดรายงานในช่วงที่เห็น
+  function _tgtSpan(a, b) {
+    const out = [];
+    if (!a || !b) return out;
+    const s = new Date(a + 'T00:00:00Z'), e = new Date(b + 'T00:00:00Z');
+    if (!(s <= e)) return out;
+    for (let t = s.getTime(); t <= e.getTime(); t += 86400000) out.push(new Date(t).toISOString().slice(0, 10));
+    return out;
+  }
+
+  // จำนวนวันในเดือน 'YYYY-MM'
+  function _tgtDays(period) {
+    const y = Number(String(period).slice(0, 4)), m = Number(String(period).slice(5, 7));
+    if (!y || !m) return 30;
+    return new Date(y, m, 0).getDate();
+  }
+
+  // เกณฑ์ตัดสินเดือน — ข้อมูลยิ่งน้อยยิ่งต้องใจกว้าง เพราะเป้ารายวันเหวี่ยงตามวันในสัปดาห์
+  // (ครบเดือนแล้วใช้เกณฑ์ตรง ๆ · ยังไม่ครบใช้ 3% + 12/√n)
+  function _tgtTol(nDays, full) {
+    if (full) return TGT_M_WARN;
+    return Math.max(TGT_M_WARN, Math.round((3 + 12 / Math.sqrt(Math.max(1, nDays))) * 10) / 10);
+  }
+
+  // ---------- ตัวหลัก ----------
+  // sales: แถว sales_daily ที่มี branch_id, sale_date, shift, target_total, sales_total
+  // today: 'YYYY-MM-DD' ตามเวลาไทย (วันนี้ยังขายไม่จบวัน ไม่เอามาตัดสิน)
+  async function _tgtAudit(sales, today, getGoals) {
+    const rows = (sales || []).filter(r => r && r.branch_id && r.sale_date);
+    const out = { ok: true, goal_missing: false, month: {}, day: {} };
+    if (!rows.length) return out;
+
+    // ---- 1) เป้าเดือนที่กรอกไว้ ----
+    const brs = [...new Set(rows.map(r => String(r.branch_id)))];
+    const pds = [...new Set(rows.map(r => _tgtPer(r.sale_date)))];
+    const goal = {};
+    try {
+      const g = await getGoals(brs, pds);
+      (g || []).forEach(x => { goal[_tgtK(x.branch_id, x.period)] = x; });
+    } catch (e) { out.goal_missing = true; }   // ยังไม่ได้รัน branch_goals.sql — ตรวจเท่าที่ตรวจได้
+
+    // ---- 2) รวมรายวัน ----
+    rows.forEach(r => {
+      const k = _tgtK(r.branch_id, r.sale_date);
+      const o = out.day[k] || (out.day[k] = { branch_id: String(r.branch_id), sale_date: r.sale_date,
+        eod_t: null, eod_s: null, sh_t: 0, sh_s: 0, sh_n: 0, sh_tn: 0 });
+      const t = _tgtNum(r.target_total), s = _tgtNum(r.sales_total);
+      if (String(r.shift) === TGT_EOD) { if (t != null) o.eod_t = t; if (s != null) o.eod_s = s; return; }
+      if (TGT_SHIFTS.indexOf(String(r.shift)) < 0) return;
+      o.sh_n++;
+      if (t != null && t > 0) { o.sh_t += t; o.sh_tn++; }
+      if (s != null) o.sh_s += s;
+    });
+
+    // ---- 3) สรุปรายเดือน ----
+    //   ★ เทียบกับ "ช่วงวันที่เห็นจริง" (วันแรกถึงวันสุดท้ายที่มีรายงาน) ไม่ใช่จำนวนวันที่มีข้อมูล
+    //   ถ้าเฉลี่ยตามจำนวนวันที่มีข้อมูล วันที่ขาดรายงานไปเลยจะถูกยกโทษให้เงียบ ๆ
+    //   ซึ่งคือเคสจริงของ 10775 พ.ย. (ขาดวันที่ 25) — ต้องให้มันโผล่ ไม่ใช่กลบ
+    const mAgg = {};
+    Object.keys(out.day).forEach(k => {
+      const d = out.day[k], p = _tgtPer(d.sale_date), mk = _tgtK(d.branch_id, p);
+      const m = mAgg[mk] || (mAgg[mk] = { branch_id: d.branch_id, period: p,
+        line_eod: 0, days_eod: 0, line_shift: 0, days_shift: 0, days: 0,
+        from: null, to: null, have: {} });
+      const past = !today || d.sale_date < today;      // วันนี้ยังไม่จบวัน ไม่เอามารวมตัดสิน
+      if (!past) return;
+      m.days++;
+      if (!m.from || d.sale_date < m.from) m.from = d.sale_date;
+      if (!m.to || d.sale_date > m.to) m.to = d.sale_date;
+      const dayT = (d.eod_t != null && d.eod_t > 0) ? d.eod_t : (d.sh_tn === 3 ? d.sh_t : null);
+      if (dayT != null) m.have[d.sale_date] = 1;
+      if (d.eod_t != null && d.eod_t > 0) { m.line_eod += d.eod_t; m.days_eod++; }
+      if (d.sh_tn === 3) { m.line_shift += d.sh_t; m.days_shift++; }
+    });
+
+    Object.keys(mAgg).forEach(mk => {
+      const m = mAgg[mk], g = goal[mk] || null;
+      const dim = _tgtDays(m.period);
+      // วันในช่วงที่เห็น ที่ไม่มีเป้ารายวันเลย = ขาดรายงาน
+      const span = _tgtSpan(m.from, m.to);
+      const missing = span.filter(d => !m.have[d]);
+      // ใช้แถวสิ้นวันเป็นตัวเทียบถ้ามีมากกว่า ไม่มีค่อยใช้ผลรวมรายผลัด (กติกาเดียวกับหน้าเทียบสาขา)
+      const useEod = m.days_eod >= m.days_shift;
+      const ref = useEod ? 'eod' : 'shift';
+      const line = useEod ? m.line_eod : m.line_shift;
+      const nDays = useEod ? m.days_eod : m.days_shift;
+      const gv = g ? _tgtNum(g.g_sale_total) : null;
+      const o = { branch_id: m.branch_id, period: m.period, days_in_month: dim,
+        goal: gv, goal_filled_at: g ? (g.goal_filled_at || null) : null,
+        line_eod: Math.round(m.line_eod), days_eod: m.days_eod,
+        line_shift: Math.round(m.line_shift), days_shift: m.days_shift,
+        ref, line: Math.round(line), days: nDays,
+        from: m.from, to: m.to, span_days: span.length,
+        days_missing: missing.length, missing_days: missing.slice(0, 12),
+        day_target: (gv != null && gv > 0) ? (gv / dim) : null,
+        expect: null, diff: null, diff_pct: null, tol: null, level: 'nogoal', why: '', verdict: '' };
+      // ★ ขาดรายงานเป็นปัญหา "ความครบ" คนละเรื่องกับ "คีย์ถูกไหม" — ต้องบอกแยกกัน
+      //   แต่ก็ทำให้ผลรวมเดือนต่ำกว่าเป้าโดยปริยาย ห้ามไปโทษว่าสาขาทำยอดไม่ถึง
+      o.miss_why = missing.length
+        ? ('ขาดรายงานยอดขาย ' + missing.length + ' วัน (' + missing.slice(0, 5).map(_tgtD).join(', ')
+           + (missing.length > 5 ? ' และอีก ' + (missing.length - 5) + ' วัน' : '')
+           + ') — ผลรวมเดือนจึงต่ำกว่าเป้าโดยปริยาย ไม่ใช่เพราะสาขาทำยอดไม่ถึง')
+        : '';
+
+      if (gv == null || !(gv > 0)) {
+        o.level = 'nogoal';
+        o.verdict = out.goal_missing ? 'ยังไม่ได้ติดตั้งเมนูเป้าหมายรายเดือน' : 'ยังไม่ได้ลงเป้ายอดขายเดือนนี้ — เทียบไม่ได้';
+        o.why = out.goal_missing
+          ? 'ยังไม่ได้ติดตั้งเมนูเป้าหมายรายเดือน — สอบทานเป้าในไลน์กับของจริงไม่ได้'
+          : ('ยังไม่ได้ลงเป้ายอดขายเดือน ' + m.period + ' ของสาขานี้ — เทียบความถูกต้องของเป้าในไลน์ไม่ได้');
+      } else if (!nDays) {
+        o.level = 'early'; o.verdict = 'ยังไม่มีเป้ารายวันในไลน์ให้สอบทาน'; o.why = o.verdict;
+      } else {
+        const full = span.length >= dim - 1;
+        // เทียบกับเป้าของ "ช่วงวันที่เห็น" — วันที่ขาดรายงานอยู่ในช่วงนี้ด้วย จะได้ไม่ถูกกลบ
+        o.expect = Math.round(gv * span.length / dim);
+        o.diff = Math.round(line - o.expect);
+        o.diff_pct = _tgtPct1((line - o.expect) / o.expect * 100);
+        o.tol = _tgtTol(span.length, full);
+        const ad = Math.abs(o.diff_pct);
+        const head = 'เป้าในไลน์ ' + _tgtD(m.from) + '–' + _tgtD(m.to) + ' รวม ' + _tgtB(line) + ' บาท';
+        const vs = (o.diff < 0 ? 'ต่ำกว่า' : 'สูงกว่า') + 'เป้าที่ลงไว้ช่วงเดียวกัน ' + _tgtB(Math.abs(o.diff))
+          + ' บาท (' + (o.diff_pct >= 0 ? '+' : '') + o.diff_pct + '%)';
+        // verdict = คำตัดสินล้วน ๆ ไม่ซ้ำตัวเลขที่หน้าเว็บโชว์อยู่แล้ว · why = ประโยคเต็มสำหรับที่ที่ไม่มีตัวเลขให้ดู
+        if (span.length < TGT_MIN_DAYS && !full) {
+          o.level = 'early';
+          o.verdict = 'มีข้อมูลเพียง ' + span.length + ' วัน — ยังตัดสินไม่ได้ว่าเป้าในไลน์ตรงกับเป้าที่ลงไว้หรือไม่';
+          o.why = o.verdict;
+        } else if (ad <= TGT_M_OK) {
+          o.level = 'ok';
+          o.verdict = 'เป้าในไลน์ตรงกับเป้าที่ลงไว้ — เชื่อถือได้';
+          o.why = head + ' ตรงกับเป้าที่ลงไว้ (ต่าง ' + (o.diff_pct >= 0 ? '+' : '') + o.diff_pct + '%) — เชื่อถือได้';
+        } else if (ad <= o.tol) {
+          o.level = 'warn';
+          o.verdict = 'พอใช้เทียบได้ แต่มีบางวันคีย์คลาดไป';
+          o.why = head + ' ' + vs + ' — ' + o.verdict;
+        } else {
+          o.level = 'bad';
+          o.verdict = 'เป้าในไลน์เดือนนี้เชื่อไม่ได้ ไม่เอามาคิด % ทำเป้า';
+          o.why = head + ' ' + vs + ' — ' + o.verdict;
+        }
+        // ขาดรายงานแล้วจะบอกว่า "ตรงเป๊ะ" ไม่ได้ — ต้องเตือนไว้เสมอ
+        if (missing.length && o.level === 'ok') { o.level = 'warn'; o.verdict = 'เป้าวันอื่นตรง แต่ยังขาดรายงานบางวัน'; }
+        if (missing.length) o.why = (o.why ? o.why + ' · ' : '') + o.miss_why;
+      }
+      out.month[mk] = o;
+    });
+
+    // ---- 4) ตัดสินรายวัน ----
+    Object.keys(out.day).forEach(k => {
+      const d = out.day[k], p = _tgtPer(d.sale_date), m = out.month[_tgtK(d.branch_id, p)] || {};
+      const partial = !!today && d.sale_date >= today;
+      const dayT = (d.eod_t != null && d.eod_t > 0) ? d.eod_t : (d.sh_tn === 3 ? d.sh_t : null);
+      d.day_target = dayT;
+      d.split_diff = null; d.split_ok = null;
+      const flags = [];
+
+      // 4.1 เป้ารายผลัดครบ 3 ผลัดไหม (ไม่ต้องมีเป้าเดือนก็ตรวจได้)
+      if (d.sh_n > 0 && d.sh_tn < d.sh_n) flags.push({ c: 'tgt_missing_shift',
+        w: 'เป้ารายผลัดขาด ' + (d.sh_n - d.sh_tn) + ' จาก ' + d.sh_n + ' ผลัด' });
+
+      // 4.2 เป้าสิ้นวัน ≈ ผลรวมเป้า 3 ผลัด (จับเคสคีย์เป้าตกไปทั้งผลัด)
+      if (d.eod_t != null && d.eod_t > 0 && d.sh_tn === 3) {
+        d.split_diff = Math.round(d.sh_t - d.eod_t);
+        d.split_ok = Math.abs(d.sh_t - d.eod_t) <= d.eod_t * TGT_DAY_TOL;
+        if (!d.split_ok) {
+          // ★ ถ้ามีเป้าเดือนให้เทียบ บอกได้ว่าสองตัวนี้ "ตัวไหนน่าจะถูก" — แต่ไม่เอาไปคิด % แทนกันเอง
+          //   เป็นข้อมูลให้คนกดแก้ ไม่ใช่ให้ระบบเดาเองเงียบ ๆ
+          let hint = 'ไม่รู้ว่าผลัดไหนคีย์ผิด';
+          if (m.day_target != null && m.day_target > 0) {
+            const de = Math.abs(d.eod_t / m.day_target - 1), ds = Math.abs(d.sh_t / m.day_target - 1);
+            if (de > ds * 2) { d.split_pick = 'shift'; d.split_suggest = Math.round(d.sh_t);
+              hint = 'เทียบเป้าเฉลี่ยต่อวัน (' + _tgtB(m.day_target) + ') แล้ว ผลรวมรายผลัดน่าจะถูก — ช่องเป้าสิ้นวันน่าจะเป็น ' + _tgtB(d.sh_t); }
+            else if (ds > de * 2) { d.split_pick = 'eod'; d.split_suggest = Math.round(d.eod_t);
+              hint = 'เทียบเป้าเฉลี่ยต่อวัน (' + _tgtB(m.day_target) + ') แล้ว เป้าสิ้นวันน่าจะถูก — เป้ารายผลัดวันนี้คีย์ผิด'; }
+          }
+          d.split_hint = hint;
+          flags.push({ c: 'tgt_split',
+            w: 'ผลรวมเป้า 3 ผลัด (' + _tgtB(d.sh_t) + ') ไม่เท่าเป้าสิ้นวัน (' + _tgtB(d.eod_t) + ') ต่าง '
+               + (d.split_diff >= 0 ? '+' : '') + _tgtB(d.split_diff) + ' บาท — ' + hint });
+        }
+      }
+
+      // 4.3 เป้ารายวันห่างจากเป้าเฉลี่ยต่อวันของเดือนที่ลงไว้
+      if (dayT != null && m.day_target != null && m.day_target > 0) {
+        const ratio = dayT / m.day_target;
+        d.day_ratio = _tgtPct1(ratio * 100);
+        if (ratio < TGT_DAY_LO || ratio > TGT_DAY_HI) flags.push({ c: 'tgt_off_month',
+          w: 'เป้าวันนี้ ' + _tgtB(dayT) + ' เทียบเป้าเฉลี่ยต่อวันจากเป้าที่ลงไว้ (' + _tgtB(m.day_target)
+             + ') = ' + d.day_ratio + '% — ห่างเกินที่เป้ารายวันจะเหวี่ยงได้' });
+      }
+
+      d.flags = flags;
+      d.month_level = m.level || 'nogoal';
+      d.partial = partial;
+      // เอาเป้ารายวันไปคิด % ได้ไหม
+      d.day_ok = !!(dayT != null && dayT > 0) && m.level !== 'bad'
+        && !flags.some(f => f.c === 'tgt_off_month');
+      // เอาเป้ารายผลัดไปคิด % ได้ไหม (เข้มกว่า — ต้องแบ่งผลัดถูกด้วย)
+      d.shift_ok = d.day_ok && d.sh_tn === d.sh_n && d.split_ok !== false;
+      d.level = flags.length ? 'bad' : (m.level === 'bad' ? 'bad' : (m.level === 'warn' ? 'warn' : 'ok'));
+      d.why = flags.map(f => f.w).join(' · ') || (m.level === 'bad' ? m.why : '');
+    });
+
+    return out;
+  }
+
+  // ตัวช่วยฝั่งเรียกใช้ — ถามสั้น ๆ ว่าแถวนี้เอาเป้าไปคิด % ได้ไหม
+  function _tgtShiftOk(aud, branch, date) {
+    const d = aud && aud.day && aud.day[_tgtK(branch, date)];
+    return d ? !!d.shift_ok : true;        // ไม่มีข้อมูลตรวจ = ไม่ตัดสิน (ปล่อยด่านเดิมทำงาน)
+  }
+  function _tgtDayOk(aud, branch, date) {
+    const d = aud && aud.day && aud.day[_tgtK(branch, date)];
+    return d ? !!d.day_ok : true;
+  }
+  function _tgtWhy(aud, branch, date) {
+    const d = aud && aud.day && aud.day[_tgtK(branch, date)];
+    return d ? (d.why || '') : '';
+  }
+  function _tgtMonth(aud, branch, date) {
+    return (aud && aud.month && aud.month[_tgtK(branch, _tgtPer(date))]) || null;
+  }
+
+  // ---------- ตัวห่อที่ผูกกับฐานข้อมูล ----------
+  // เรียกจากทุกจุดที่ต้องใช้เป้า — โหลดเป้าเดือนเองครั้งเดียว
+  async function _tgtGoals(brs, pds) {
+    const { data, error } = await sb().from('branch_goals')
+      .select('branch_id,period,g_sale_total,goal_filled_at')
+      .in('branch_id', brs).in('period', pds);
+    if (error) throw error;
+    return data || [];
+  }
+  async function _tgtAuditDB(sales) {
+    try { return await _tgtAudit(sales, bkkToday(), _tgtGoals); }
+    catch (e) { return { ok: false, goal_missing: true, month: {}, day: {} }; }   // ตรวจไม่ได้ก็ต้องไม่ทำให้หน้าพัง
+  }
+  // สรุปรายเดือนแบบเบา ๆ สำหรับส่งขึ้นหน้าเว็บ
+  function _tgtMonthList(aud) {
+    if (!aud || !aud.month) return [];
+    return Object.keys(aud.month).sort().map(k => aud.month[k]);
+  }
+
   const SALES_SHIFT_CODE = { 'เช้า': 'M', 'บ่าย': 'A', 'ดึก': 'N' };
   async function hrSalesShift(p) {
     p = p || {};
@@ -5437,10 +5721,18 @@
     });
     const leadBy = {};
     leads.forEach(l => { leadBy[(l.branch_id || '') + '|' + l.work_date + '|' + (grpOf[l.shift_id] || l.shift_id)] = l.emp_name || l.emp_id; });
+    // ★ 3 ธ.ค. 69 — สอบทานเป้าในไลน์กับเป้าเดือนที่ ผจก. ลงไว้ตั้งแต่วันที่ 1
+    const aud = await _tgtAuditDB(sales);
     const rows = sales.map(x => {
       const code = SALES_SHIFT_CODE[x.shift] || null;
       const k = (x.branch_id || '') + '|' + x.sale_date + '|' + code;
+      const ad = aud.day[_tgtK(x.branch_id, x.sale_date)] || null;
+      const isEod = String(x.shift) === TGT_EOD;
       return {
+        tgt_ok: ad ? (isEod ? !!ad.day_ok : !!ad.shift_ok) : true,
+        tgt_why: ad ? (ad.why || '') : '',
+        tgt_level: ad ? ad.level : 'ok',
+        tgt_partial: ad ? !!ad.partial : false,
         branch_id: x.branch_id, branch_name: bn[x.branch_id] || x.branch_id,
         sale_date: x.sale_date, shift: x.shift, shift_code: code,
         target_total: +x.target_total || 0, sales_total: +x.sales_total || 0,
@@ -5451,7 +5743,8 @@
         staff_n: code ? ((staff[k] || { size: 0 }).size) : 0,
       };
     });
-    return { ok: true, start, end, rows };
+    return { ok: true, start, end, rows,
+             tgt_month: _tgtMonthList(aud), tgt_goal_missing: !!aud.goal_missing };
   }
 
   // ★ 17 พ.ย. 69 — แก้ยอดขายรายผลัดในแอป (กรณีพนักงานคีย์ในไลน์มาผิด)
@@ -5591,13 +5884,22 @@
       const med = {}; Object.keys(g).forEach(k => { const a = g[k].slice().sort((p, q) => p - q); med[k] = a[a.length >> 1]; });
       rows = rows.filter(x => { const m = med[x.branch_id + '|' + x.shift] || 0; return !(m > 0 && x.sale < m / 10); });
     }
+    // ★ 3 ธ.ค. 69 — เป้าต้องผ่าน 2 ด่าน: ค่ากลางของผลัดนั้น (ด่านเดิม)
+    //   และการสอบทานกับเป้าเดือนที่ ผจก. ลงไว้ (ด่านใหม่)
+    //   ด่านเดิมเทียบเป้ากับเป้าในไลน์เอง ถ้าคีย์ต่ำทั้งเดือนอย่างเป็นระบบจะจับไม่ได้
+    const tgtAud = await _tgtAuditDB(sales);
+    let tgtCut = 0;
     {
       const g = {};
       rows.forEach(x => { if (x.tgt > 0) (g[x.branch_id + '|' + x.shift] || (g[x.branch_id + '|' + x.shift] = [])).push(x.tgt); });
       const med = {}; Object.keys(g).forEach(k => { const a = g[k].slice().sort((p, q) => p - q); med[k] = a[a.length >> 1]; });
       rows.forEach(x => {
         const m = med[x.branch_id + '|' + x.shift] || 0;
-        x.tok = x.tgt > 0 && m > 0 && x.tgt >= m / 3 && x.tgt <= m * 3;
+        const byMed = x.tgt > 0 && m > 0 && x.tgt >= m / 3 && x.tgt <= m * 3;
+        const byGoal = _tgtShiftOk(tgtAud, x.branch_id, x.sale_date);
+        if (byMed && !byGoal) tgtCut++;        // ด่านเดิมปล่อย แต่ด่านใหม่จับได้
+        x.tok = byMed && byGoal;
+        x.tgt_why = x.tok ? '' : (byGoal ? 'เป้าห่างจากค่ากลางของผลัดนี้' : _tgtWhy(tgtAud, x.branch_id, x.sale_date));
         x.pct = x.tok ? (x.sale / x.tgt * 100) : null;
       });
     }
@@ -5802,6 +6104,8 @@
     const [rowsAll, brR] = await Promise.all([ fetchPaged(qSales), sb().from('branches').select('branch_id,name') ]);
     const bn = {}; (brR.data || []).forEach(b => { bn[b.branch_id] = b.name; });
     const rows = rowsAll.filter(x => SALES_SHIFT_CODE[x.shift]);
+    // ★ 3 ธ.ค. 69 — สอบทานเป้าในไลน์กับเป้าเดือนที่ลงไว้ (ต้องใช้ทุกแถว ไม่ใช่แค่รายผลัด)
+    const qAud = await _tgtAuditDB(rowsAll);
     const med = (arr) => { const a = arr.filter(v => v > 0).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : 0; };
     const key = x => x.branch_id + '|' + x.shift;
     const M = {};
@@ -5886,6 +6190,48 @@
           normal: _thbq(m[f]) + ' ' + unit, why: label + ' สูงกว่าค่ากลางของผลัดนี้เกิน 10 เท่า — น่าจะกรอกยอดเงินลงช่องจำนวน' + unit,
           todo: 'ถ้าหาจำนวน' + unit + 'จริงไม่ได้ ให้ล้างเป็น "ไม่มีข้อมูล" (อย่าใส่ 0)' });
       });
+    });
+    // ---- ★ 3 ธ.ค. 69 — เป้าในไลน์ไม่ตรงกับเป้าเดือนที่ ผจก. ลงไว้ ----
+    //   ด่านอื่นในหน้านี้เทียบกับค่ากลางของไลน์เอง ด่านนี้เทียบกับของจริงที่อยู่นอกไลน์
+    Object.keys(qAud.day || {}).forEach(dk => {
+      const ad = qAud.day[dk];
+      if (ad.partial) return;                       // วันนี้ยังไม่จบวัน ยังไม่ตัดสิน
+      const base = { id: null, branch_id: ad.branch_id, branch_name: bn[ad.branch_id] || ad.branch_id,
+        sale_date: ad.sale_date, shift: 'สิ้นวัน' };
+      (ad.flags || []).forEach(f => {
+        if (f.c === 'tgt_split') out.push(Object.assign({}, base, {
+          kind: 'tgt_split', sev: 'high', state: 'open', field: 'เป้า',
+          value: _thbq(ad.eod_t) + ' (สิ้นวัน)', normal: _thbq(ad.sh_t) + ' (รวม 3 ผลัด)',
+          suggest: ad.split_suggest != null ? ad.split_suggest : null,
+          why: f.w, todo: ad.split_pick === 'shift'
+            ? ('แก้ช่องเป้าของแถวสิ้นวันเป็น ' + _thbq(ad.sh_t))
+            : (ad.split_pick === 'eod' ? 'แก้เป้ารายผลัดให้รวมได้ ' + _thbq(ad.eod_t) : 'เทียบใบเป้าจริงของวันนั้นแล้วแก้ฝั่งที่ผิด') }));
+        if (f.c === 'tgt_missing_shift') out.push(Object.assign({}, base, {
+          kind: 'tgt_missing_shift', sev: 'mid', state: 'open', field: 'เป้า',
+          value: 'มีเป้า ' + ad.sh_tn + '/' + ad.sh_n + ' ผลัด', normal: 'ครบ ' + ad.sh_n + ' ผลัด',
+          why: f.w + ' — คิด % ทำเป้ารายผลัดของวันนี้ไม่ได้',
+          todo: 'ใส่เป้าของผลัดที่ขาดจากใบเป้าของวันนั้น' }));
+        if (f.c === 'tgt_off_month') out.push(Object.assign({}, base, {
+          kind: 'tgt_off_month', sev: 'high', state: 'open', field: 'เป้า',
+          value: _thbq(ad.day_target), normal: 'ราว ' + _thbq((qAud.month[_tgtK(ad.branch_id, _tgtPer(ad.sale_date))] || {}).day_target),
+          why: f.w, todo: 'เทียบใบเป้าจริงของวันนั้น — เป้าที่ลงไว้ต้นเดือนเป็นตัวอ้างอิง' }));
+      });
+    });
+    // ---- ★ สรุประดับเดือน: ผลรวมเป้าในไลน์ vs เป้าที่ลงไว้ + วันที่ขาดรายงาน ----
+    Object.keys(qAud.month || {}).forEach(mk => {
+      const m = qAud.month[mk];
+      if (m.level === 'bad' || m.level === 'warn') out.push({ id: null, branch_id: m.branch_id,
+        branch_name: bn[m.branch_id] || m.branch_id, sale_date: m.to, shift: 'ทั้งเดือน',
+        kind: 'tgt_month', sev: m.level === 'bad' ? 'high' : 'mid', state: 'open', field: 'เป้ารวมเดือน',
+        value: _thbq(m.line), normal: _thbq(m.expect),
+        why: m.why,
+        todo: m.days_missing ? 'นำเข้ารายงานของวันที่ขาด แล้วค่อยดูว่าเป้าวันอื่นยังคลาดอยู่ไหม'
+                             : 'หาวันที่เป้าคีย์คลาด (ดูรายการ "เป้า" ด้านบน) แล้วแก้ให้ตรงใบเป้า' });
+      if (m.level === 'nogoal' && !qAud.goal_missing) out.push({ id: null, branch_id: m.branch_id,
+        branch_name: bn[m.branch_id] || m.branch_id, sale_date: m.to, shift: 'ทั้งเดือน',
+        kind: 'tgt_nogoal', sev: 'mid', state: 'open', field: 'เป้าเดือน', value: 'ยังไม่ได้ลง', normal: '—',
+        why: m.why + ' — ด่านตรวจเป้าจึงเหลือแค่การเทียบกับค่ากลางของไลน์เอง ซึ่งจับการคีย์ต่ำทั้งเดือนไม่ได้',
+        todo: 'ไปเมนู "เป้าหมายรายเดือน" เลือกเดือน ' + m.period + ' แล้วลงเป้ายอดขายรวม' });
     });
     // ---- ผลัดที่ยังไม่มียอดขายเลย ----
     {
@@ -13182,6 +13528,9 @@
     // ★ 23 ก.ย. 69 — ยอดขายรายวัน: ตาราง sales_daily เก็บแยก "รายผลัด" (เช้า/บ่าย/ดึก) + แถวสรุป "สิ้นวัน"
     //   เดิมใช้ max() ของทั้งวัน → บังเอิญได้แถวสิ้นวัน แต่ยอดขายกับเป้าอาจมาจากคนละแถว
     //   ใหม่: ใช้แถว "สิ้นวัน" เป็นหลัก · ไม่มีค่อยรวมผลัดย่อย · และตีธงวันที่ข้อมูลเป้าไม่น่าเชื่อถือ
+    // ★ 3 ธ.ค. 69 — สอบทานเป้าในไลน์กับเป้าเดือนที่ ผจก. ลงไว้ก่อนเอามาให้คะแนน
+    //   เป้าที่คีย์ผิดทำให้ ผจก. ได้คะแนนเกินจริง (เป้าต่ำ) หรือเสียคะแนนฟรี (เป้าสูง)
+    const meAud = await _tgtAuditDB(sls);
     const salesByBr = {};
     sls.forEach(r => {
       const b = salesByBr[r.branch_id] || (salesByBr[r.branch_id] = {});
@@ -13262,11 +13611,20 @@
         const partial = (d === today);                                   // วันนี้ยังขายไม่จบวัน
         const noTarget = !(row.t > 0);                                   // ไม่มีเป้า
         const targetEqSales = row.t > 0 && row.s > 0 && Math.abs(row.t - row.s) < 1;   // เป้า = ยอดขายเป๊ะ = ข้อมูลเป้าไม่สมบูรณ์
-        const skip = partial || noTarget || targetEqSales;
-        const why = partial ? 'วันนี้ยังไม่จบวัน' : noTarget ? 'ไม่มีเป้าในระบบ' : targetEqSales ? 'เป้าเท่ากับยอดขายพอดี (ข้อมูลเป้าไม่สมบูรณ์)' : '';
+        // ★ เป้าวันนี้สอบทานกับเป้าเดือนที่ลงไว้ผ่านไหม
+        const tgtBad = !_tgtDayOk(meAud, brId, d);
+        const skip = partial || noTarget || targetEqSales || tgtBad;
+        const why = partial ? 'วันนี้ยังไม่จบวัน' : noTarget ? 'ไม่มีเป้าในระบบ'
+          : targetEqSales ? 'เป้าเท่ากับยอดขายพอดี (ข้อมูลเป้าไม่สมบูรณ์)'
+          : tgtBad ? (_tgtWhy(meAud, brId, d) || 'เป้าในไลน์ไม่ตรงกับเป้าที่ลงไว้ต้นเดือน') : '';
         const item = { date: d, sales: Math.round(row.s), target: Math.round(row.t), pct: row.t > 0 ? Math.round(row.s / row.t * 1000) / 10 : null, eod: !!row.eod, skip, why };
         if (skip) salesSkip.push(item); else { salesDays.push(item); sSum += row.s; tSum += row.t; sDays++; }
       });
+      // สรุปสอบทานเป้าของสาขานี้ในรอบ — ให้หน้าเว็บอธิบายได้ว่าทำไมบางวันไม่ถูกนับ
+      const salesTgt = Object.keys(meAud.month || {}).filter(k => k.indexOf(brId + '|') === 0)
+        .sort().map(k => { const m = meAud.month[k];
+          return { period: m.period, level: m.level, goal: m.goal, line: m.line, expect: m.expect,
+                   diff_pct: m.diff_pct, days_missing: m.days_missing, missing_days: m.missing_days, why: m.why }; });
       const salesPct = tSum > 0 ? Math.round(sSum / tSum * 1000) / 10 : null;
       const salesScore = salesPct != null ? clamp(salesPct) : null;
       const salesAvgS = sDays ? Math.round(sSum / sDays) : null;
@@ -13361,7 +13719,7 @@
           detail_label: 'ยอดขายรายวัน',
           raw: { sales: Math.round(sSum), target: Math.round(tSum), pct: salesPct, days: sDays,
                  avg_sales_day: salesAvgS, avg_target_day: salesAvgT, gap_day: salesGapDay,
-                 days: salesDays, skipped: salesSkip } },
+                 days: salesDays, skipped: salesSkip, tgt_audit: salesTgt } },
         { key: 'on_time', label: 'ทีมมาตรงเวลา', score: otScore, weight: c.wB.on_time,
           good: 95, warn: 85,
           raw_text: bAtt.length ? ('ลงเวลา ' + bAtt.length + ' กะ · สาย ' + lateCnt + ' กะ') : 'ไม่มีข้อมูลลงเวลา',
@@ -13402,7 +13760,7 @@
         qssi: { value: qssiVal, date: auLast ? auLast.inspect_date : null, stale: qssiStale, history: qssiHist },
         sales: { actual: Math.round(sSum), target: Math.round(tSum), pct: salesPct, days: sDays,
                  avg_sales_day: salesAvgS, avg_target_day: salesAvgT, gap_day: salesGapDay,
-                 rows: salesDays, skipped: salesSkip },
+                 rows: salesDays, skipped: salesSkip, tgt_audit: salesTgt },
         waste: { value: wasteVal, pct: wastePct, max_pct: wMax, filled: wastePct != null },
         missing: [].concat(a_breakdown, b_breakdown).filter(x => x.score == null).map(x => x.label),
       };
