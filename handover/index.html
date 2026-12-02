@@ -957,7 +957,7 @@ function wireCloseTask(){
 //   งาน     → เข้าไปอยู่ในงานของผลัดถัดไป หัวหน้าผลัดนั้นแจกให้คนในกะ · บังคับถ่ายรูปส่ง
 //   ข้อความ → ทุกคนในกะถัดไปต้องกดรับทราบ ยังไม่ครบ หัวหน้าส่งผลัดไม่ได้
 //   ใครในกะก็ฝากได้ แต่หัวหน้าผลัดต้องกดอนุมัติก่อน จึงจะถึงผลัดถัดไป
-var HO_BOARD=null, HO_KIND='msg';
+var HO_BOARD=null, HO_KIND='msg', HO_TO='';
 var HO_RV={ pending:['รอหัวหน้าผลัดอนุมัติ','#92400e','#fffbeb','#fde68a'],
             approved:['ส่งต่อแล้ว','#166534','#f0fdf4','#bbf7d0'],
             rejected:['หัวหน้าผลัดตีตก','#b91c1c','#fef2f2','#fecaca'] };
@@ -1014,9 +1014,29 @@ function hoCardHTML(b){
   // ---- ฝากให้ผลัดถัดไป ----
   var mine=b.outgoing||[];
   var waitRv=mine.filter(function(x){ return x.review==='pending'; });
+  // ★ 2 ธ.ค. 69 — ผจก. / กะนอกสายส่งผลัด เลือกเองว่าจะส่งให้ผลัดไหน
+  var pickable = b.can_pick && (b.targets||[]).length;
+  if(pickable && !HO_TO) HO_TO = b.must_pick ? '' : (b.next_shift||'');
   h+='<div class="card" style="margin-top:10px">'
-    +'<div style="font-weight:700">ฝากให้ผลัด'+esc(b.next_shift_name||'ถัดไป')+'</div>'
-    +'<div class="muted" style="font-size:11.5px;margin:2px 0 8px">ใครในกะก็ฝากได้ · หัวหน้าผลัดกดอนุมัติก่อนจึงจะส่งต่อ</div>'
+    +'<div style="font-weight:700">'+(pickable?'ฝากให้ผลัดถัดไป':('ฝากให้ผลัด'+esc(b.next_shift_name||'ถัดไป')))+'</div>'
+    +'<div class="muted" style="font-size:11.5px;margin:2px 0 8px">'
+      +(b.is_manager
+        ? 'คุณเป็น ผจก. — เลือกผลัดปลายทางเองได้ และส่งถึงเลยไม่ต้องรอใครอนุมัติ'
+        : (b.must_pick
+            ? 'กะของคุณไม่ได้อยู่ในสายส่งผลัด — เลือกเองว่าจะส่งให้ผลัดไหน · หัวหน้าผลัดหรือ ผจก. กดอนุมัติก่อนจึงจะส่งต่อ'
+            : 'ใครในกะก็ฝากได้ · หัวหน้าผลัดกดอนุมัติก่อนจึงจะส่งต่อ'))
+      +'</div>'
+    +(pickable
+      ? ('<div class="muted" style="font-size:11.5px;margin-bottom:4px">ส่งให้ผลัด</div>'
+         +'<div id="ho_tos" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'
+         + (b.targets||[]).map(function(t){
+             var on = String(HO_TO)===String(t.shift_id);
+             return '<button type="button" data-hoto="'+esc(t.shift_id)+'" style="font:inherit;font-size:12.5px;font-weight:600;'
+               +'padding:6px 12px;border-radius:999px;cursor:pointer;border:1.5px solid '+(on?'#00703c':'#d6d9e0')+';'
+               +'background:'+(on?'#e7f3ec':'#fff')+';color:'+(on?'#00582f':'#475569')+'">'
+               +esc(t.name)+' <span style="font-weight:400;opacity:.75">'+esc(t.when)+'</span></button>'; }).join('')
+         +'</div>')
+      : '')
     +'<div style="display:flex;gap:7px;margin-bottom:7px">'
     +'<button type="button" class="btn btn-sm" data-hokind="msg"  id="hok_msg"  style="flex:1">💬 ข้อความ</button>'
     +'<button type="button" class="btn btn-sm" data-hokind="task" id="hok_task" style="flex:1">📌 งาน</button></div>'
@@ -1036,7 +1056,8 @@ function hoCardHTML(b){
         +'<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:3px">'
           +hoPill(x.kind==='task'?'งาน':'ข้อความ','#334155','#f1f5f9','#e2e8f0')+hoPill(rv[0],rv[1],rv[2],rv[3])+'</div>'
         +'<div style="font-size:13px;white-space:pre-wrap">'+esc(x.title)+'</div>'
-        +'<div class="muted" style="font-size:11.5px;margin-top:2px">โดย '+esc(x.created_by_name||x.created_by||'')+'</div>'
+        +'<div class="muted" style="font-size:11.5px;margin-top:2px">โดย '+esc(x.created_by_name||x.created_by||'')
+          +(x.to_shift_id?(' · ส่งให้ผลัด '+esc(hoShiftName(x.to_shift_id))+' '+esc(String(x.to_work_date||''))):'')+'</div>'
         +(x.review==='rejected'&&x.review_note?('<div style="font-size:11.5px;color:#b91c1c;margin-top:3px">เหตุผล: '+esc(x.review_note)+'</div>'):'')
         +(x.review==='pending'
            ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">'
@@ -1052,6 +1073,11 @@ function hoCardHTML(b){
   return h+'</div>';
 }
 
+function hoShiftName(id){
+  var b=HO_BOARD; if(!b) return id;
+  var t=(b.targets||[]).filter(function(x){ return String(x.shift_id)===String(id); })[0];
+  return t?t.name:id;
+}
 function hoWire(){
   var b=HO_BOARD; if(!b) return;
   function setKind(k){
@@ -1067,6 +1093,16 @@ function hoWire(){
   }
   document.querySelectorAll('[data-hokind]').forEach(function(x){ x.onclick=function(){ setKind(x.dataset.hokind); }; });
   setKind(HO_KIND);
+  // เลือกผลัดปลายทาง
+  document.querySelectorAll('[data-hoto]').forEach(function(x){ x.onclick=function(){
+    HO_TO=x.dataset.hoto;
+    document.querySelectorAll('[data-hoto]').forEach(function(y){
+      var on=y.dataset.hoto===HO_TO;
+      y.style.borderColor=on?'#00703c':'#d6d9e0';
+      y.style.background=on?'#e7f3ec':'#fff';
+      y.style.color=on?'#00582f':'#475569';
+    });
+  }; });
   var chips=SS_CHIPS.filter(function(c){ return !c.none; });
   document.querySelectorAll('[data-hochip]').forEach(function(x){ x.onclick=function(){
     var c=chips[Number(x.dataset.hochip)]; var ta=$('ho_text'); if(!c||!ta) return;
@@ -1079,8 +1115,16 @@ function hoWire(){
   var add=$('ho_add');
   if(add) add.onclick=go(async function(){
     var t=(($('ho_text')||{}).value||'').trim();
-    await window.HR.handoverAdd({ empId:EMP.emp_id, kind:HO_KIND, title:t });
-    toast('ok', HO_KIND==='task' ? 'ฝากงานแล้ว — รอหัวหน้าผลัดอนุมัติ' : 'ฝากข้อความแล้ว — รอหัวหน้าผลัดอนุมัติ');
+    if(b.must_pick && !HO_TO) throw new Error('เลือกก่อนว่าจะส่งให้ผลัดไหน');
+    var payload={ empId:EMP.emp_id, kind:HO_KIND, title:t };
+    if(b.can_pick && HO_TO) payload.to_shift=HO_TO;
+    var r=await window.HR.handoverAdd(payload);
+    var tg=(b.targets||[]).filter(function(x){ return String(x.shift_id)===String(HO_TO); })[0];
+    var to=tg?('ผลัด'+tg.name+' '+tg.when):'ผลัดถัดไป';
+    HO_TO='';
+    toast('ok', (r&&r.sent)
+      ? ((HO_KIND==='task'?'ฝากงานถึง ':'ฝากข้อความถึง ')+to+' แล้ว')
+      : ((HO_KIND==='task'?'ฝากงานแล้ว':'ฝากข้อความแล้ว')+' — รอหัวหน้าผลัดอนุมัติ'));
   });
   document.querySelectorAll('[data-hoack]').forEach(function(x){ x.onclick=go(async function(){
     await window.HR.handoverAck({ empId:EMP.emp_id, id:Number(x.dataset.hoack) }); toast('ok','รับทราบแล้ว'); }); });
