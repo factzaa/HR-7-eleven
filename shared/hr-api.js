@@ -648,6 +648,9 @@
         case 'hr_shelf_checks':      return await hrShelfChecks(p.shelf_id, p.month);
         case 'hr_shelf_pending':     return await hrShelfPending(p);
         case 'hr_shelf_check_review':return await hrShelfCheckReview(p.id, p.status, p.note, p.markup);
+        case 'hr_shelf_map_get':     return await hrShelfMapGet(p.data, p);
+        case 'hr_shelf_map_save':    return await hrShelfMapSave(p.data, p);
+        case 'hr_shelf_assign_bulk': return await hrShelfAssignBulk(p.data, p);
         case 'hr_checkout_corr_list':   return await hrCheckoutCorrList();
         case 'hr_checkout_corr_review': return await hrCheckoutCorrReview(p.id, p.status, p.note, p);
         case 'hr_dual_list':           return await hrDualList(p);
@@ -12363,6 +12366,230 @@
   function curMonth() { return bkkToday().slice(0, 7); }
   function monthBounds(m) { const [y, mo] = m.split('-').map(Number); const s = m + '-01'; const nx = new Date(y, mo, 1); const e = nx.getFullYear() + '-' + String(nx.getMonth() + 1).padStart(2, '0') + '-01'; return { s, e }; }
 
+  // ============================================================
+  // ★ 2 ธ.ค. 69 — ผังเชลฟ์รับผิดชอบ (Shelf Map)
+  // ------------------------------------------------------------
+  // เจตนา: มอบหมายเชลฟ์โดยแตะบนผังร้านจริง แทนที่จะเลือกจากรายการตัวหนังสือ
+  //   เห็นได้ทันทีว่าใครคุมโซนไหน · โซนไหนยังไม่มีคนดูแล · วันนี้ตรวจไปแล้วกี่เชลฟ์
+  // กติกาที่ตกลงไว้ (2 ธ.ค. 69):
+  //   · ผังเป็นตารางช่อง แตะวาง (ไม่ลากนิ้ว — บน iPad แม่นกว่ามาก)
+  //   · ใส่จุดอ้างอิงที่ไม่ใช่เชลฟ์ได้ (เคาน์เตอร์/ประตู/ตู้แช่/All Cafe/ห้องน้ำ)
+  //   · สำนักงานแก้ได้ทุกสาขา · ผจก. แก้ได้เฉพาะสาขาตัวเอง
+  //   · มอบหมายทีละหลายเชลฟ์พร้อมกันได้
+  // ออกแบบให้ไม่กระทบของเดิม:
+  //   · ตำแหน่งเก็บเป็นคอลัมน์เพิ่มใน shelves → ประวัติการตรวจ/มอบหมายย้อนหลังยังผูกอยู่ที่เดิม
+  //   · 5 แผงเดิมในหน้าเชลฟ์ไม่ถูกแตะเลย ผังเป็นทางเข้าเพิ่ม ไม่ใช่ทางแทน
+  //   · ถ้ายังไม่ได้รัน supabase/shelf_map.sql จะคืน need_sql ให้หน้าเว็บบอกผู้ใช้ตรง ๆ
+  // ============================================================
+  const MAP_MIN_C = 8, MAP_MAX_C = 40, MAP_MIN_R = 6, MAP_MAX_R = 30;
+  const MAP_MAX_FIX = 40;          // จุดอ้างอิงต่อสาขา
+  const _mapNoCol = m => /column .*(map_x|map_y|map_w|map_h|grid_cols|grid_rows|fixtures).* does not exist|relation .*branch_maps.* does not exist/i.test(String(m || ''));
+  const _mapInt = (v, lo, hi, dflt) => { const n = parseInt(v, 10); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
+
+  // ผจก. ทำได้เฉพาะสาขาตัวเอง · สำนักงานระบุสาขาเอง
+  async function _mapGate(p, auth) {
+    const g = await _apGate(auth); if (g.err) return { err: g.err };
+    const isHq = g.actor.role !== 'mgr';
+    const branch = isHq ? String(p.branch_id || '') : String(g.actor.branch_id || '');
+    if (!branch) return { err: 'ไม่ระบุสาขา' };
+    if (!isHq && p.branch_id && String(p.branch_id) !== branch)
+      return { err: 'แก้ผังได้เฉพาะสาขาของคุณ' };
+    return { actor: g.actor, isHq, branch };
+  }
+
+  // จุดอ้างอิง — ล้างให้เหลือเฉพาะรูปแบบที่ใช้ได้จริง (ข้อมูลมาจากหน้าเว็บ อย่าเชื่อทื่อ ๆ)
+  function _mapCleanFix(list, cols, rows) {
+    const out = [];
+    (Array.isArray(list) ? list : []).slice(0, MAP_MAX_FIX).forEach((f, i) => {
+      const label = String((f && f.label) || '').trim().slice(0, 40);
+      if (!label) return;
+      const w = _mapInt(f.w, 1, cols, 1), h = _mapInt(f.h, 1, rows, 1);
+      const x = _mapInt(f.x, 0, cols - w, -1), y = _mapInt(f.y, 0, rows - h, -1);
+      // พิกัดที่เลยขอบถูกดึงกลับเข้าผัง (ไม่ลบงานที่ผู้ใช้วาดทิ้งเงียบ ๆ) — ถ้าชนของอื่นหลังดึงกลับ
+      // ตัวตรวจ _mapOverlap ข้างล่างจะปฏิเสธการบันทึกเอง · ทิ้งเฉพาะอันที่ใหญ่เกินผังจนวางไม่ได้จริง
+      if (x < 0 || y < 0) return;
+      out.push({ id: _mapInt(f.id, 1, 1e9, i + 1), label, x, y, w, h });
+    });
+    return out;
+  }
+
+  // ตรวจว่ามีบล็อกไหนวางทับกันไหม — ทำซ้ำฝั่งเซิร์ฟเวอร์ ไม่พึ่งหน้าเว็บอย่างเดียว
+  function _mapOverlap(items, cols, rows) {
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      if (a.x < 0 || a.y < 0 || a.x + a.w > cols || a.y + a.h > rows) return a.label + ' เลยขอบผัง';
+      for (let j = i + 1; j < items.length; j++) {
+        const b = items[j];
+        if (!(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y))
+          return a.label + ' ทับกับ ' + b.label;
+      }
+    }
+    return null;
+  }
+
+  // ---------- อ่านผัง + ใครรับผิดชอบเดือนนี้ + สถานะตรวจวันนี้ ----------
+  async function hrShelfMapGet(p, auth) {
+    p = p || {};
+    const g = await _mapGate(p, auth); if (g.err) return { ok: false, error: g.err };
+    const month = /^\d{4}-\d{2}$/.test(String(p.month || '')) ? String(p.month) : bkkToday().slice(0, 7);
+    const today = bkkToday();
+    let mapR, shR;
+    try {
+      [mapR, shR] = await Promise.all([
+        sb().from('branch_maps').select('*').eq('branch_id', g.branch).maybeSingle(),
+        sb().from('shelves').select('id,shelf_code,name,branch_id,active,map_x,map_y,map_w,map_h')
+          .eq('branch_id', g.branch).order('shelf_code'),
+      ]);
+    } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+    if (shR.error) return _mapNoCol(shR.error.message)
+      ? { ok: false, need_sql: true, error: 'ยังไม่ได้รัน supabase/shelf_map.sql' }
+      : { ok: false, error: shR.error.message };
+    if (mapR.error && !_mapNoCol(mapR.error.message)) return { ok: false, error: mapR.error.message };
+    if (mapR.error) return { ok: false, need_sql: true, error: 'ยังไม่ได้รัน supabase/shelf_map.sql' };
+
+    const m = mapR.data || null;
+    const cols = _mapInt(m && m.grid_cols, MAP_MIN_C, MAP_MAX_C, 24);
+    const rows = _mapInt(m && m.grid_rows, MAP_MIN_R, MAP_MAX_R, 16);
+    const shelves = (shR.data || []).filter(s => s.active !== false);
+    const ids = shelves.map(s => s.id);
+
+    // การมอบหมายเดือนนี้ + การตรวจของวันนี้ (เชลฟ์ที่ยังไม่มีเลย = ยังไม่ตรวจ)
+    let asg = [], chk = [];
+    if (ids.length) {
+      const [aR, cR] = await Promise.all([
+        sb().from('shelf_assignments').select('shelf_id,emp_id').in('shelf_id', ids).eq('month', month),
+        sb().from('shelf_checks').select('shelf_id,status').in('shelf_id', ids).eq('check_date', today),
+      ]);
+      asg = aR.data || []; chk = cR.data || [];
+    }
+    const whoBy = {}; asg.forEach(a => { (whoBy[a.shelf_id] = whoBy[a.shelf_id] || []).push(String(a.emp_id)); });
+    // สถานะตรวจวันนี้: back ชนะทุกอย่าง (ต้องรีบแก้) → done → wait → none
+    const RANK = { back: 3, approved: 2, submitted: 1 };
+    const chkBy = {};
+    chk.forEach(c => {
+      const st = c.status === 'sent_back' ? 'back' : (c.status || 'submitted');
+      const cur = chkBy[c.shelf_id];
+      if (!cur || (RANK[st] || 0) > (RANK[cur] || 0)) chkBy[c.shelf_id] = st;
+    });
+    const CHK = { back: 'back', approved: 'done', submitted: 'wait' };
+
+    return {
+      ok: true, branch_id: g.branch, month, today,
+      cols, rows, fixtures: _mapCleanFix(m && m.fixtures, cols, rows),
+      updated_at: (m && m.updated_at) || null, updated_by: (m && m.updated_by) || '',
+      can_edit: true,
+      shelves: shelves.map(s => ({
+        id: s.id, code: s.shelf_code, name: s.name,
+        x: s.map_x == null ? null : Number(s.map_x), y: s.map_y == null ? null : Number(s.map_y),
+        w: _mapInt(s.map_w, 1, cols, 4), h: _mapInt(s.map_h, 1, rows, 1),
+        who: whoBy[s.id] || [], chk: CHK[chkBy[s.id]] || 'none',
+      })),
+    };
+  }
+
+  // ---------- บันทึกผัง (ตำแหน่งเชลฟ์ + จุดอ้างอิง + ขนาดผัง) ----------
+  async function hrShelfMapSave(p, auth) {
+    p = p || {};
+    const g = await _mapGate(p, auth); if (g.err) return { ok: false, error: g.err };
+    const cols = _mapInt(p.cols, MAP_MIN_C, MAP_MAX_C, 24);
+    const rows = _mapInt(p.rows, MAP_MIN_R, MAP_MAX_R, 16);
+
+    // เชลฟ์ของสาขานี้เท่านั้น — กันส่ง id ของสาขาอื่นมาแก้ตำแหน่ง
+    const { data: mine, error: e0 } = await sb().from('shelves').select('id,shelf_code,name').eq('branch_id', g.branch);
+    if (e0) return { ok: false, error: e0.message };
+    const okId = {}; (mine || []).forEach(s => { okId[s.id] = s; });
+
+    const place = [];
+    (Array.isArray(p.placements) ? p.placements : []).forEach(q => {
+      const s = okId[Number(q.id)]; if (!s) return;
+      if (q.x == null || q.y == null) { place.push({ id: s.id, x: null, y: null, w: _mapInt(q.w, 1, cols, 4), h: _mapInt(q.h, 1, rows, 1), label: s.shelf_code }); return; }
+      const w = _mapInt(q.w, 1, cols, 4), h = _mapInt(q.h, 1, rows, 1);
+      place.push({ id: s.id, x: _mapInt(q.x, 0, cols - w, 0), y: _mapInt(q.y, 0, rows - h, 0), w, h, label: s.shelf_code });
+    });
+    const fixtures = _mapCleanFix(p.fixtures, cols, rows);
+
+    const bad = _mapOverlap(place.filter(x => x.x != null).concat(fixtures.map(f => ({ x:f.x, y:f.y, w:f.w, h:f.h, label:f.label }))), cols, rows);
+    if (bad) return { ok: false, error: 'ผังมีของวางทับกัน — ' + bad };
+
+    // เขียนตำแหน่งทีละเชลฟ์ (จำนวนน้อย ไม่คุ้มทำ bulk) · แถวที่ไม่ได้ส่งมา ไม่แตะ
+    let saved = 0, err = null;
+    for (const q of place) {
+      const { error } = await sb().from('shelves')
+        .update({ map_x: q.x, map_y: q.y, map_w: q.w, map_h: q.h }).eq('id', q.id).eq('branch_id', g.branch);
+      if (error) { err = error.message; break; }
+      saved++;
+    }
+    if (err) return _mapNoCol(err)
+      ? { ok: false, need_sql: true, error: 'ยังไม่ได้รัน supabase/shelf_map.sql' }
+      : { ok: false, error: err };
+
+    const who = String(g.actor.name || 'สำนักงาน (HR)').slice(0, 120);
+    const { error: e2 } = await sb().from('branch_maps').upsert({
+      branch_id: g.branch, grid_cols: cols, grid_rows: rows, fixtures,
+      updated_at: new Date().toISOString(), updated_by: who,
+    }, { onConflict: 'branch_id' });
+    if (e2) return _mapNoCol(e2.message)
+      ? { ok: false, need_sql: true, error: 'ยังไม่ได้รัน supabase/shelf_map.sql' }
+      : { ok: false, error: e2.message };
+
+    const onPlan = place.filter(x => x.x != null).length;
+    await logAct('บันทึกผังเชลฟ์', null,
+      'สาขา ' + g.branch + ' · ผัง ' + cols + '×' + rows + ' ช่อง · เชลฟ์บนผัง ' + onPlan + ' · จุดอ้างอิง ' + fixtures.length, who);
+    return { ok: true, saved, on_plan: onPlan, fixtures: fixtures.length, cols, rows };
+  }
+
+  // ---------- มอบหมายหลายเชลฟ์พร้อมกัน (จากการแตะบนผัง) ----------
+  //   ส่ง emp_ids ว่าง = ล้างผู้รับผิดชอบของเดือนนั้น (ใช้ตอนมอบผิดคน)
+  async function hrShelfAssignBulk(p, auth) {
+    p = p || {};
+    const g = await _mapGate(p, auth); if (g.err) return { ok: false, error: g.err };
+    const month = /^\d{4}-\d{2}$/.test(String(p.month || '')) ? String(p.month) : bkkToday().slice(0, 7);
+    const ids = [...new Set((Array.isArray(p.shelf_ids) ? p.shelf_ids : []).map(Number).filter(Boolean))];
+    if (!ids.length) return { ok: false, error: 'ยังไม่ได้เลือกเชลฟ์' };
+    if (ids.length > 100) return { ok: false, error: 'เลือกเชลฟ์ได้ครั้งละไม่เกิน 100 ตัว' };
+    const emps = [...new Set((Array.isArray(p.emp_ids) ? p.emp_ids : []).map(v => String(v).trim()).filter(Boolean))];
+    const detail = String(p.detail || '').slice(0, 500);
+
+    // เชลฟ์ต้องเป็นของสาขานี้
+    const { data: mine, error: e0 } = await sb().from('shelves').select('id,shelf_code,name').eq('branch_id', g.branch).in('id', ids);
+    if (e0) return { ok: false, error: e0.message };
+    const okIds = (mine || []).map(s => s.id);
+    if (!okIds.length) return { ok: false, error: 'ไม่พบเชลฟ์ของสาขานี้' };
+    if (okIds.length !== ids.length) return { ok: false, error: 'มีเชลฟ์บางตัวไม่ได้อยู่ในสาขานี้' };
+
+    // พนักงานต้องอยู่สาขานี้ — กันมอบข้ามสาขาโดยไม่ตั้งใจ
+    if (emps.length) {
+      const { data: es } = await sb().from('employees').select('emp_id,branch_id,nickname,name').in('emp_id', emps);
+      const outside = (es || []).filter(e => String(e.branch_id || '') !== g.branch);
+      if (outside.length) return { ok: false, error: 'พนักงาน ' + outside.map(e => e.nickname || e.name || e.emp_id).join(', ') + ' ไม่ได้อยู่สาขานี้' };
+      if ((es || []).length !== emps.length) return { ok: false, error: 'ไม่พบพนักงานบางคน' };
+    }
+
+    // ล้างของเดือนนั้นก่อน แล้วใส่ชุดใหม่ — ผลลัพธ์ตรงกับที่เห็นบนหน้าจอเสมอ
+    const { error: eDel } = await sb().from('shelf_assignments').delete().in('shelf_id', okIds).eq('month', month);
+    if (eDel) return { ok: false, error: eDel.message };
+    let saved = 0;
+    if (emps.length) {
+      const rows = [];
+      okIds.forEach(sid => emps.forEach(eid => rows.push({
+        shelf_id: sid, emp_id: eid, branch_id: g.branch, month, detail: detail || null,
+        created_by: String(g.actor.name || 'HR').slice(0, 120),
+      })));
+      for (let i = 0; i < rows.length; i += 200) {
+        const chunk = rows.slice(i, i + 200);
+        const { error } = await sb().from('shelf_assignments').upsert(chunk, { onConflict: 'shelf_id,emp_id,month' });
+        if (error) return { ok: false, error: error.message };
+        saved += chunk.length;
+      }
+    }
+    const codes = (mine || []).map(s => s.shelf_code).join(', ');
+    await logAct(emps.length ? 'มอบหมายเชลฟ์จากผัง' : 'ล้างผู้รับผิดชอบเชลฟ์', null,
+      'สาขา ' + g.branch + ' · เดือน ' + month + ' · ' + okIds.length + ' เชลฟ์ (' + codes + ')'
+      + (emps.length ? (' · ' + emps.length + ' คน') : ' · ไม่มีผู้รับผิดชอบ')
+      + (detail ? (' · ' + detail) : ''),
+      String(g.actor.name || 'HR').slice(0, 120));
+    return { ok: true, shelves: okIds.length, people: emps.length, rows: saved, month };
+  }
   async function hrShelfList(branch) {
     const [shR, brR] = await Promise.all([
       sb().from('shelves').select('*').order('branch_id', { ascending: true }).order('shelf_code', { ascending: true }),
