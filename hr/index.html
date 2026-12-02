@@ -568,6 +568,33 @@
   .sm-bar .t{font-size:13.5px;flex:1;min-width:130px}
   .sm-bar .t b{font-weight:600}
   .sm-off{padding:0 13px 13px}
+  /* ★ 3 ธ.ค. 69 — ผังตรวจเชลฟ์ */
+  .sm-b.shrv-late{border-width:2px;border-left-width:5px}
+  .sm-b{overflow:visible}
+  .shrv-bg{position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;border-radius:999px;z-index:3;
+    font-size:10.5px;font-weight:600;line-height:17px;text-align:center;color:#fff;padding:0 4px;
+    box-shadow:0 0 0 1.5px var(--card)}
+  .sm-chip.on{border-color:var(--green-d);background:var(--green-soft)}
+  .shrv-br{display:flex;gap:9px;align-items:center;flex-wrap:wrap;padding:9px 11px;border:1px solid var(--line);
+    border-radius:11px;margin-bottom:8px}
+  .shrv-br .n{flex:1;min-width:150px;font-size:14px}
+  .shrv-sum{display:flex;gap:8px;flex-wrap:wrap;padding:0 13px 13px}
+  .shrv-st{flex:1;min-width:108px;background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:8px 11px}
+  .shrv-st .l{font-size:11.5px;color:var(--muted)}
+  .shrv-st .v{font-size:20px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.3}
+  .shrv-st.warn{background:var(--orange-soft);border-color:var(--orange)}
+  .shrv-st.bad{background:var(--red-soft);border-color:var(--red)}
+  .shrv-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+  .shrv-cal b{font-size:10.5px;font-weight:500;color:var(--muted);text-align:center;padding-bottom:2px}
+  .shrv-cal i{font-style:normal;font-size:11px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+    border-radius:5px;border:1px solid var(--line);background:var(--bg2);color:var(--muted);font-variant-numeric:tabular-nums}
+  .shrv-cal i.done{background:var(--ok-soft);border-color:var(--ok);color:var(--ok-d);font-weight:500}
+  .shrv-cal i.wait{background:var(--orange-soft);border-color:var(--orange);color:var(--orange);font-weight:500}
+  .shrv-cal i.back{background:var(--red-soft);border-color:var(--red);color:var(--red);font-weight:500}
+  .shrv-cal i.miss{background:var(--card);border-style:dashed;border-color:var(--line2)}
+  .shrv-cal i.future{opacity:.35}
+  .shrv-cal i.today{font-weight:600;text-decoration:underline}
+  .shrv-hl{box-shadow:0 0 0 3px var(--green-soft);border-color:var(--green-d)!important}
   .sm-offlist{display:flex;flex-wrap:wrap;gap:6px}
   .sm-offi{font:inherit;font-weight:300;font-size:12.5px;text-align:left;cursor:pointer;color:var(--txt);
     background:var(--bg2);border:1.5px solid var(--line);border-left:4px solid var(--line2);
@@ -2626,6 +2653,7 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
     <select id="shp_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></select>
     <button class="btn btn-sec btn-sm" id="shp_refresh">รีเฟรช</button>
   </div>
+  <div id="shp_map"></div>
   <div id="shp_body"><div class="empty">กำลังโหลด…</div></div>
   </div><!-- /shpan_pending -->
 
@@ -22795,13 +22823,14 @@ async function loadShelfPending(){
   if(!SHP_ROWS.length){
     box.innerHTML='<div class="card"><div class="card-b"><div class="empty"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ตรวจครบแล้ว ไม่มีรายการค้าง'
       +(approved.length?(' · ผ่านแล้ววันนี้ '+(r.approved_today||0)+' รายการ'):'')+'</div></div></div>';
+    shrvLoad();                       // ★ ตรวจครบแล้วก็ยังให้เห็นผัง (ดูความคืบหน้าย้อนหลังได้)
     return;
   }
 
   box.innerHTML = SHP_ROWS.map(c=>{
     const items=(c.items||[]);
     const miss=items.filter(i=>!i.done);
-    return `<div class="card" style="margin-bottom:10px;border-left:5px solid ${c.late?'#dc2626':'#f59e0b'}">
+    return `<div class="card" id="shpq${c.id}" style="margin-bottom:10px;border-left:5px solid ${c.late?'#dc2626':'#f59e0b'}">
       <div class="card-b">
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <div class="name-cell" style="flex:1;min-width:180px">
@@ -22818,6 +22847,7 @@ async function loadShelfPending(){
           <button class="btn btn-pri" data-shpok="${c.id}" style="flex:1;padding:11px"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ผ่าน</button>
           <button class="btn btn-warn" data-shpno="${c.id}" style="flex:1;padding:11px">⤴ ตีกลับ</button>
         </div>
+        <div style="margin-top:7px"><button class="btn btn-sec btn-sm" data-shrvsee="${c.shelf_id}">ดูความคืบหน้าเชลฟ์นี้</button></div>
       </div></div>`;
   }).join('')
   + '<div style="font-size:12px;color:var(--muted);padding:4px 6px">* ตรวจผ่าน = งานหายจากกล่องรอตรวจ (ดูย้อนหลังได้ที่แท็บ "ตรวจผ่านแล้ว") · ตีกลับ = พนักงานเห็นในหน้างานของฉันพร้อมจุดที่ต้องแก้</div>';
@@ -22831,7 +22861,288 @@ async function loadShelfPending(){
     const c=SHP_ROWS.find(x=>String(x.id)===String(b.dataset.shpno)); if(!c) return;
     shpSendBack(c);
   });
+  // ★ 3 ธ.ค. 69 — ปุ่มลัดจากการ์ดไปดูความคืบหน้าของเชลฟ์นั้น (ตอนตรวจอยากรู้ว่าถูกปล่อยมานานไหม)
+  box.querySelectorAll('[data-shrvsee]').forEach(b=>b.onclick=()=>{
+    const id=Number(b.dataset.shrvsee);
+    if(!SHRV.map){ toast('err','สาขานี้ยังไม่ได้วาดผัง'); return; }
+    shrvPick(SHRV.sel===id?0:id);
+    const t=$('shrv_rt'); if(t) t.scrollIntoView({behavior:'smooth',block:'center'});
+  });
+  shrvLoad();
 }
+// ============================================================
+// ★ 3 ธ.ค. 69 — ผังตรวจเชลฟ์ (อยู่บนแผง "รอตรวจ")
+//   ผังบอกว่าควรไปดูตัวไหนก่อน · การ์ดด้านล่างยังเป็นที่ตรวจจริงเหมือนเดิมทุกปุ่ม
+//   สีสะท้อนสถานะ "ของวันนี้" · ขอบหนา = มีใบค้างข้ามวัน · ตัวเลขมุมบล็อก = จำนวนใบรอตรวจ
+//   แตะบล็อก → แผงความคืบหน้าทั้งเดือน แล้วกดไปตรวจใบนั้นต่อ
+//   ใช้ของเดิมทั้งหมด: hr_shelf_pending + hr_shelf_map_get + hr_shelf_checks (ไม่มี SQL ใหม่)
+// ============================================================
+let SHRV = { branch:'', map:null, sel:null, month:'', hist:null, busy:false };
+
+const shrvHue = { done:'var(--ok)', wait:'var(--orange)', back:'var(--red)', none:'var(--line2)' };
+const shrvLbl = { done:['ตรวจผ่านแล้ว','ok'], wait:['รอตรวจ','warn'], back:['ตีกลับ รอแก้','bad'], none:['วันนี้ยังไม่ส่ง',''] };
+
+function shrvAll(){
+  const a = SHP_ALL || {};
+  return [].concat(a.rows||[], a.approved||[], a.sent_back||[]);
+}
+// ใบของเชลฟ์นี้ (เรียงใหม่สุดก่อน)
+function shrvOf(id){
+  return shrvAll().filter(c => String(c.shelf_id) === String(id))
+    .sort((x,y) => (x.check_date < y.check_date ? 1 : (x.check_date > y.check_date ? -1 : 0)));
+}
+function shrvSt(id){
+  const t = (SHP_ALL||{}).today || bkkTodayStr();
+  const q = shrvAll().filter(c => String(c.shelf_id) === String(id) && c.check_date === t);
+  if (q.some(c => c.status === 'sent_back')) return 'back';
+  if (q.some(c => c.status === 'submitted')) return 'wait';
+  if (q.some(c => c.status === 'approved'))  return 'done';
+  return 'none';
+}
+const shrvLate = id => (SHP_ALL&&SHP_ALL.rows||[]).some(c => String(c.shelf_id)===String(id) && c.late);
+const shrvWait = id => (SHP_ALL&&SHP_ALL.rows||[]).filter(c => String(c.shelf_id)===String(id)).length;
+
+// ---------- โหลด ----------
+async function shrvLoad(){
+  const box = $('shp_map'); if (!box) return;
+  const br = MGR_MODE ? MGR_BRANCH : (($('shp_branch')||{}).value || '');
+  SHRV.branch = br;
+  if (!br){ SHRV.map = null; SHRV.sel = null; box.innerHTML = shrvBranchesHTML(); shrvWireBranches(); return; }
+  if (!SHRV.month) SHRV.month = String((SHP_ALL&&SHP_ALL.today) || bkkTodayStr()).slice(0,7);
+  box.innerHTML = '<div class="card" style="margin-bottom:10px"><div class="card-b"><div class="empty">กำลังโหลดผัง…</div></div></div>';
+  const r = await post(Object.assign({ action:'hr_shelf_map_get' }, authBody(), { data:{ branch_id:br, month:SHRV.month } }));
+  if (!r || !r.ok){
+    SHRV.map = null;
+    box.innerHTML = r && r.need_sql
+      ? '<div class="card" style="margin-bottom:10px"><div class="card-b" style="font-size:13.5px;line-height:1.7"><b>ยังใช้ผังตรวจไม่ได้</b><div style="color:var(--muted);margin-top:4px">ต้องรัน <code>supabase/shelf_map.sql</code> บน Supabase ก่อนหนึ่งครั้ง · รายการตรวจด้านล่างใช้งานได้ตามปกติ</div></div></div>'
+      : '';
+    return;
+  }
+  SHRV.map = r;
+  if (!(r.shelves||[]).some(s => s.x != null)){
+    box.innerHTML = '<div class="card" style="margin-bottom:10px"><div class="card-b" style="font-size:13.5px;line-height:1.7">'
+      + '<b>สาขานี้ยังไม่ได้วาดผัง</b><div style="color:var(--muted);margin-top:4px">ไปที่แท็บ “มอบหมาย &amp; ผัง” → โหมดแก้ผัง เพื่อวางเชลฟ์ลงผังก่อน แล้วหน้านี้จะแสดงผังให้ · ระหว่างนี้ตรวจจากการ์ดด้านล่างได้ตามปกติ</div></div></div>';
+    return;
+  }
+  shrvDraw();
+}
+function shrvBranchesHTML(){
+  const rows = shrvAll();
+  const bs = {};
+  rows.forEach(c => {
+    const b = c.branch_id || '';
+    const o = bs[b] = bs[b] || { name:c.branch_name || b, wait:0, late:0, done:0, back:0 };
+    if (c.status === 'submitted'){ o.wait++; if (c.late) o.late++; }
+    else if (c.status === 'approved' && c.check_date === ((SHP_ALL||{}).today||'')) o.done++;
+    else if (c.status === 'sent_back') o.back++;
+  });
+  const ks = Object.keys(bs);
+  if (!ks.length) return '';
+  let h = '<div class="card" style="margin-bottom:10px"><div class="card-h"><h3 style="flex:1;font-size:14px;font-weight:600">ภาพรวมรายสาขา</h3>'
+        + '<span style="font-size:12px;color:var(--muted)">เลือกสาขาเพื่อดูผัง</span></div><div class="card-b">';
+  ks.sort().forEach(b => {
+    const s = bs[b];
+    h += '<div class="shrv-br"><span class="n">' + esc(b) + ' · ' + esc(s.name) + '</span>'
+      + (s.wait ? '<span class="pill warn">รอตรวจ ' + s.wait + '</span>' : '<span class="pill ok">ตรวจครบ</span>')
+      + (s.late ? '<span class="pill bad">ค้างข้ามวัน ' + s.late + '</span>' : '')
+      + (s.back ? '<span class="pill bad">ตีกลับ ' + s.back + '</span>' : '')
+      + (s.done ? '<span class="pill ok">ผ่านแล้ว ' + s.done + '</span>' : '')
+      + '<button class="btn btn-sec btn-sm" data-shrvbr="' + esc(b) + '">ดูผัง</button></div>';
+  });
+  return h + '</div></div>';
+}
+function shrvWireBranches(){
+  document.querySelectorAll('[data-shrvbr]').forEach(b => b.onclick = () => {
+    if ($('shp_branch')) $('shp_branch').value = b.dataset.shrvbr;
+    loadShelfPending();
+  });
+}
+
+// ---------- วาดผัง ----------
+function shrvDraw(){
+  const box = $('shp_map'), m = SHRV.map; if (!box || !m) return;
+  const C = m.cols, R = m.rows;
+  let g = '';
+  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++)
+    g += '<div class="sm-c' + (x%4===3?' m':'') + (y%4===3?' mr':'') + '" style="grid-area:' + (y+1) + '/' + (x+1) + '/span 1/span 1"></div>';
+  (m.fixtures||[]).forEach(f => {
+    g += '<div class="sm-b fx" style="grid-area:' + (f.y+1) + '/' + (f.x+1) + '/span ' + f.h + '/span ' + f.w + '"><span class="bn">' + esc(f.label) + '</span></div>';
+  });
+  (m.shelves||[]).filter(s => s.x != null).forEach(s => {
+    const st = shrvSt(s.id), hue = shrvHue[st], n = shrvWait(s.id), late = shrvLate(s.id);
+    const vert = s.w===1 && s.h>=3, tiny = s.w===1 && s.h<3, flat = s.h===1 && s.w>=3;
+    g += '<button type="button" class="sm-b' + (vert?' vert':'') + (flat?' flat':'') + (late?' shrv-late':'')
+      + (SHRV.sel===s.id?' sel':'') + '" data-shrvsh="' + s.id + '"'
+      + ' title="' + esc(s.code + ' · ' + s.name + ' — ' + shrvLbl[st][0] + (late?' · มีใบค้างข้ามวัน':'')) + '"'
+      + ' style="grid-area:' + (s.y+1) + '/' + (s.x+1) + '/span ' + s.h + '/span ' + s.w
+      + ';border-left-color:' + hue + (st!=='none' ? (';background:color-mix(in srgb,' + hue + ' var(--sm-tint),var(--card))') : '') + '">'
+      + '<span class="bc">' + esc(s.code) + '</span>'
+      + (tiny ? '' : '<span class="bn">' + esc(s.name) + '</span>')
+      + (n ? '<span class="shrv-bg" style="background:' + (late?'var(--red)':'var(--orange)') + '">' + n + '</span>' : '')
+      + '</button>';
+  });
+
+  // เชลฟ์ที่ยังไม่ได้วางบนผัง แต่มีงานวันนี้ — ต้องไม่ตกหล่น
+  const off = (m.shelves||[]).filter(s => s.x == null && shrvSt(s.id) !== 'none');
+  const offHTML = off.length
+    ? '<div style="padding:0 13px 13px"><div class="sm-h">ยังไม่ได้วางบนผัง แต่มีงานวันนี้ (' + off.length + ')</div><div class="sm-chips">'
+      + off.map(s => { const st = shrvSt(s.id), n = shrvWait(s.id);
+          return '<button type="button" class="sm-chip' + (SHRV.sel===s.id?' on':'') + '" data-shrvsh="' + s.id + '"'
+            + ' style="border-left:4px solid ' + shrvHue[st] + '"><span style="font-weight:500">' + esc(s.code) + '</span> ' + esc(s.name)
+            + ' ' + (n ? ('<span class="pill warn" style="padding:0 7px">' + n + ' รอตรวจ</span>') : ('<span class="pill ' + shrvLbl[st][1] + '" style="padding:0 7px">' + shrvLbl[st][0] + '</span>')) + '</button>'; }).join('')
+      + '</div></div>' : '';
+
+  const all = m.shelves||[];
+  const nWait = (SHP_ALL&&SHP_ALL.rows||[]).length;
+  const nLate = (SHP_ALL&&SHP_ALL.rows||[]).filter(c => c.late).length;
+  const nBack = all.filter(s => shrvSt(s.id)==='back').length;
+  const nNone = all.filter(s => shrvSt(s.id)==='none').length;
+  const sums = '<div class="shrv-sum">'
+    + '<div class="shrv-st' + (nWait?' warn':'') + '"><div class="l">รอตรวจ</div><div class="v">' + nWait + '</div></div>'
+    + '<div class="shrv-st' + (nLate?' bad':'') + '"><div class="l">ค้างข้ามวัน</div><div class="v">' + nLate + '</div></div>'
+    + '<div class="shrv-st' + (nBack?' bad':'') + '"><div class="l">ตีกลับ รอแก้</div><div class="v">' + nBack + '</div></div>'
+    + '<div class="shrv-st"><div class="l">วันนี้ยังไม่ส่ง</div><div class="v">' + nNone + '</div></div></div>';
+
+  box.innerHTML = '<div class="sm-stage" style="margin-bottom:12px">'
+    + '<div class="card"><div class="card-h"><h3 style="flex:1;min-width:90px;font-size:14px;font-weight:600">ผังร้าน · ' + esc((m.branch_id||'')) + '</h3>'
+      + '<span style="font-size:12px;color:var(--muted)">สถานะของวันนี้ ' + esc(beDate((SHP_ALL||{}).today||'')) + '</span>'
+      + '<label style="font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px">ย่อ–ขยาย'
+      + '<input id="shrv_zoom" type="range" min="16" max="42" value="26" style="width:100px;accent-color:var(--green-d)"></label></div>'
+      + '<div class="sm-canvas"><div class="sm-plan" style="grid-template-columns:repeat(' + C + ',var(--sm-cell));grid-template-rows:repeat(' + R + ',var(--sm-cell))">' + g + '</div></div>'
+      + offHTML + sums + '</div>'
+    + '<div class="card"><div class="card-h"><h3 id="shrv_rt" style="font-size:14px;font-weight:600">คำอธิบายสี</h3></div>'
+      + '<div class="card-b" id="shrv_rail">' + shrvLegendHTML() + '</div></div></div>';
+
+  box.querySelectorAll('[data-shrvsh]').forEach(b => b.onclick = () => shrvPick(+b.dataset.shrvsh));
+  if ($('shrv_zoom')) $('shrv_zoom').oninput = e => document.documentElement.style.setProperty('--sm-cell', e.target.value + 'px');
+  if (SHRV.sel) shrvRail();
+}
+function shrvLegendHTML(){
+  const sw = hue => '<span class="sm-sw" style="border-left-color:' + hue + ';background:color-mix(in srgb,' + hue + ' var(--sm-tint),var(--card))"></span>';
+  const all = (SHRV.map&&SHRV.map.shelves)||[];
+  const cnt = st => all.filter(s => shrvSt(s.id)===st).length;
+  return '<div class="sm-lg">' + sw('var(--orange)') + '<span class="n">รอตรวจ</span><span class="v">' + cnt('wait') + '</span></div>'
+    + '<div class="sm-lg">' + sw('var(--red)') + '<span class="n">ตีกลับ รอพนักงานแก้</span><span class="v">' + cnt('back') + '</span></div>'
+    + '<div class="sm-lg">' + sw('var(--ok)') + '<span class="n">ตรวจผ่านแล้ววันนี้</span><span class="v">' + cnt('done') + '</span></div>'
+    + '<div class="sm-lg"><span class="sm-sw"></span><span class="n">วันนี้ยังไม่มีใครส่ง</span><span class="v">' + cnt('none') + '</span></div>'
+    + '<div class="sm-lg"><span class="sm-sw" style="border-width:2px;border-left-width:5px;border-color:var(--red)"></span>'
+      + '<span class="n">ขอบหนา = มีใบค้างข้ามวัน</span><span class="v">' + all.filter(s => shrvLate(s.id)).length + '</span></div>'
+    + '<div class="sm-d"></div><div class="sm-h">ตัวเลขมุมบล็อก</div>'
+    + '<div class="sm-hint">จำนวนใบที่รอตรวจของเชลฟ์นั้น · <b>สีแดง</b> แปลว่ามีใบค้างข้ามวันปนอยู่</div>'
+    + '<div class="sm-d"></div><div class="sm-hint">แตะบล็อกเพื่อดูความคืบหน้าทั้งเดือน แล้วกดไปตรวจใบนั้นต่อได้</div>';
+}
+
+// ---------- แผงความคืบหน้ารายเชลฟ์ ----------
+async function shrvPick(id){
+  if (SHRV.sel === id){ SHRV.sel = null; SHRV.hist = null; shrvDraw(); return; }
+  SHRV.sel = id; SHRV.hist = null;
+  shrvDraw();
+  const rail = $('shrv_rail'); if (rail) rail.innerHTML = '<div class="empty">กำลังโหลด…</div>';
+  const r = await post({ action:'hr_shelf_checks', ...authBody(), shelf_id:id, month:SHRV.month });
+  SHRV.hist = (r && r.ok) ? (r.rows||[]) : [];
+  if (SHRV.sel === id) shrvRail();
+}
+function shrvRail(){
+  const rail = $('shrv_rail'), t = $('shrv_rt'); if (!rail) return;
+  if (t) t.textContent = SHRV.sel ? 'ความคืบหน้า' : 'คำอธิบายสี';
+  rail.innerHTML = SHRV.sel ? shrvProgressHTML(SHRV.sel) : shrvLegendHTML();
+  rail.querySelectorAll('[data-shrvjump]').forEach(b => b.onclick = () => {
+    const el = $('shpq' + b.dataset.shrvjump);
+    if (el){ el.classList.add('shrv-hl'); el.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => el.classList.remove('shrv-hl'), 2600); }
+    else toast('ok','ใบนี้ไม่ได้อยู่ในรายการรอตรวจ (ดูได้ที่แท็บ “ตรวจผ่านแล้ว”)');
+  });
+  rail.querySelectorAll('[data-shrvmon]').forEach(b => b.onclick = async () => {
+    SHRV.month = b.dataset.shrvmon; SHRV.hist = null; shrvRail();
+    const r = await post({ action:'hr_shelf_checks', ...authBody(), shelf_id:SHRV.sel, month:SHRV.month });
+    SHRV.hist = (r && r.ok) ? (r.rows||[]) : []; shrvRail();
+  });
+  const cl = rail.querySelector('[data-shrvclose]'); if (cl) cl.onclick = () => { SHRV.sel = null; SHRV.hist = null; shrvDraw(); };
+}
+const SHRV_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function shrvMonShift(ym, n){
+  let y = +ym.slice(0,4), m = +ym.slice(5,7) + n;
+  while (m < 1){ m += 12; y--; } while (m > 12){ m -= 12; y++; }
+  return y + '-' + String(m).padStart(2,'0');
+}
+function shrvProgressHTML(id){
+  const m = SHRV.map, s = (m.shelves||[]).find(x => x.id === id); if (!s) return '';
+  const today = (SHP_ALL||{}).today || bkkTodayStr();
+  const ym = SHRV.month, Y = +ym.slice(0,4), MO = +ym.slice(5,7);
+  const dim = new Date(Date.UTC(Y, MO, 0)).getUTCDate();
+  const lead = (new Date(Date.UTC(Y, MO-1, 1)).getUTCDay() + 6) % 7;     // เริ่มสัปดาห์วันจันทร์
+  const upto = (today.slice(0,7) === ym) ? +today.slice(8,10) : (today.slice(0,7) > ym ? dim : 0);
+
+  // รวมใบของเดือนนี้ (status ล่าสุดชนะ: ตีกลับ > รอตรวจ > ผ่าน)
+  const RANK = { back:3, wait:2, done:1 };
+  const byDay = {};
+  (SHRV.hist||[]).forEach(c => {
+    if (String(c.check_date||'').slice(0,7) !== ym) return;
+    const d = +String(c.check_date).slice(8,10);
+    const st = c.status === 'sent_back' ? 'back' : (c.status === 'approved' ? 'done' : 'wait');
+    const cur = byDay[d];
+    if (!cur || RANK[st] > RANK[cur.st]) byDay[d] = { st, emp:c.emp_name || c.emp_id || '', id:c.id };
+  });
+
+  let cal = '<div class="shrv-cal">' + ['จ','อ','พ','พฤ','ศ','ส','อา'].map(d => '<b>' + d + '</b>').join('');
+  for (let i = 0; i < lead; i++) cal += '<i style="border:0;background:none"></i>';
+  for (let d = 1; d <= dim; d++){
+    const r = byDay[d];
+    const cls = (d > upto && upto > 0) ? 'future' : (upto === 0 ? 'future' : (r ? r.st : 'miss'));
+    const tip = r ? ({ done:'ตรวจผ่านแล้ว', wait:'รอตรวจ', back:'ถูกตีกลับ' }[r.st] + ' · ' + r.emp)
+                  : ((d > upto || upto === 0) ? 'ยังไม่ถึง' : 'ไม่มีใครส่ง');
+    cal += '<i class="' + cls + (d === upto && upto > 0 ? ' today' : '') + '" title="' + d + ' ' + SHRV_M[MO-1] + ' — ' + esc(tip) + '">' + d + '</i>';
+  }
+  cal += '</div>';
+
+  let checked = 0, missed = 0, backs = 0;
+  for (let d = 1; d <= upto; d++){ const r = byDay[d]; if (r){ checked++; if (r.st === 'back') backs++; } else missed++; }
+  let tail = 0; for (let d = upto; d >= 1; d--){ if (byDay[d]) break; tail++; }
+
+  const q = shrvOf(id), last = q[0], st = shrvSt(id);
+  const loading = SHRV.hist === null;
+
+  let h = '<div style="font-size:12px;color:var(--muted)">' + esc(s.code) + '</div>'
+    + '<div style="font-size:16px;font-weight:600;margin-bottom:3px">' + esc(s.name) + '</div>'
+    + '<div style="margin-bottom:9px"><span class="pill ' + shrvLbl[st][1] + '">' + shrvLbl[st][0] + '</span>'
+      + (shrvLate(id) ? ' <span class="pill bad">มีใบค้างข้ามวัน</span>' : '') + '</div>'
+    + '<div class="sm-kv"><span class="k">ผู้รับผิดชอบเดือนนี้</span><span class="v">'
+      + ((s.who||[]).length ? (s.who.map(w => esc(smNick(w))).join(', ')) : '<span class="pill bad">ยังไม่มี</span>') + '</span></div>'
+    + '<div class="sm-d"></div>'
+    + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">'
+      + '<button class="btn btn-sec btn-sm" data-shrvmon="' + shrvMonShift(ym,-1) + '" style="padding:2px 9px;min-height:26px">‹</button>'
+      + '<span class="sm-h" style="flex:1;margin:0;text-align:center">' + SHRV_M[MO-1] + ' ' + (Y+543) + '</span>'
+      + '<button class="btn btn-sec btn-sm" data-shrvmon="' + shrvMonShift(ym,1) + '" style="padding:2px 9px;min-height:26px">›</button></div>'
+    + (loading ? '<div class="empty" style="padding:14px">กำลังโหลดประวัติ…</div>' : cal);
+
+  if (!loading){
+    h += '<div class="sm-d"></div>'
+      + '<div class="sm-kv"><span class="k">ตรวจแล้ว</span><span class="v">' + checked + ' / ' + upto + ' วัน</span></div>'
+      + '<div class="sm-kv"><span class="k">ขาด</span><span class="v">' + missed + ' วัน</span></div>'
+      + '<div class="sm-kv"><span class="k">ขาดติดกันล่าสุด</span><span class="v">'
+        + (tail ? ('<span class="pill bad">' + tail + ' วัน</span>') : '<span class="pill ok">ไม่ขาด</span>') + '</span></div>'
+      + '<div class="sm-kv"><span class="k">ถูกตีกลับเดือนนี้</span><span class="v">'
+        + (backs ? ('<span class="pill bad">' + backs + ' ครั้ง</span>') : '—') + '</span></div>';
+  }
+  if (last){
+    const miss = (last.items||[]).filter(i => !i.done);
+    h += '<div class="sm-d"></div><div class="sm-h">ใบล่าสุด</div>'
+      + '<div style="font-size:13px">' + esc(beDate(last.check_date)) + ' · ' + esc(last.emp_name||'') + ' · '
+        + '<span class="pill ' + (miss.length?'warn':'ok') + '" style="padding:0 7px">เช็กลิสต์ ' + last.done + '/' + last.total + '</span></div>'
+      + (last.note ? ('<div style="font-size:12.5px;color:var(--muted);margin-top:4px;white-space:pre-wrap">' + esc(last.note) + '</div>') : '')
+      + ((last.photos||[]).length ? ('<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px">'
+          + last.photos.slice(0,4).map(u => '<img src="' + esc(u) + '" onclick="lightbox(this)" style="width:54px;height:54px;object-fit:cover;border-radius:7px;cursor:zoom-in">').join('') + '</div>') : '')
+      + (last.review_note ? ('<div style="margin-top:6px;font-size:12.5px;color:var(--red)">↳ สั่งแก้: ' + esc(last.review_note) + '</div>') : '')
+      + '<div style="display:flex;gap:7px;margin-top:9px;flex-wrap:wrap">'
+      + (last.status === 'submitted' ? ('<button class="btn btn-pri btn-sm" data-shrvjump="' + last.id + '">ไปตรวจใบนี้</button>') : '')
+      + '<button class="btn btn-sec btn-sm" data-shrvclose="1">ปิด</button></div>';
+  } else if (!loading){
+    h += '<div class="sm-d"></div><div class="sm-hint">ช่วงนี้ยังไม่มีใบของเชลฟ์นี้ในรายการ</div>'
+      + '<div style="margin-top:9px"><button class="btn btn-sec btn-sm" data-shrvclose="1">ปิด</button></div>';
+  }
+  return h;
+}
+
 // ตีกลับ: มีรูป → เปิดเครื่องมือวาดชี้จุด · ไม่มีรูป → ถามเหตุผลอย่างเดียว
 function shpSendBack(c){
   const done=async(note,markup)=>{
