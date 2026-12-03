@@ -22678,7 +22678,12 @@ function qaFolderEdit(id){
 let QA_CUR = { folderId:null, assignees:[], title:'', items:[] };
 let QA_EDIT = null;
 async function qaViewItems(folderId){
+  // ★ 3 ธ.ค. 69 — ช่องแสดงรายการ (qa_items_wrap) อยู่ในแท็บ "โฟลเดอร์ทั้งหมด"
+  //   กดจากแท็บ "สินค้าใกล้หมดอายุ" ของเดิมจึงวาดลงช่องที่ซ่อนอยู่ = กดแล้วเหมือนไม่มีอะไรเกิดขึ้น
+  //   สลับแท็บให้ก่อนเสมอ แล้วค่อยวาด
+  try{ qaTab('folders'); }catch(_e){}
   const wrap=$('qa_items_wrap'); wrap.innerHTML='<div class="empty">กำลังโหลด…</div>';
+  try{ wrap.scrollIntoView({behavior:'smooth', block:'start'}); }catch(_e){}
   const r=await post({ action:'hr_qa_items', password:pwd, folder_id:folderId });
   if(!r.ok){ wrap.innerHTML='<div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div>'; return; }
   const title=r.folder?r.folder.title:'';
@@ -22724,6 +22729,7 @@ async function qaViewItems(folderId){
       +'</tbody></table></div>';
   }
   wrap.innerHTML=h;
+  try{ wrap.scrollIntoView({behavior:'smooth', block:'start'}); }catch(_e){}
   if($('qa_additem_btn')) $('qa_additem_btn').onclick=()=>qaToggleAddForm();
   wrap.querySelectorAll('[data-qaiedit]').forEach(b=>b.onclick=()=>{ const it=(QA_CUR.items||[]).find(x=>String(x.id)===String(b.dataset.qaiedit)); if(it) qaToggleAddForm(it); });
   wrap.querySelectorAll('[data-qaidel]').forEach(b=>b.onclick=async()=>{ if(!confirm('ลบสินค้ารายการนี้?'))return; const rr=await post({action:'hr_qa_item_delete',password:pwd,id:Number(b.dataset.qaidel)}); if(rr.ok){ toast('ok','ลบแล้ว'); qaViewItems(folderId); loadQaFolders(); } else toast('err',rr.error||'ไม่สำเร็จ'); });
