@@ -4156,6 +4156,42 @@
     const { data } = await q.order('expiry_date', { ascending:true });
     return { rows: data||[] };
   }
+  // ★ 3 ธ.ค. 69 (รอบที่ 3) — หน้าแรกของพนักงาน: สินค้าของสาขาตัวเองทุกใบรวมกัน
+  //   เลิกให้พนักงานต้องเลือกโฟลเดอร์ก่อน — จัดกลุ่มตามความด่วนแทน
+  async function qaMyBoard(empId){
+    const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    const today=bangkokDate();
+    if(!emp.branch_id) return { emp, today, rows:[] };
+    const [itR, foR] = await Promise.all([
+      sb.from('qa_items').select('*').eq('branch_id', emp.branch_id).order('expiry_date', { ascending:true }).limit(3000),
+      sb.from('qa_folders').select('id,title,target_month').eq('active', true).limit(500),
+    ]);
+    const ft={}; (foR.data||[]).forEach(f=>{ ft[f.id]=f.title; });
+    const rows=(itR.data||[]).map(i=>Object.assign({}, i, { folder_title: ft[i.folder_id]||'' }));
+    return { emp, today, rows };
+  }
+
+  // ★ 3 ธ.ค. 69 — หาใบของ "สาขาฉัน + เดือนที่สินค้าหมดอายุ" ให้เอง ไม่มีก็สร้างให้
+  //   นี่คือหัวใจที่ทำให้พนักงานไม่ต้องเลือกโฟลเดอร์อีกต่อไป
+  async function qaFolderFor(empId, expiry_date){
+    const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    const m=String(expiry_date||'').slice(0,7);
+    if(!/^\d{4}-\d{2}$/.test(m)) throw new Error('วันหมดอายุไม่ถูกต้อง');
+    const hasBr=await _qaHasBranch();
+    if(hasBr && emp.branch_id){
+      const { data } = await sb.from('qa_folders').select('id,title').eq('active', true)
+        .eq('branch_id', emp.branch_id).eq('target_month', m).order('id', { ascending:true }).limit(1);
+      if(data && data.length) return { id:data[0].id, title:data[0].title, created:false };
+    }
+    const title='หมดอายุ '+m.slice(5,7)+'/'+m.slice(2,4);
+    const ins={ title, target_month:m, note:null, created_by:(emp.nickname||emp.name||'พนักงาน'), active:true };
+    if(hasBr) ins.branch_id = emp.branch_id||null;
+    const { data: f, error } = await sb.from('qa_folders').insert(ins).select('id,title').single();
+    if(error) throw error;
+    try{ await sb.from('qa_folder_assignees').insert({ folder_id:f.id, emp_id:emp.emp_id, branch_id:emp.branch_id||null }); }catch(_e){}
+    return { id:f.id, title:f.title, created:true };
+  }
+
   async function qaLookupProduct(barcode){
     if(!barcode) return null;
     const { data } = await sb.from('qa_products').select('name,size').eq('barcode', String(barcode).trim()).maybeSingle();
@@ -5732,7 +5768,7 @@
     riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
-    handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaLookupProduct, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
+    handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
     getScaChecklist, saveScaTick, clearScaTicks, getScaProgress,
     getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
     getAdvanceQuota, submitAdvance, myAdvances, cancelAdvance, getAdvanceWindow,
