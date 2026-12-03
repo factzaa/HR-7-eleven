@@ -22573,8 +22573,14 @@ async function qaCreate(){
   const r=await post({ action:'hr_qa_folder_create', password:pwd, data:{ title, target_month:$('qa_month').value, note:$('qa_note').value, emp_ids:[...QA_SEL], created_by:_creator }});
   btn.disabled=false; btn.textContent=old;
   if(!r.ok){ toast('err', r.error||'ไม่สำเร็จ'); return; }
-  toast('ok','สร้างโฟลเดอร์ + มอบหมาย '+r.assigned+' คนแล้ว');
-  if(r.notify&&r.notify.by_branch){ Object.keys(r.notify.by_branch).forEach(bid=>staffNotify({ kind:'qa_assign', branch_id:bid, folder_id:r.notify.folder_id, folder:r.notify.folder, assignees:r.notify.by_branch[bid], target_month:r.notify.target_month })); }
+  // ★ 3 ธ.ค. 69 — เลือกคนข้ามสาขา = ได้ใบละสาขา ไม่ใช่ใบเดียวปนกัน
+  const _nFold=(r.folders&&r.folders.length)||1;
+  toast('ok', _nFold>1
+    ? ('สร้าง '+_nFold+' โฟลเดอร์ (ใบละสาขา) · มอบหมาย '+r.assigned+' คนแล้ว')
+    : ('สร้างโฟลเดอร์ + มอบหมาย '+r.assigned+' คนแล้ว'));
+  const _pb=(r.notify&&r.notify.per_branch)||[];
+  if(_pb.length){ _pb.forEach(x=>staffNotify({ kind:'qa_assign', branch_id:x.branch_id, folder_id:x.folder_id, folder:x.folder, assignees:x.assignees, target_month:x.target_month })); }
+  else if(r.notify&&r.notify.by_branch){ Object.keys(r.notify.by_branch).forEach(bid=>staffNotify({ kind:'qa_assign', branch_id:bid, folder_id:r.notify.folder_id, folder:r.notify.folder, assignees:r.notify.by_branch[bid], target_month:r.notify.target_month })); }
   $('qa_title').value=''; $('qa_month').value=''; $('qa_note').value=''; QA_SEL.clear(); renderQaEmpList();
   loadQaFolders();
 }
