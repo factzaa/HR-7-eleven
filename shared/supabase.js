@@ -4092,6 +4092,16 @@
   //   แก้เป็น: เห็นโฟลเดอร์ "ของสาขาตัวเอง" ทุกใบ · ใบที่ถูกมอบหมายจะมีธง mine=true ให้ UI ขึ้นป้าย
   //   (qa_folders ไม่มีคอลัมน์สาขา — สาขาของโฟลเดอร์จึงดูจากสินค้าในใบ + สาขาของคนที่ถูกมอบหมาย
   //    ทางที่สองสำคัญ เพราะโฟลเดอร์เดือนใหม่ที่ยังไม่มีสินค้าจะไม่มีใครเห็นเลย)
+  // ★ 3 ธ.ค. 69 — qa_folders เพิ่งมีคอลัมน์ branch_id (supabase/qa_branch.sql)
+  //   ตรวจครั้งเดียวแล้วจำไว้ · ยังไม่ได้รันไฟล์นั้นก็ทำงานได้เหมือนเดิม ไม่พัง
+  let _qaFBr = null;
+  async function _qaHasBranch(){
+    if(_qaFBr !== null) return _qaFBr;
+    try{ const r = await sb.from('qa_folders').select('branch_id').limit(1); _qaFBr = !r.error; }
+    catch(e){ _qaFBr = false; }
+    return _qaFBr;
+  }
+
   async function getQaFolders(empId){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const { data: asg } = await sb.from('qa_folder_assignees').select('folder_id').eq('emp_id', empId);
@@ -4109,6 +4119,14 @@
         (ba||[]).forEach(x=>ids.add(x.folder_id));
       }
     }
+    // ★ 3 ธ.ค. 69 — ใบที่ผูกสาขาตัวเองไว้แล้ว ต้องเห็นเสมอ แม้ยังไม่มีสินค้าและยังไม่ถูกมอบหมาย
+    const _hasBr = await _qaHasBranch();
+    if(_hasBr && emp.branch_id){
+      try{
+        const { data: mb } = await sb.from('qa_folders').select('id').eq('branch_id', emp.branch_id).eq('active', true).limit(500);
+        (mb||[]).forEach(x=>ids.add(x.id));
+      }catch(_e){}
+    }
     const idList=[...ids];
     if(!idList.length) return { emp, rows:[] };
     const [fR, itR] = await Promise.all([
@@ -4122,7 +4140,10 @@
     const today=bangkokDate(); const soon=_addDaysStr(today, 30);
     const cnt={};
     (itR.data||[]).forEach(i=>{ const o=cnt[i.folder_id]=cnt[i.folder_id]||{ total:0, on_shelf:0, expiring:0 }; o.total++; if(i.status==='on_shelf'){ o.on_shelf++; if(i.expiry_date&&i.expiry_date>=today&&i.expiry_date<=soon) o.expiring++; } });
+    // ★ 3 ธ.ค. 69 — ใบที่ผูกไว้กับอีกสาขา ตัดทิ้งเลย ไม่ให้ขึ้นในรายการของเรา
+    //   ใบที่ยังไม่มีสาขา (ของเก่าก่อนรัน qa_branch.sql) ยังเห็นได้ตามเดิม จะได้ไม่มีงานหาย
     const rows=(fR.data||[]).map(f=>({ ...f, mine: mine.has(f.id), stats: cnt[f.id]||{ total:0, on_shelf:0, expiring:0 } }))
+      .filter(f=>!(_hasBr && f.branch_id && emp.branch_id && String(f.branch_id)!==String(emp.branch_id)))
       .sort((a,b)=>(b.mine?1:0)-(a.mine?1:0));   // งานที่มอบหมายให้เราขึ้นก่อน
     return { emp, rows };
   }
@@ -4162,6 +4183,14 @@
     if(!expiry_date) throw new Error('เลือกวันหมดอายุ');
     const st=['on_shelf','sold','removed'].includes(status)?status:'on_shelf';
     if(st==='removed'&&!(photos&&photos.length)) throw new Error('การเก็บออกต้องแนบรูปหลักฐานอย่างน้อย 1 รูป');
+    // ★ 3 ธ.ค. 69 — ใบที่ผูกสาขาไว้แล้ว รับได้เฉพาะคนสาขาเดียวกัน (ต้นเหตุที่ของเคยปนกัน)
+    if(await _qaHasBranch()){
+      try{
+        const { data: fd }=await sb.from('qa_folders').select('branch_id').eq('id', folder_id).maybeSingle();
+        if(fd && fd.branch_id && emp.branch_id && String(fd.branch_id)!==String(emp.branch_id))
+          throw new Error('โฟลเดอร์นี้เป็นของอีกสาขา บันทึกลงใบนี้ไม่ได้');
+      }catch(e){ if(e && e.message && e.message.indexOf('อีกสาขา')>=0) throw e; }
+    }
     // ★ กันบันทึกซ้ำ — เช็กก่อนอัปโหลดรูป · ผู้ใช้ยืนยัน "บันทึกซ้ำ" ได้ (allow_dup)
     if(!allow_dup){
       let dups=[]; try{ dups=await qaFindDuplicate({ branch_id:emp.branch_id, barcode, name, size, expiry_date }); }catch(_e){ dups=[]; }
@@ -4347,7 +4376,9 @@
     const { data: asg }=await sb.from('shelf_assignments').select('id').eq('emp_id', empId).eq('month', month).limit(1);
     if(!asg||!asg.length) throw new Error('ยังไม่ได้รับมอบหมายเชลฟ์ในเดือนนี้ จึงยังสร้างโฟลเดอร์ไม่ได้');
     const t=(title||('QA เชลฟ์ '+month)).trim();
-    const { data: folder, error }=await sb.from('qa_folders').insert({ title:t, target_month:month, note:(note||'').trim()||null, created_by:(emp.nickname||emp.name||'พนักงาน'), active:true }).select('id').single();
+    const _ins={ title:t, target_month:month, note:(note||'').trim()||null, created_by:(emp.nickname||emp.name||'พนักงาน'), active:true };
+    if(await _qaHasBranch()) _ins.branch_id = emp.branch_id||null;   // ★ ใบใหม่ผูกสาขาคนสร้างเสมอ
+    const { data: folder, error }=await sb.from('qa_folders').insert(_ins).select('id').single();
     if(error) throw error;
     const { error:e2 }=await sb.from('qa_folder_assignees').insert({ folder_id:folder.id, emp_id:emp.emp_id, branch_id:emp.branch_id||null });
     if(e2) throw e2;
