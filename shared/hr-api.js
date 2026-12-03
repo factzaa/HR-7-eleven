@@ -558,16 +558,16 @@
         case 'hr_iv_question_save':  return await hrIvQuestionSave(p.data, p);
         case 'hr_iv_section_save':   return await hrIvSectionSave(p.data, p);
         // ★ 3 ธ.ค. 69 — สอนงานพนักงานใหม่ (OJT 30 วัน)
-        case 'hr_ojt_board':         return await hrOjtBoard(p.data, p);
-        case 'hr_ojt_get':           return await hrOjtGet(p.data, p);
-        case 'hr_ojt_mark':          return await hrOjtMark(p.data, p);
-        case 'hr_ojt_confirm':       return await hrOjtConfirm(p.data, p);
-        case 'hr_ojt_skip':          return await hrOjtSkip(p.data, p);
-        case 'hr_ojt_skip_undo':     return await hrOjtSkipUndo(p.data, p);
-        case 'hr_ojt_certify':       return await hrOjtCertify(p.data, p);
-        case 'hr_ojt_update':        return await hrOjtUpdate(p.data, p);
-        case 'hr_ojt_course_get':    return await hrOjtCourseGet(p.data, p);
-        case 'hr_ojt_course_save':   return await hrOjtCourseSave(p.data, p);
+        case 'hr_ojt_board':         return await hrOjtBoard(p.data || p, p);
+        case 'hr_ojt_get':           return await hrOjtGet(p.data || p, p);
+        case 'hr_ojt_mark':          return await hrOjtMark(p.data || p, p);
+        case 'hr_ojt_confirm':       return await hrOjtConfirm(p.data || p, p);
+        case 'hr_ojt_skip':          return await hrOjtSkip(p.data || p, p);
+        case 'hr_ojt_skip_undo':     return await hrOjtSkipUndo(p.data || p, p);
+        case 'hr_ojt_certify':       return await hrOjtCertify(p.data || p, p);
+        case 'hr_ojt_update':        return await hrOjtUpdate(p.data || p, p);
+        case 'hr_ojt_course_get':    return await hrOjtCourseGet(p.data || p, p);
+        case 'hr_ojt_course_save':   return await hrOjtCourseSave(p.data || p, p);
         case 'hr_goals_get':         return await hrGoalsGet(p.data, p);
         case 'hr_goals_save':        return await hrGoalsSave(p.data, p);
         case 'hr_goals_due':         return await hrGoalsDue(p.data, p);
