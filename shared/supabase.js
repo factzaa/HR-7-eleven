@@ -4411,6 +4411,87 @@
   }
 
   // ---------- งานพิเศษ: ดูแลเชลฟ์ประจำเดือน (พนักงาน) ----------
+  // ================= สอนงานพนักงานใหม่ (OJT) — ฝั่งพนักงาน =================
+  // ★ 3 ธ.ค. 69 — คนใหม่เห็นแผนของตัวเองก่อนเข้ากะ และกดรับทราบผลรายข้อ
+  //   กระดาษมีลายเซ็นพนักงานแค่ท้ายใบใบเดียว ตอนทุกอย่างจบไปแล้ว
+  //   ⚠ หัวข้ออยู่ในตาราง ojt_skills (ลิขสิทธิ์ CP ALL) ไม่มีข้อความใดอยู่ในโค้ดนี้
+  const OJT_LV_TH = { 1:'ปรับปรุง', 2:'ปฏิบัติได้ตามมาตรฐาน', 3:'ปฏิบัติได้คล่องแคล่ว' };
+
+  async function ojtMine(empId){
+    const id=String(empId||'').trim();
+    if(!id) return { enrolled:false };
+    try{
+      const { data:en, error:e0 }=await sb.from('ojt_enrollments').select('*').eq('emp_id', id).maybeSingle();
+      if(e0 || !en) return { enrolled:false };            // ยังไม่ได้ติดตั้ง/ยังไม่เปิดใบ → หน้าลงเวลาต้องไม่พัง
+      const ver=en.version||'2026', today=bangkokDate();
+      const [skR, plR, mkR, atR, spR]=await Promise.all([
+        sb.from('ojt_skills').select('id,seq,group_seq,group_name,title').eq('version',ver).eq('active',true).order('seq'),
+        sb.from('ojt_plan_days').select('day_no,title,topics,skill_seqs,is_rest,is_review').eq('version',ver).order('day_no'),
+        sb.from('ojt_marks').select('*').eq('enroll_id', en.id),
+        sb.from('attendance').select('work_date').eq('emp_id', id).not('check_in','is',null)
+          .gte('work_date', en.start_date).lte('work_date', today),
+        sb.from('ojt_skip_days').select('work_date,reason').eq('enroll_id', en.id),
+      ]);
+      const skills=skR.data||[], plan=plR.data||[], marks=mkR.data||[], skips=spR.data||[];
+      const byId={}; marks.forEach(m=>{ byId[m.skill_id]=m; });
+      const workDays=[...new Set((atR.data||[]).map(r=>r.work_date))];
+      const teachDays=[...new Set(marks.map(m=>m.taught_on))];
+
+      // ความคืบหน้ารายหมวด (6 หมวดตามฟอร์ม)
+      const gm={};
+      skills.forEach(s=>{
+        const k=s.group_seq+'|'+s.group_name;
+        const o=gm[k]||(gm[k]={ group_seq:s.group_seq, name:s.group_name, n:0, lv3:0, lv2:0, lv1:0 });
+        o.n++; const m=byId[s.id]; if(m) o['lv'+m.level]++;
+      });
+
+      // วันสอนที่เท่าไร — นับจากวันที่สอนจริง ไม่ใช่วันปฏิทิน
+      const planNo=Math.min(plan.length||30, teachDays.length+1);
+      const row=plan.find(x=>x.day_no===planNo)||null;
+      const seqs=row?(row.skill_seqs||[]):[];
+      const dueDate=en.extend_to||en.due_date;
+
+      // รอรับทราบ — เฉพาะข้อที่ ผจก.ยืนยันแล้ว (ของที่ยังรอยืนยันไม่ต้องให้พนักงานเห็น)
+      const ack=marks.filter(m=>m.confirmed_at && !m.ack_at).map(m=>{
+        const s=skills.find(x=>String(x.id)===String(m.skill_id))||{};
+        return { mark_id:m.id, seq:s.seq||0, title:s.title||'', level:m.level,
+                 level_text:OJT_LV_TH[m.level]||'', on:m.taught_on, by:m.taught_by_name||'', note:m.note||'' };
+      }).sort((a,b)=>a.seq-b.seq);
+
+      return { enrolled:true, status:en.status, emp_name:en.emp_name,
+        start_date:en.start_date, due_date:dueDate,
+        days_left:Math.round((Date.parse(dueDate+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000),
+        cal_day:Math.max(1,Math.round((Date.parse(today+'T00:00:00Z')-Date.parse(en.start_date+'T00:00:00Z'))/86400000)+1),
+        period:en.period_days||30,
+        work_days:workDays.length, teach_days:teachDays.length,
+        skip_days:skips.length,
+        plan_day:planNo, plan_total:plan.length,
+        plan_title:row?(row.title||''):'', plan_topics:row?(row.topics||[]):[],
+        plan_rest:!!(row&&row.is_rest), plan_review:!!(row&&row.is_review),
+        today_skills:skills.filter(s=>seqs.includes(s.seq))
+          .map(s=>({ seq:s.seq, title:s.title, done:!!byId[s.id] })),
+        done:marks.length, count:skills.length,
+        score:marks.reduce((a,m)=>a+(Number(m.level)||0),0), full:skills.length*3,
+        redo:skills.filter(s=>byId[s.id]&&byId[s.id].level===1).map(s=>({seq:s.seq,title:s.title})),
+        groups:Object.values(gm).sort((a,b)=>a.group_seq-b.group_seq),
+        ack, certified_at:en.certified_at, total_score:en.total_score };
+    }catch(e){ return { enrolled:false }; }
+  }
+
+  // พนักงานกดรับทราบผลรายข้อ — ตรวจว่าเป็นใบของตัวเองจริงก่อนเขียน
+  async function ojtAck(empId, markId){
+    const id=String(empId||'').trim(), mid=Number(markId);
+    if(!id||!mid) throw new Error('ข้อมูลไม่ครบ');
+    const { data:mk }=await sb.from('ojt_marks').select('id,enroll_id,ack_at').eq('id',mid).maybeSingle();
+    if(!mk) throw new Error('ไม่พบรายการนี้');
+    const { data:en }=await sb.from('ojt_enrollments').select('id,emp_id').eq('id',mk.enroll_id).maybeSingle();
+    if(!en||String(en.emp_id)!==id) throw new Error('รายการนี้ไม่ใช่ของคุณ');
+    if(mk.ack_at) return { ok:true, already:true };
+    const { error }=await sb.from('ojt_marks').update({ ack_at:new Date().toISOString() }).eq('id',mid);
+    if(error) throw error;
+    return { ok:true };
+  }
+
   async function getMyShelves(empId){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const month=bangkokDate().slice(0,7); const today=bangkokDate();
@@ -5613,7 +5694,7 @@
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaLookupProduct, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
     getScaChecklist, saveScaTick, clearScaTicks, getScaProgress,
-    getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
+    getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
     getAdvanceQuota, submitAdvance, myAdvances, cancelAdvance, getAdvanceWindow,
     shirtConfig, shirtMyState, shirtMyOrders, shirtSubmit, shirtCancel, shirtSizeList, shirtPriceOf };
 })();
