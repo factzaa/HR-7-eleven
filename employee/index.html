@@ -315,6 +315,7 @@ button.in{box-shadow:0 6px 16px rgba(0,112,60,.24)}
       <!-- <svg class="ei" viewBox="0 0 24 24"><path d="M6 18v-4a6 6 0 0 1 12 0v4z"/><path d="M4 21h16"/><path d="M12 4V2M5 6L4 5M19 6l1-1"/></svg> เบิกฉุกเฉิน — โผล่เฉพาะคนที่ ผจก. เปิดสิทธิ์ให้ และยังไม่หมดอายุ -->
       <div id="advEmgCard" style="margin-top:10px"></div>
       <!-- <svg class="ei" viewBox="0 0 24 24"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l4-8h5l3 8"/><path d="M10 9l-1-3H7"/></svg> เบิกซ่อมรถ — โผล่เฉพาะตำแหน่งไรเดอร์ -->
+      <div id="ojtCard" style="margin-top:10px"></div>
       <div id="riderCard" style="margin-top:10px"></div>
     </div>
   </div>
@@ -330,6 +331,17 @@ button.in{box-shadow:0 6px 16px rgba(0,112,60,.24)}
     </div>
     <button class="act in" id="regSave">บันทึกใบหน้า</button>
     <button class="link" id="regClose">ยกเลิก</button>
+  </div>
+</div>
+
+<!-- ★ 3 ธ.ค. 69 — แผนสอนงานของพนักงานใหม่ -->
+<div class="overlay" id="ojtOverlay">
+  <div class="sheet" style="gap:12px;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2 id="ojtHead">แผนสอนงานของฉัน</h2>
+      <button class="link" id="ojtClose">ปิด</button>
+    </div>
+    <div id="ojtBody"></div>
   </div>
 </div>
 
@@ -847,7 +859,9 @@ $('empId').addEventListener('input', async e=>{
   refreshCoCard();
   refreshAdvEmg();          // ★ เช็คสิทธิ์เบิกฉุกเฉินของรหัสนี้
   refreshRiderCard();       // ★ ไรเดอร์: ปุ่มเบิกซ่อมรถ
+  refreshOjtCard();         // ★ สอนงานพนักงานใหม่: แผนของตัวเอง + กดรับทราบ
 });
+if($('ojtClose')) $('ojtClose').onclick = ()=>$('ojtOverlay').classList.remove('show');
 $('btnIn').onclick  = ()=>submit('checkin');
 $('btnOut').onclick = ()=>submit('checkout');
 
@@ -994,6 +1008,145 @@ function riderSaveDraft(){
     photos:RIDER.photos })); }catch(_e){}
 }
 function riderClearDraft(){ const k=riderDraftKey(); if(k) try{ sessionStorage.removeItem(k); }catch(_e){} }
+
+// ============================================================
+// สอนงานพนักงานใหม่ (OJT) — การ์ดของคนใหม่เอง              ★ 3 ธ.ค. 69
+//   กระดาษมีลายเซ็นพนักงานแค่ท้ายใบใบเดียว ตอนทุกอย่างจบไปแล้ว
+//   ในแอปเขาเห็นหัวข้อวันนี้ก่อนเข้ากะ และกดรับทราบผลทีละข้อ
+//   ⚠ หัวข้ออยู่ในฐานข้อมูล (ลิขสิทธิ์ CP ALL) ไม่มีข้อความใดอยู่ในโค้ดนี้
+// ============================================================
+let OJT=null;
+async function refreshOjtCard(){
+  const box=$('ojtCard'); if(!box) return;
+  box.innerHTML=''; OJT=null;
+  if(!empMatch || empMatch.unknown) return;
+  let r=null; try{ r=await HR.ojtMine(empMatch.emp_id); }catch(e){ return; }
+  if(!r || !r.enrolled) return;
+  OJT=r;
+  const pct=r.count?Math.round(r.done/r.count*100):0;
+  const cert=!!r.certified_at;
+  const warn=!cert && r.days_left<=3;
+  const bd=cert?'#16a34a':(warn?'#dc2626':'#1b7a42');
+  const bg=cert?'#f0fdf4':(warn?'#fef2f2':'#f1f8f3');
+  const fg=cert?'#15803d':(warn?'#991b1b':'#155f33');
+  let h='<div style="border:1.5px solid '+bd+';background:'+bg+';border-radius:14px;padding:12px 14px">'
+    +'<div style="font-weight:800;color:'+fg+';font-size:14px">'
+    +'<svg class="ei" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M7 10v5c0 1.7 2.2 3 5 3s5-1.3 5-3v-5"/><path d="M21 7v6"/></svg> '
+    +(cert?'สอนงานจบแล้ว':'แผนสอนงานของฉัน')+'</div>';
+
+  if(cert){
+    h+='<div style="font-size:12.5px;color:'+fg+';margin-top:3px">คะแนน <b>'+r.total_score+'</b> / '+r.full
+      +' · ผ่าน '+r.done+'/'+r.count+' ข้อ</div>';
+  }else{
+    h+='<div style="font-size:12.5px;color:'+fg+';margin-top:3px">'
+      +'วันสอนที่ <b>'+r.plan_day+'</b>'+(r.plan_total?(' จาก '+r.plan_total):'')
+      +' · ผ่าน <b>'+r.done+'/'+r.count+'</b> ข้อ · คะแนน '+r.score+'/'+r.full
+      +'<br>เหลือ '+(r.days_left>=0?('<b>'+r.days_left+' วัน</b> ถึงครบกำหนด'):'<b>เลยกำหนดแล้ว</b>')+'</div>'
+      +'<div style="height:8px;border-radius:999px;background:#fff;overflow:hidden;margin-top:8px;border:1px solid '+bd+'33">'
+      +'<div style="height:100%;width:'+pct+'%;background:'+bd+'"></div></div>';
+  }
+
+  if((r.ack||[]).length){
+    h+='<div style="margin-top:9px;padding:9px 11px;border:1.5px solid #e08a3c;background:#fdefe0;border-radius:11px">'
+      +'<div style="font-weight:700;color:#8a5a00;font-size:13px">รอคุณกดรับทราบ '+r.ack.length+' ข้อ</div>'
+      +'<div style="font-size:11.5px;color:#8a5a00;line-height:1.6;margin-top:1px">ผู้สอนประเมินแล้ว กดรับทราบ = ได้คุยกันเรื่องผลแล้ว</div></div>';
+  }
+  h+='<button type="button" id="ojtOpenBtn" style="width:100%;margin-top:9px;padding:11px;border:1.5px solid '+bd
+    +';border-radius:11px;background:#fff;color:'+fg+';font-weight:700;font-size:14px;cursor:pointer">ดูแผนและผลประเมินของฉัน</button>'
+    +'</div>';
+  box.innerHTML=h;
+  if($('ojtOpenBtn')) $('ojtOpenBtn').onclick=openOjt;
+}
+
+function openOjt(){
+  const r=OJT; if(!r) return;
+  const LV={1:'ปรับปรุง',2:'ปฏิบัติได้ตามมาตรฐาน',3:'ปฏิบัติได้คล่องแคล่ว'};
+  const D=d=>{ const s=String(d||''); return /^\d{4}-\d{2}-\d{2}$/.test(s)?((+s.slice(8,10))+'/'+(+s.slice(5,7))):s; };
+  let h='';
+
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px">'
+    +'<div style="background:#f1f8f3;border:1px solid #1b7a42;border-radius:11px;padding:9px 11px">'
+      +'<div style="font-size:11px;color:#155f33">วันสอนที่</div>'
+      +'<div style="font-size:23px;font-weight:600;line-height:1.2;color:#155f33">'+r.plan_day+'</div></div>'
+    +'<div style="background:#f6f7f9;border:1px solid #e7e9ee;border-radius:11px;padding:9px 11px">'
+      +'<div style="font-size:11px;color:#6b7280">ผ่านแล้ว</div>'
+      +'<div style="font-size:23px;font-weight:600;line-height:1.2">'+r.done+'<span style="font-size:13px;font-weight:400;color:#6b7280"> / '+r.count+'</span></div></div>'
+    +'<div style="background:#f6f7f9;border:1px solid #e7e9ee;border-radius:11px;padding:9px 11px">'
+      +'<div style="font-size:11px;color:#6b7280">คะแนน</div>'
+      +'<div style="font-size:23px;font-weight:600;line-height:1.2">'+r.score+'<span style="font-size:13px;font-weight:400;color:#6b7280"> / '+r.full+'</span></div></div>'
+    +'<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:11px;padding:9px 11px">'
+      +'<div style="font-size:11px;color:#1e3a8a">เหลือเวลา</div>'
+      +'<div style="font-size:23px;font-weight:600;line-height:1.2;color:#1e3a8a">'+Math.max(0,r.days_left)+'<span style="font-size:13px;font-weight:400"> วัน</span></div></div>'
+    +'</div>';
+
+  if((r.ack||[]).length){
+    h+='<div style="margin-top:13px;border:1.5px solid #e08a3c;border-radius:12px;overflow:hidden">'
+      +'<div style="background:#fdefe0;padding:9px 12px;font-weight:700;color:#8a5a00;font-size:13.5px">รอคุณกดรับทราบ ('+r.ack.length+')</div>'
+      +'<div style="padding:10px 12px">'
+      +'<div style="font-size:11.5px;color:#6b7280;line-height:1.6;margin-bottom:8px">ผู้สอนประเมินแล้ว — กดรับทราบแปลว่าได้คุยกันเรื่องผลนี้แล้ว ถ้ายังไม่เข้าใจให้ถามผู้สอนก่อน</div>'
+      +r.ack.map(a=>'<div style="display:flex;gap:9px;align-items:flex-start;padding:9px 0;border-top:1px solid #f1f1f3">'
+        +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;line-height:1.5">'+escOj(a.title)+'</div>'
+        +'<div style="font-size:11.5px;color:#6b7280;line-height:1.6">ระดับ '+a.level+' ('+escOj(a.level_text)+') · '
+        +escOj(a.by)+' · '+escOj(D(a.on))+(a.note?('<br>— '+escOj(a.note)):'')+'</div></div>'
+        +'<button type="button" data-ojack="'+a.mark_id+'" style="flex:none;padding:7px 13px;border:1.5px solid #1b7a42;'
+        +'border-radius:9px;background:#1b7a42;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer">รับทราบ</button>'
+        +'</div>').join('')+'</div></div>';
+  }
+
+  if((r.today_skills||[]).length || r.plan_title){
+    h+='<div style="margin-top:13px"><div style="font-weight:700;font-size:13.5px">วันนี้จะได้เรียน</div>'
+      +'<div style="font-size:11.5px;color:#6b7280;line-height:1.6;margin-bottom:7px">'
+      +(r.plan_title?('<b>'+escOj(r.plan_title)+'</b> — '):'')
+      +escOj((r.plan_topics||[]).join(' · '))+'</div>'
+      +(r.today_skills||[]).map(x=>'<div style="display:flex;gap:9px;padding:8px 10px;border:1px solid #e7e9ee;'
+        +'border-left:4px solid '+(x.done?'#16a34a':'#d6d9e0')+';border-radius:10px;margin-bottom:6px;font-size:13.5px">'
+        +'<span style="color:#6b7280;font-size:11.5px;min-width:16px">'+x.seq+'</span>'
+        +'<span style="flex:1">'+escOj(x.title)+'</span>'
+        +(x.done?'<span style="color:#16a34a;font-size:11.5px">ผ่านแล้ว</span>':'')+'</div>').join('')
+      +'</div>';
+  }
+
+  if((r.redo||[]).length){
+    h+='<div style="margin-top:13px;border:1.5px solid #dc2626;background:#fdeaea;border-radius:12px;padding:10px 12px">'
+      +'<div style="font-weight:700;color:#991b1b;font-size:13.5px">ข้อที่ต้องฝึกเพิ่ม ('+r.redo.length+')</div>'
+      +'<div style="font-size:12.5px;color:#991b1b;line-height:1.7;margin-top:3px">'
+      +r.redo.map(x=>escOj(x.title)).join('<br>')+'</div>'
+      +'<div style="font-size:11.5px;color:#991b1b;margin-top:5px;opacity:.9">ไม่ใช่เรื่องเสียหาย — ผู้สอนจะสอนซ้ำแล้วประเมินใหม่ให้</div></div>';
+  }
+
+  if((r.groups||[]).length){
+    h+='<div style="margin-top:13px"><div style="font-weight:700;font-size:13.5px;margin-bottom:7px">ความคืบหน้ารายหมวด</div>'
+      +r.groups.map(g=>{
+        const p=x=>g.n?(x/g.n*100):0;
+        return '<div style="margin-bottom:9px">'
+          +'<div style="display:flex;gap:7px;font-size:12.5px"><span style="flex:1">'+escOj(g.name)+'</span>'
+          +'<span style="color:#6b7280">'+(g.lv3+g.lv2)+'/'+g.n+'</span></div>'
+          +'<div style="height:8px;border-radius:999px;background:#eef0f3;overflow:hidden;display:flex;margin-top:3px">'
+          +'<i style="display:block;height:100%;width:'+p(g.lv3)+'%;background:#16a34a"></i>'
+          +'<i style="display:block;height:100%;width:'+p(g.lv2)+'%;background:#1b7a42"></i>'
+          +'<i style="display:block;height:100%;width:'+p(g.lv1)+'%;background:#dc2626"></i></div></div>';
+      }).join('')+'</div>';
+  }
+
+  h+='<div style="margin-top:13px;font-size:11.5px;color:#6b7280;line-height:1.7">'
+    +'เริ่มงาน '+escOj(D(r.start_date))+' · ครบกำหนด '+escOj(D(r.due_date))
+    +' · เข้ากะแล้ว '+r.work_days+' วัน · สอนจริง '+r.teach_days+' วัน'
+    +(r.skip_days?(' · วันที่ร้านยุ่งจนไม่ได้สอน '+r.skip_days+' วัน'):'')+'</div>';
+
+  $('ojtBody').innerHTML=h;
+  $('ojtHead').textContent = r.certified_at ? 'สอนงานจบแล้ว' : ('แผนสอนงานของฉัน · วันสอนที่ '+r.plan_day);
+  $('ojtOverlay').classList.add('show');
+  $('ojtBody').querySelectorAll('[data-ojack]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true; b.textContent='…';
+    try{
+      await HR.ojtAck(empMatch.emp_id, +b.dataset.ojack);
+      b.textContent='รับทราบแล้ว'; b.style.background='#fff'; b.style.color='#16a34a'; b.style.borderColor='#16a34a';
+      OJT=await HR.ojtMine(empMatch.emp_id);
+      refreshOjtCard();
+    }catch(e){ b.disabled=false; b.textContent='รับทราบ'; toast('err',(e&&e.message)||'ไม่สำเร็จ'); }
+  });
+}
+function escOj(x){ return String(x==null?'':x).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 async function refreshRiderCard(){
   const box=$('riderCard'); if(!box) return;
