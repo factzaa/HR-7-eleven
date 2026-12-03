@@ -10607,27 +10607,58 @@
   }
 
   // ---------- QA สินค้าใกล้หมดอายุ (โฟลเดอร์ + สินค้า) ----------
+  // ★ 3 ธ.ค. 69 — qa_folders เพิ่งมีคอลัมน์ branch_id (supabase/qa_branch.sql)
+  //   ยังไม่ได้รันไฟล์นั้นก็ทำงานได้เหมือนเดิม — ตรวจครั้งเดียวแล้วจำไว้
+  let _qaFBrHr = null;
+  async function _qaHasBranchHr() {
+    if (_qaFBrHr !== null) return _qaFBrHr;
+    try { const r = await sb().from('qa_folders').select('branch_id').limit(1); _qaFBrHr = !r.error; }
+    catch (e) { _qaFBrHr = false; }
+    return _qaFBrHr;
+  }
+
+  // ★ 3 ธ.ค. 69 — เลือกคนข้ามสาขาในครั้งเดียว จะได้ "ใบละสาขา" ไม่ใช่ใบเดียวปนกัน
+  //   ของเดิมสร้างใบเดียวแล้วมอบหมายข้ามสาขา เป็นต้นเหตุที่ของสองสาขามาอยู่ใบเดียวกัน
   async function hrQaFolderCreate(d) {
     d = d || {};
     if (!d.title || !String(d.title).trim()) return { ok: false, error: 'ต้องระบุชื่อหัวข้อ/โฟลเดอร์' };
     if (!Array.isArray(d.emp_ids) || !d.emp_ids.length) return { ok: false, error: 'เลือกผู้รับผิดชอบอย่างน้อย 1 คน' };
-    const ins = {
-      title: String(d.title).trim(),
+    const title = String(d.title).trim();
+    const base = {
+      title,
       target_month: (d.target_month || '').trim() || null,
       note: (d.note || '').trim() || null,
       created_by: d.created_by || 'HR',
       active: true,
     };
-    const { data: folder, error } = await sb().from('qa_folders').insert(ins).select('id').single();
-    if (error) throw error;
     const { data: emps } = await sb().from('employees').select('emp_id,branch_id,name,nickname').in('emp_id', d.emp_ids);
-    const brOf = {}, nmOf = {}; (emps || []).forEach(e => { brOf[e.emp_id] = e.branch_id; nmOf[e.emp_id] = e.nickname || e.name; });
-    const rows = d.emp_ids.map(id => ({ folder_id: folder.id, emp_id: id, branch_id: brOf[id] || null }));
-    const { error: e2 } = await sb().from('qa_folder_assignees').insert(rows);
-    if (e2) throw e2;
-    await logAct('สร้างโฟลเดอร์ QA', null, ins.title + ' · ' + rows.length + ' คน');
-    const byBranch = {}; d.emp_ids.forEach(id => { const b = brOf[id]; if (b) (byBranch[b] = byBranch[b] || []).push(nmOf[id] || id); });
-    return { ok: true, id: folder.id, assigned: rows.length, notify: { folder_id: folder.id, folder: ins.title, target_month: ins.target_month, by_branch: byBranch } };
+    const brOf = {}, nmOf = {}; (emps || []).forEach(e => { brOf[e.emp_id] = e.branch_id || null; nmOf[e.emp_id] = e.nickname || e.name; });
+
+    const groups = {}; d.emp_ids.forEach(id => { const b = brOf[id] || ''; (groups[b] = groups[b] || []).push(id); });
+    const keys = Object.keys(groups);
+    const hasBr = await _qaHasBranchHr();
+    const brName = {};
+    if (hasBr && keys.length > 1) { const { data: brs } = await sb().from('branches').select('branch_id,name'); (brs || []).forEach(b => { brName[b.branch_id] = b.name; }); }
+
+    const made = [], byBranch = {}, perBranch = [];
+    for (const b of keys) {
+      const ins = Object.assign({}, base);
+      if (hasBr) ins.branch_id = b || null;
+      if (hasBr && b && keys.length > 1) ins.title = (title + ' (' + (brName[b] || b) + ')').slice(0, 200);
+      const { data: folder, error } = await sb().from('qa_folders').insert(ins).select('id').single();
+      if (error) throw error;
+      const rows = groups[b].map(id => ({ folder_id: folder.id, emp_id: id, branch_id: brOf[id] || null }));
+      const { error: e2 } = await sb().from('qa_folder_assignees').insert(rows);
+      if (e2) throw e2;
+      made.push({ id: folder.id, branch_id: b || null, title: ins.title, assigned: rows.length });
+      if (b) {
+        byBranch[b] = groups[b].map(id => nmOf[id] || id);
+        perBranch.push({ branch_id: b, folder_id: folder.id, folder: ins.title, assignees: byBranch[b], target_month: base.target_month });
+      }
+    }
+    await logAct('สร้างโฟลเดอร์ QA', null, title + ' · ' + made.length + ' ใบ · ' + d.emp_ids.length + ' คน');
+    return { ok: true, id: made[0].id, folders: made, assigned: d.emp_ids.length,
+      notify: { folder_id: made[0].id, folder: title, target_month: base.target_month, by_branch: byBranch, per_branch: perBranch } };
   }
 
   async function hrQaFolderList() {
@@ -10655,7 +10686,7 @@
       o.total++; o[i.status] = (o[i.status] || 0) + 1;
       if (i.status === 'on_shelf' && i.expiry_date && i.expiry_date <= addDays(today, 30) && i.expiry_date >= today) o.expiring++;
     });
-    const rows = folders.map(f => ({ ...f, assignees: asgByF[f.id] || [], assignee_ids: asgIdByF[f.id] || [], branch_ids: [...(asgBrByF[f.id] || [])], stats: itByF[f.id] || { total: 0, on_shelf: 0, sold: 0, removed: 0, expiring: 0 } }));
+    const rows = folders.map(f => ({ ...f, assignees: asgByF[f.id] || [], assignee_ids: asgIdByF[f.id] || [], branch_ids: (f.branch_id ? [f.branch_id] : [...(asgBrByF[f.id] || [])]), stats: itByF[f.id] || { total: 0, on_shelf: 0, sold: 0, removed: 0, expiring: 0 } }));
     return { ok: true, rows };
   }
 
