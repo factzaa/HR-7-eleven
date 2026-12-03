@@ -4113,7 +4113,11 @@
     if(!idList.length) return { emp, rows:[] };
     const [fR, itR] = await Promise.all([
       sb.from('qa_folders').select('*').in('id', idList).eq('active', true).order('created_at', { ascending:false }),
-      sb.from('qa_items').select('folder_id,status,expiry_date').in('folder_id', idList),
+      // ★ 3 ธ.ค. 69 — นับเฉพาะสินค้าของสาขาตัวเอง ให้ตรงกับที่เปิดเข้าไปแล้วเห็นจริง
+      //   ของเดิมนับทั้งใบ การ์ดจึงขึ้น "บันทึกแล้ว 43 รายการ" แต่เปิดเข้าไปเจอ 8
+      (emp.branch_id
+        ? sb.from('qa_items').select('folder_id,status,expiry_date').in('folder_id', idList).eq('branch_id', emp.branch_id)
+        : sb.from('qa_items').select('folder_id,status,expiry_date').in('folder_id', idList)),
     ]);
     const today=bangkokDate(); const soon=_addDaysStr(today, 30);
     const cnt={};
@@ -4122,8 +4126,13 @@
       .sort((a,b)=>(b.mine?1:0)-(a.mine?1:0));   // งานที่มอบหมายให้เราขึ้นก่อน
     return { emp, rows };
   }
-  async function getQaItems(folderId){
-    const { data } = await sb.from('qa_items').select('*').eq('folder_id', folderId).order('expiry_date', { ascending:true });
+  // ★ 3 ธ.ค. 69 — กรองสาขา: โฟลเดอร์หนึ่งใบใช้ร่วมหลายสาขาได้ (qa_folders ไม่มีคอลัมน์สาขา)
+  //   ของเดิมดึงสินค้าทั้งใบ พนักงานสาขาหนึ่งจึงเห็นของอีกสาขา — เกิดจริงแล้วกับใบเดือน 01/27
+  //   หน้าพนักงานส่ง branchId มาเสมอ · ไม่ส่ง = เห็นทั้งใบ (ฝั่ง HR ที่ต้องเห็นทุกสาขายังใช้ทางนั้น)
+  async function getQaItems(folderId, branchId){
+    let q = sb.from('qa_items').select('*').eq('folder_id', folderId);
+    if(branchId) q = q.eq('branch_id', branchId);
+    const { data } = await q.order('expiry_date', { ascending:true });
     return { rows: data||[] };
   }
   async function qaLookupProduct(barcode){
