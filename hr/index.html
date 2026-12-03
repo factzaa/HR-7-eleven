@@ -2305,8 +2305,16 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
     <span id="qaf_count" style="font-size:12.5px;color:var(--muted);align-self:center"></span>
   </div>
   <div id="qa_list"><div class="empty">กำลังโหลด…</div></div>
-  <div id="qa_items_wrap" style="margin-top:16px"></div>
   </div><!-- /qapan_folders -->
+</div>
+
+<!-- ★ 3 ธ.ค. 69 (รอบที่ 4) — รายการสินค้าในโฟลเดอร์: เปิดเป็นหน้าต่างซ้อน
+     ของเดิมวาดต่อท้ายแท็บ "โฟลเดอร์ทั้งหมด" กดจากแท็บอื่นจึงเหมือนไม่มีอะไรเกิดขึ้น -->
+<div class="overlay" id="qaItemsOv">
+  <div class="modal wide">
+    <div class="modal-h"><h2 id="qaItemsTitle">สินค้าในโฟลเดอร์</h2><button class="close" id="qaItemsX">×</button></div>
+    <div class="modal-b" id="qa_items_wrap"></div>
+  </div>
 </div>
 
 <!-- LINE ฟีดกลุ่มสาขา -->
@@ -22501,8 +22509,9 @@ let QAALL=[];
 async function loadQaAll(){
   const body=$('qaall_body'); if(!body) return;
   body.innerHTML='<div class="empty">กำลังโหลด…</div>';
-  const status=($('qaall_status')||{}).value||'';
-  const r=await post({ action:'hr_qa_all_items', password:pwd, status: status||undefined });
+  // ★ 3 ธ.ค. 69 (รอบที่ 4) — ดึงทุกสถานะมาครั้งเดียว แล้วกรองฝั่งหน้าเว็บ
+  //   การ์ดสรุปรายสาขาจะได้นับจากของที่ยังอยู่บนเชลฟ์เสมอ ไม่เพี้ยนตามตัวกรองที่เลือกอยู่
+  const r=await post({ action:'hr_qa_all_items', password:pwd });
   if(!r||!r.ok){ body.innerHTML='<div class="empty">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>'; return; }
   QAALL=r.rows||[]; renderQaAll();
 }
@@ -22528,26 +22537,64 @@ function qaAllRowHtml(it){
     +'<td>'+actions+'</td>'
     +'</tr>';
 }
+// ★ 3 ธ.ค. 69 (รอบที่ 4) — การ์ดสรุปรายสาขา: เห็นทั้ง 3 สาขาในจอเดียว แตะแล้วเจาะเข้าไปดูได้
+function qaBranchCards(){
+  const scope=(QAALL||[]).filter(it=>!MGR_MODE || String(it.branch_id)===String(MGR_BRANCH));
+  const brs=(DATA.branches||[]).filter(b=>!MGR_MODE || String(b.branch_id)===String(MGR_BRANCH));
+  if(!brs.length) return '';
+  const cur=MGR_MODE?MGR_BRANCH:(($('qaall_branch')||{}).value||'');
+  const nub=(v,k,bg,col)=>'<div style="flex:1;border-radius:9px;padding:6px 4px;text-align:center;background:'+bg+';color:'+col+'">'
+    +'<div style="font-size:17px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums">'+v+'</div>'
+    +'<div style="font-size:10.5px;margin-top:1px">'+k+'</div></div>';
+  const cards=brs.map(b=>{
+    const mine=scope.filter(it=>String(it.branch_id)===String(b.branch_id) && it.status==='on_shelf');
+    const over=mine.filter(it=>it.expiry_date && qaDaysLeft(it.expiry_date)<0).length;
+    const soon=mine.filter(it=>{ const d=it.expiry_date?qaDaysLeft(it.expiry_date):null; return d!=null && d>=0 && d<=7; }).length;
+    const on=(cur&&String(cur)===String(b.branch_id));
+    return '<button type="button" data-qabr="'+esc(b.branch_id)+'" data-qabrover="'+over+'" style="flex:1 1 210px;min-width:0;text-align:left;font:inherit;cursor:pointer;'
+      +'background:var(--card);border:1.5px solid '+(on?'var(--green)':'var(--line)')+';border-radius:12px;padding:10px 12px'+(on?';box-shadow:0 0 0 2px var(--green-soft)':'')+'">'
+      +'<div style="font-weight:600;font-size:13px;color:var(--txt)">'+esc(b.name||b.branch_id)+'</div>'
+      +'<div style="display:flex;gap:6px;margin-top:7px">'
+      + nub(over,'เลยกำหนด','#fdeaea','#dc2626') + nub(soon,'≤ 7 วัน','#fdefe0','#b45309') + nub(mine.length,'ยังอยู่','var(--bg2)','var(--muted)')
+      +'</div></button>';
+  }).join('');
+  const allOver=scope.filter(it=>it.status==='on_shelf' && it.expiry_date && qaDaysLeft(it.expiry_date)<0).length;
+  let h='';
+  if(allOver) h+='<div class="card" style="border-color:#f0bfbf;background:#fdeaea;padding:11px 13px;margin-bottom:10px">'
+    +'<div style="font-weight:700;color:#dc2626;font-size:13.5px">เลยวันหมดอายุแล้ว '+allOver+' รายการ แต่ยังค้างสถานะ "ยังอยู่บนเชลฟ์"</div>'
+    +'<div style="font-size:12px;color:var(--muted);margin-top:2px">ส่วนใหญ่คือเก็บออกไปแล้วแต่ลืมกดปิดในระบบ — แจ้งสาขาให้กดปิดจะได้ไม่นับค้าง</div></div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">'
+    +(cur?'':'')+cards
+    +(cur?('<button type="button" data-qabr="" style="flex:0 0 auto;align-self:center;font:inherit;cursor:pointer;background:transparent;border:0;color:var(--muted);font-size:12.5px;text-decoration:underline">ดูทุกสาขา</button>'):'')
+    +'</div>';
+  return h;
+}
 function renderQaAll(){
   const body=$('qaall_body'); if(!body) return;
   const brf=MGR_MODE?MGR_BRANCH:(($('qaall_branch')||{}).value||'');
   const qq=(($('qaall_search')||{}).value||'').trim().toLowerCase();
+  const stf=MGR_MODE?(($('qaall_status')||{}).value||''):(($('qaall_status')||{}).value||'');
   let rows=(QAALL||[]).filter(it=>!MGR_MODE || String(it.branch_id)===String(MGR_BRANCH));
+  if(stf) rows=rows.filter(it=>String(it.status)===String(stf));
   if(brf) rows=rows.filter(it=>String(it.branch_id)===String(brf));
   if(qq) rows=rows.filter(it=>((it.name||'')+' '+(it.barcode||'')).toLowerCase().includes(qq));
   rows=rows.slice().sort((a,b)=>{ const da=a.expiry_date||'9999-12-31',db=b.expiry_date||'9999-12-31'; return da<db?-1:da>db?1:0; });
   const qab=$('qasub_cnt');
-  if(!rows.length){ body.innerHTML='<div class="empty">ไม่มีสินค้าตามเงื่อนไข</div>'; if(qab) qab.style.display='none'; return; }
+  const cardsHtml=qaBranchCards();
+  const wireCards=()=>{ body.querySelectorAll('[data-qabr]').forEach(b=>b.onclick=()=>{
+    const sel=$('qaall_branch'); if(sel){ sel.value=b.dataset.qabr; } renderQaAll(); }); };
+  if(!rows.length){ body.innerHTML=cardsHtml+'<div class="empty">ไม่มีสินค้าตามเงื่อนไข</div>'; wireCards(); if(qab) qab.style.display='none'; return; }
   const near=rows.filter(it=>{ const dl=it.expiry_date?qaDaysLeft(it.expiry_date):null; return dl!=null&&dl<=7; }).length;
   if(qab){ if(near){ qab.style.display=''; qab.textContent=near; } else qab.style.display='none'; }
-  let h='<div style="font-size:12.5px;color:var(--muted);margin:0 2px 8px">รวม <b>'+rows.length+'</b> รายการ'+(near?(' · <b style="color:#dc2626">ใกล้หมด/หมดแล้ว (≤7 วัน) '+near+' รายการ</b>'):'')+'</div>';
+  let h=cardsHtml+'<div style="font-size:12.5px;color:var(--muted);margin:0 2px 8px">รวม <b>'+rows.length+'</b> รายการ'+(near?(' · <b style="color:#dc2626">ใกล้หมด/หมดแล้ว (≤7 วัน) '+near+' รายการ</b>'):'')+'</div>';
   h+='<div class="tablewrap"><table style="font-size:13px"><thead><tr><th style="width:52px"></th><th>สินค้า</th><th>โฟลเดอร์</th><th>หมดอายุ</th><th style="text-align:center">สถานะ</th><th>สาขา</th><th></th></tr></thead><tbody>'
     + rows.map(qaAllRowHtml).join('')
     + '</tbody></table></div>';
   body.innerHTML=h;
   body.querySelectorAll('[data-qaadel]').forEach(b=>b.onclick=async()=>{ if(!confirm('ลบสินค้ารายการนี้?'))return; const rr=await post({action:'hr_qa_item_delete',password:pwd,id:Number(b.dataset.qaadel)}); if(rr.ok){ toast('ok','ลบแล้ว'); loadQaAll(); loadQaFolders(); } else toast('err',rr.error||'ไม่สำเร็จ'); });
   body.querySelectorAll('[data-qaastatus]').forEach(b=>b.onclick=async()=>{ const pp=b.dataset.qaastatus.split('|'); const id=Number(pp[0]),st=pp[1]; const lbl=st==='sold'?'ขายแล้ว':st==='removed'?'เก็บออก':'คืนขึ้นเชลฟ์'; if(!confirm('เปลี่ยนสถานะเป็น "'+lbl+'" ?'))return; try{ await window.HR.qaUpdateItemStatus({ item_id:id, empId:(MGR_MODE?MGR_EMP:''), by_name:(MGR_MODE?'':'สนง.ใหญ่ (HR)'), status:st }); toast('ok','อัปเดตเป็น '+lbl); loadQaAll(); loadQaFolders(); }catch(e){ toast('err',e.message||'ไม่สำเร็จ'); } });
-  body.querySelectorAll('[data-qaaopen]').forEach(b=>b.onclick=()=>{ qaViewItems(Number(b.dataset.qaaopen)); const w=$('qa_items_wrap'); if(w) w.scrollIntoView({behavior:'smooth'}); });
+  wireCards();
+  body.querySelectorAll('[data-qaaopen]').forEach(b=>b.onclick=()=>qaViewItems(Number(b.dataset.qaaopen)));
 }
 function qaVisibleEmps(){
   const bf=MGR_MODE?MGR_BRANCH:$('qa_branchfilter').value; const q=($('qa_empsearch').value||'').trim().toLowerCase();
@@ -22681,15 +22728,19 @@ function qaFolderEdit(id){
     if(rr&&rr.ok){ toast('ok','แก้ไขแล้ว'); loadQaFolders(); } else toast('err',(rr&&rr.error)||'บันทึกไม่สำเร็จ');
   };
 }
+// ★ 3 ธ.ค. 69 (รอบที่ 4) — ปิดหน้าต่างรายการสินค้า
+function qaItemsClose(){ const ov=$('qaItemsOv'); if(ov) ov.classList.remove('show'); }
+(function(){
+  const x=$('qaItemsX'); if(x) x.onclick=qaItemsClose;
+  const ov=$('qaItemsOv'); if(ov) ov.addEventListener('click', e=>{ if(e.target===ov) qaItemsClose(); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ const o=$('qaItemsOv'); if(o&&o.classList.contains('show')) qaItemsClose(); } });
+})();
 let QA_CUR = { folderId:null, assignees:[], title:'', items:[] };
 let QA_EDIT = null;
 async function qaViewItems(folderId){
-  // ★ 3 ธ.ค. 69 — ช่องแสดงรายการ (qa_items_wrap) อยู่ในแท็บ "โฟลเดอร์ทั้งหมด"
-  //   กดจากแท็บ "สินค้าใกล้หมดอายุ" ของเดิมจึงวาดลงช่องที่ซ่อนอยู่ = กดแล้วเหมือนไม่มีอะไรเกิดขึ้น
-  //   สลับแท็บให้ก่อนเสมอ แล้วค่อยวาด
-  try{ qaTab('folders'); }catch(_e){}
+  // ★ 3 ธ.ค. 69 (รอบที่ 4) — เปิดเป็นหน้าต่างซ้อน กดจากแท็บไหนก็เห็นทันที ไม่ต้องเลื่อนหา
+  const _ov=$('qaItemsOv'); if(_ov) _ov.classList.add('show');
   const wrap=$('qa_items_wrap'); wrap.innerHTML='<div class="empty">กำลังโหลด…</div>';
-  try{ wrap.scrollIntoView({behavior:'smooth', block:'start'}); }catch(_e){}
   const r=await post({ action:'hr_qa_items', password:pwd, folder_id:folderId });
   if(!r.ok){ wrap.innerHTML='<div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div>'; return; }
   const title=r.folder?r.folder.title:'';
@@ -22697,7 +22748,14 @@ async function qaViewItems(folderId){
   if(MGR_MODE) asg=asg.filter(a=>String(a.branch_id)===String(MGR_BRANCH));
   QA_CUR={ folderId, assignees:asg, title, items:(r.rows||[]) };
   const canAdd = !MGR_MODE || asg.length>0;   // ผจก.บันทึกได้เฉพาะโฟลเดอร์ที่มีผู้รับผิดชอบสาขาตัวเอง
-  let h='<div class="toolbar"><h3 style="flex:1;font-size:15px;font-weight:600"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> สินค้าใน: '+esc(title)+'</h3>'
+  // ★ ชื่อใบอยู่บนหัวหน้าต่างแล้ว ตรงนี้บอกบริบทแทน จะได้ไม่ซ้ำกัน
+  const _brOf={}; (DATA.branches||[]).forEach(x=>{ _brOf[x.branch_id]=x.name; });
+  const _brs=[...new Set((r.rows||[]).map(x=>x.branch_id).filter(Boolean))].map(x=>_brOf[x]||x);
+  let h='<div class="toolbar"><div style="flex:1;font-size:12.5px;color:var(--muted)">'
+    +(r.folder&&r.folder.target_month?('เดือนเป้าหมาย '+esc(r.folder.target_month)+' · '):'')
+    +'สินค้า '+((r.rows||[]).length)+' รายการ'
+    +(_brs.length?(' · สาขา '+esc(_brs.join(', '))):'')
+    +' · ผู้รับผิดชอบ '+asg.length+' คน</div>'
     +(canAdd?'<button class="btn btn-pri btn-sm" id="qa_additem_btn">+ บันทึกสินค้า</button>':'<span style="font-size:12px;color:var(--muted)"><svg class="ei" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> สาขาอื่น · ดูอย่างเดียว</span>')+'</div>';
   h+='<div id="qa_addform"></div>';
   if(!r.rows.length){ h+='<div class="empty">ยังไม่มีสินค้าในโฟลเดอร์นี้ — กด "+ บันทึกสินค้า" เพื่อบันทึกแทนพนักงาน</div>'; }
@@ -22735,7 +22793,7 @@ async function qaViewItems(folderId){
       +'</tbody></table></div>';
   }
   wrap.innerHTML=h;
-  try{ wrap.scrollIntoView({behavior:'smooth', block:'start'}); }catch(_e){}
+  if($('qaItemsTitle')) $('qaItemsTitle').textContent='สินค้าใน: '+(title||'โฟลเดอร์');
   if($('qa_additem_btn')) $('qa_additem_btn').onclick=()=>qaToggleAddForm();
   wrap.querySelectorAll('[data-qaiedit]').forEach(b=>b.onclick=()=>{ const it=(QA_CUR.items||[]).find(x=>String(x.id)===String(b.dataset.qaiedit)); if(it) qaToggleAddForm(it); });
   wrap.querySelectorAll('[data-qaidel]').forEach(b=>b.onclick=async()=>{ if(!confirm('ลบสินค้ารายการนี้?'))return; const rr=await post({action:'hr_qa_item_delete',password:pwd,id:Number(b.dataset.qaidel)}); if(rr.ok){ toast('ok','ลบแล้ว'); qaViewItems(folderId); loadQaFolders(); } else toast('err',rr.error||'ไม่สำเร็จ'); });
