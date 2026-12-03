@@ -84,6 +84,23 @@
       </div>
     </div>
 
+    <!-- ★ 3 ธ.ค. 69 — หน้าแรกแบบใหม่: สินค้าของสาขาฉัน จัดตามความด่วน -->
+    <div id="step_board" class="hide">
+      <div class="who"><div><div class="nm" id="b_nm">—</div><div class="sub" id="b_sub"></div></div><span class="ch" id="b_change">เปลี่ยนรหัส</span></div>
+      <div id="b_over" style="display:none"></div>
+      <button class="btn btn-pri" id="b_add" style="margin-bottom:12px">＋ สแกนเพิ่มสินค้า</button>
+      <div id="b_strips"></div>
+      <div class="card" style="padding:11px 12px;margin-bottom:10px">
+        <input id="b_q" type="text" placeholder="ค้นหาชื่อ / บาร์โค้ด / โซน">
+        <div class="muted" id="b_count" style="margin-top:8px;font-size:12.5px"></div>
+      </div>
+      <div id="b_body"></div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="btn btn-sec btn-sm" id="b_folders" style="flex:1">ดูแบบโฟลเดอร์</button>
+        <a class="btn btn-sec btn-sm" href="calendar.html" style="flex:1;text-decoration:none;display:flex;align-items:center;justify-content:center">ปฏิทินหมดอายุ</a>
+      </div>
+    </div>
+
     <!-- step_folders -->
     <div id="step_folders" class="hide">
       <div class="who"><div><div class="nm" id="f_nm">—</div><div class="sub" id="f_sub"></div></div><span class="ch" id="changeBtn">เปลี่ยนรหัส</span></div>
@@ -186,7 +203,7 @@
 const $=id=>document.getElementById(id);
 function toast(t,m){const e=$('toast');e.textContent=m;e.className='toast show '+(t||'ok');setTimeout(()=>e.className='toast',3000);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function show(id){['step_id','step_folders','step_items','step_add'].forEach(s=>$(s).classList.add('hide'));$(id).classList.remove('hide');}
+function show(id){['step_id','step_board','step_folders','step_items','step_add'].forEach(s=>$(s).classList.add('hide'));$(id).classList.remove('hide');}
 function loadScript(src){ return new Promise((res,rej)=>{ if(document.querySelector('script[data-lib="'+src+'"]')){ res(); return; } const s=document.createElement('script'); s.src=src; s.dataset.lib=src; s.onload=res; s.onerror=()=>rej(new Error('load fail')); document.head.appendChild(s); }); }
 
 let EMP=null, BRANCHES={}, CUR_FOLDER=null, ADD_PHOTOS=[];
@@ -336,12 +353,20 @@ $('goBtn').onclick=async()=>{
     try{ HRSession.setEmp(emp.emp_id); }catch(_e){}   // จำรหัสข้ามหน้า
     $('f_nm').textContent=emp.nickname||emp.name;
     $('f_sub').textContent='รหัส '+emp.emp_id+' · '+branchName(emp.branch_id);
-    show('step_folders'); loadFolders();
+    $('b_nm').textContent=emp.nickname||emp.name;
+    $('b_sub').textContent='รหัส '+emp.emp_id+' · '+branchName(emp.branch_id);
+    show('step_board'); loadBoard();
     if(window.refreshNotifyBtn) window.refreshNotifyBtn();
   }catch(e){ toast('err','เกิดข้อผิดพลาด'); }
   $('goBtn').textContent='เริ่ม';
 };
 $('changeBtn').onclick=()=>{ EMP=null; $('empId').value=''; try{HRSession.clearEmp();}catch(_e){} show('step_id'); };
+// ★ 3 ธ.ค. 69 — ปุ่มบนหน้าแรกแบบใหม่
+$('b_change').onclick=()=>{ EMP=null; $('empId').value=''; try{HRSession.clearEmp();}catch(_e){} show('step_id'); };
+$('b_folders').onclick=()=>{ show('step_folders'); loadFolders(); };
+$('b_add').onclick=()=>{ CUR_FOLDER=null; QA_VIEW='board'; openAdd(); };
+(function(){ const q=$('b_q'); if(!q) return; let t=null;
+  q.oninput=()=>{ clearTimeout(t); t=setTimeout(()=>renderBoard(true),140); }; })();
 
 // ===== รายการโฟลเดอร์ =====
 async function loadFolders(){
@@ -441,12 +466,92 @@ async function itSetStatus(b){
 }
 // อัปเดตสถานะรายการเดียวในหน่วยความจำ แล้ววาดใหม่โดยคงตำแหน่งเลื่อน
 function itApplyLocal(id, st, photos){
-  const it=IT_ROWS.find(x=>Number(x.id)===Number(id));
-  if(it){ it.status=st; if(photos && photos.length) it.photos=(it.photos||[]).concat(photos); }
-  renderItems(true);
+  const upd=(arr)=>{ const it=(arr||[]).find(x=>Number(x.id)===Number(id));
+    if(it){ it.status=st; if(photos && photos.length) it.photos=(it.photos||[]).concat(photos); } };
+  upd(IT_ROWS); upd(typeof B_ROWS!=='undefined'?B_ROWS:[]);
+  if(typeof QA_VIEW!=='undefined' && QA_VIEW==='board') renderBoard(true); else renderItems(true);
 }
+// ★ 3 ธ.ค. 69 (รอบที่ 3) — หน้าแรกแบบใหม่: สินค้าของสาขาฉัน จัดตามความด่วน
+//   เส้นแบ่ง 3 / 7 / 30 / 60 / 90 วัน ตามที่ใช้หน้างานจริง
+const QA_BANDS=[
+  {k:'b1',lo:-99999,hi:3,  t:'ต้องเก็บออกวันนี้',s:'หมดอายุแล้ว หรือเหลือไม่เกิน 3 วัน',c:'#dc2626',bg:'#fdeaea',bd:'#f0bfbf'},
+  {k:'b2',lo:4, hi:7,      t:'รีบดันขาย',      s:'เหลือ 4–7 วัน',   c:'#b45309',bg:'#fdefe0',bd:'#f3cfa0'},
+  {k:'b3',lo:8, hi:30,     t:'เฝ้าดูใกล้ชิด',   s:'เหลือ 8–30 วัน',  c:'#a06515',bg:'#fff7e8',bd:'#eddcb8'},
+  {k:'b4',lo:31,hi:60,     t:'เฝ้าดูปกติ',      s:'เหลือ 31–60 วัน', c:'#2563eb',bg:'#eaf1fe',bd:'#c6d9fb'},
+  {k:'b5',lo:61,hi:90,     t:'รับรู้ไว้',       s:'เหลือ 61–90 วัน', c:'#15803d',bg:'#e9f3ec',bd:'#bfe0cb'},
+  {k:'b6',lo:91,hi:999999, t:'เกิน 90 วัน',    s:'ยังอีกไกล',       c:'#6b7280',bg:'transparent',bd:'#d6d9e0'}
+];
+let B_ROWS=[], B_BAND='b1', QA_VIEW='board';
+function bBandOf(it){
+  if(String(it.status||'')!=='on_shelf') return 'done';
+  const d=daysLeft(it.expiry_date);
+  for(const b of QA_BANDS){ if(d>=b.lo && d<=b.hi) return b.k; }
+  return 'b6';
+}
+function bCounts(){
+  const c={done:0}; QA_BANDS.forEach(b=>c[b.k]=0);
+  B_ROWS.forEach(it=>{ const k=bBandOf(it); c[k]=(c[k]||0)+1; });
+  return c;
+}
+function bMatch(it){
+  const q=(($('b_q')||{}).value||'').trim().toLowerCase();
+  if(q){
+    const hay=((it.name||'')+' '+(it.barcode||'')+' '+(it.size||'')+' '+(it.zone||'')+' '+(it.folder_title||'')).toLowerCase();
+    if(hay.indexOf(q)<0) return false;
+  }
+  return bBandOf(it)===B_BAND;
+}
+function renderBoard(keepScroll){
+  const box=$('b_body'); if(!box) return;
+  const y = keepScroll ? (window.pageYOffset||document.documentElement.scrollTop||0) : null;
+  const c=bCounts();
+
+  // แถบเตือนของที่เลยวันหมดอายุแต่ยังไม่ปิดสถานะ
+  const over=B_ROWS.filter(x=>x.status==='on_shelf'&&daysLeft(x.expiry_date)<0);
+  const ob=$('b_over');
+  if(ob){
+    if(over.length){
+      ob.style.display='';
+      ob.innerHTML='<div class="card" style="border-color:#f0bfbf;background:#fdeaea;margin-bottom:12px">'
+        +'<div style="font-weight:700;color:#dc2626">เลยวันหมดอายุแล้ว '+over.length+' รายการ แต่ยังไม่ปิดสถานะ</div>'
+        +'<div class="muted" style="margin-top:2px">ถ้าเก็บออกไปแล้ว กดปุ่ม "เก็บออก" ให้เรียบร้อย ระบบจะได้ไม่นับค้าง</div></div>';
+    } else { ob.style.display='none'; ob.innerHTML=''; }
+  }
+
+  // แถบความด่วน
+  const strip=(k,t,sub,col,bg,bd,n)=>'<button type="button" data-bband="'+k+'" data-bcount="'+n+'" style="display:block;width:100%;text-align:left;'
+    +'border:1.5px solid '+bd+';background:'+(B_BAND===k?bg:'var(--card)')+';color:'+col+';border-radius:12px;padding:10px 12px;margin-bottom:8px;font:inherit;cursor:pointer'
+    +(B_BAND===k?';box-shadow:0 0 0 2px '+bd:'')+'">'
+    +'<div style="display:flex;align-items:center;gap:8px"><span style="font-weight:700;font-size:14px">'+t+'</span>'
+    +'<span style="margin-left:auto;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums">'+n+'</span></div>'
+    +'<div style="font-size:11.5px;opacity:.9;margin-top:1px">'+sub+'</div></button>';
+  $('b_strips').innerHTML = QA_BANDS.map(b=>strip(b.k,b.t,b.s,b.c,b.bg,b.bd,c[b.k]||0)).join('')
+    + strip('done','ปิดงานแล้ว','ขายแล้ว / เก็บออกแล้ว','#6b7280','var(--bg2)','#d6d9e0',c.done||0);
+
+  const rows=B_ROWS.filter(bMatch);
+  const cur=QA_BANDS.find(b=>b.k===B_BAND);
+  const cnt=$('b_count');
+  if(cnt) cnt.textContent = 'กำลังดู: '+(cur?cur.t:'ปิดงานแล้ว')+' · '+rows.length+' รายการ จากทั้งหมด '+B_ROWS.length;
+  box.innerHTML = rows.length ? rows.map(itCardHTML).join('')
+    : '<div class="card muted">ไม่มีสินค้าในกลุ่มนี้</div>';
+  box.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>itSetStatus(b));
+  $('b_strips').querySelectorAll('[data-bband]').forEach(b=>b.onclick=()=>{ B_BAND=b.dataset.bband; renderBoard(false); });
+  if(y!=null){ try{ window.scrollTo(0,y); }catch(_e){} }
+}
+async function loadBoard(){
+  QA_VIEW='board';
+  $('b_body').innerHTML='<div class="card muted">กำลังโหลด…</div>';
+  let r; try{ r=await window.HR.qaMyBoard(EMP.emp_id); }
+  catch(e){ $('b_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
+  B_ROWS=r.rows||[];
+  // เปิดมาให้เจอกลุ่มที่ยังมีของอยู่จริง จะได้ไม่เจอหน้าว่าง
+  const c=bCounts();
+  if(!(c[B_BAND]||0)){ const f=QA_BANDS.find(b=>(c[b.k]||0)>0); B_BAND = f?f.k:'b1'; }
+  renderBoard(false);
+}
+
 async function openFolder(f){
-  if(!f) return; CUR_FOLDER=f;
+  if(!f) return; CUR_FOLDER=f; QA_VIEW='folder';
   show('step_items'); $('it_title').textContent=''+f.title; $('it_sub').textContent=f.target_month||'';
   $('items_body').innerHTML='<div class="card muted">กำลังโหลด…</div>';
   // ★ 3 ธ.ค. 69 — ส่งสาขาของตัวเองไปด้วย เห็นเฉพาะสินค้าของสาขาตัวเองเท่านั้น
@@ -562,7 +667,7 @@ $('mkFolder').onclick=async()=>{
 
 // ===== เพิ่มสินค้า =====
 $('addItemBtn').onclick=()=>openAdd();
-$('add_back').onclick=()=>{ show('step_items'); };
+$('add_back').onclick=()=>{ show(QA_VIEW==='board'?'step_board':'step_items'); };
 function openAdd(){
   ADD_PHOTOS=[];
   $('ai_barcode').value=''; $('ai_name').value=''; $('ai_size').value=''; $('ai_qty').value='1'; $('ai_expiry').value=''; $('ai_zone').value='';
@@ -573,7 +678,8 @@ function openAdd(){
   const sub=$('add_sub'); const btn=$('ai_save');
   if(SHELF_MODE==='removed'){ sub.innerHTML='<span style="color:var(--red);font-weight:700">โหมด: เก็บออก</span> · ต้องถ่ายรูปหลักฐาน + จำนวน'; btn.textContent='บันทึกเก็บออก'; }
   else if(SHELF_MODE==='watch'){ sub.innerHTML='<span style="color:#a06515;font-weight:700">โหมด: เฝ้าระวัง</span> · สินค้าใกล้หมดอายุ ~4 เดือน'; btn.textContent='บันทึกเฝ้าระวัง'; }
-  else { sub.textContent=CUR_FOLDER?CUR_FOLDER.title:''; btn.textContent='บันทึกสินค้า'; }
+  else if(CUR_FOLDER){ sub.textContent=CUR_FOLDER.title; btn.textContent='บันทึกสินค้า'; }
+  else { sub.textContent='ระบบจะจัดเข้าใบของเดือนที่หมดอายุให้เอง ไม่ต้องเลือกโฟลเดอร์'; btn.textContent='บันทึกสินค้า'; }
   renderAddThumbs();
   show('step_add');
 }
@@ -836,7 +942,10 @@ $('ai_save').onclick=async()=>{
   const label=SHELF_MODE==='removed'?'บันทึกเก็บออก':(SHELF_MODE==='watch'?'บันทึกเฝ้าระวัง':'บันทึกสินค้า');
   const btn=$('ai_save'); btn.disabled=true; btn.innerHTML='<span class="spin"></span> กำลังบันทึก…';
   try{
-    const payload={ folder_id:CUR_FOLDER.id, empId:EMP.emp_id, barcode:$('ai_barcode').value, name, size:$('ai_size').value, qty:$('ai_qty').value, expiry_date:expiry, zone:$('ai_zone').value, photos:ADD_PHOTOS, status:st };
+    // ★ 3 ธ.ค. 69 — มาจากหน้าแรก ยังไม่ได้เลือกใบ → ระบบหาใบของ "สาขาฉัน + เดือนที่หมดอายุ" ให้เอง
+    let _fid = CUR_FOLDER && CUR_FOLDER.id;
+    if(!_fid){ const _f=await window.HR.qaFolderFor(EMP.emp_id, expiry); _fid=_f.id; }
+    const payload={ folder_id:_fid, empId:EMP.emp_id, barcode:$('ai_barcode').value, name, size:$('ai_size').value, qty:$('ai_qty').value, expiry_date:expiry, zone:$('ai_zone').value, photos:ADD_PHOTOS, status:st };
     try{ await window.HR.qaAddItem(payload); }
     catch(e){
       if(e && e.code==='QA_DUP'){
@@ -847,7 +956,8 @@ $('ai_save').onclick=async()=>{
       } else throw e;
     }
     toast('ok',st==='removed'?'บันทึกเก็บออกแล้ว':'บันทึกสินค้าแล้ว');
-    openFolder(CUR_FOLDER);   // มีรายการใหม่จริง จึงต้องดึงใหม่
+    if(CUR_FOLDER) openFolder(CUR_FOLDER);   // มีรายการใหม่จริง จึงต้องดึงใหม่
+    else { show('step_board'); loadBoard(); }
   }catch(e){ toast('err',(e.message||'ไม่สำเร็จ')); btn.disabled=false; btn.textContent=label; return; }
   btn.disabled=false; btn.textContent=label;
 };
