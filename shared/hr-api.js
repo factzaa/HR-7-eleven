@@ -557,6 +557,17 @@
         case 'hr_iv_sms_mark':       return await hrIvSmsMark(p.data, p);
         case 'hr_iv_question_save':  return await hrIvQuestionSave(p.data, p);
         case 'hr_iv_section_save':   return await hrIvSectionSave(p.data, p);
+        // ★ 3 ธ.ค. 69 — สอนงานพนักงานใหม่ (OJT 30 วัน)
+        case 'hr_ojt_board':         return await hrOjtBoard(p.data, p);
+        case 'hr_ojt_get':           return await hrOjtGet(p.data, p);
+        case 'hr_ojt_mark':          return await hrOjtMark(p.data, p);
+        case 'hr_ojt_confirm':       return await hrOjtConfirm(p.data, p);
+        case 'hr_ojt_skip':          return await hrOjtSkip(p.data, p);
+        case 'hr_ojt_skip_undo':     return await hrOjtSkipUndo(p.data, p);
+        case 'hr_ojt_certify':       return await hrOjtCertify(p.data, p);
+        case 'hr_ojt_update':        return await hrOjtUpdate(p.data, p);
+        case 'hr_ojt_course_get':    return await hrOjtCourseGet(p.data, p);
+        case 'hr_ojt_course_save':   return await hrOjtCourseSave(p.data, p);
         case 'hr_goals_get':         return await hrGoalsGet(p.data, p);
         case 'hr_goals_save':        return await hrGoalsSave(p.data, p);
         case 'hr_goals_due':         return await hrGoalsDue(p.data, p);
@@ -11281,6 +11292,540 @@
       await logAct('แก้เกณฑ์ประเมินสัมภาษณ์', null, 'น้ำหนักรวม ' + sum + '%');
       return { ok: true };
     } catch (e) { return { ok: false, error: (e && e.message) || 'บันทึกไม่สำเร็จ' }; }
+  }
+
+  // ================= สอนงานพนักงานใหม่ (OJT 30 วัน) =================
+  // ★ 3 ธ.ค. 69 — จากเอกสาร 2 ใบที่ใช้จริง: แผนการสอน 30 วัน + ใบรับรองสมรรถนะ 30 ข้อ
+  //
+  //   ⚠ เนื้อหาหัวข้อเป็นลิขสิทธิ์ CP ALL/ปัญญธารา — ไม่มีข้อความหัวข้ออยู่ในไฟล์นี้เลย
+  //     ทุกอย่างอ่านจากตาราง ojt_skills / ojt_plan_days ที่นำเข้าทาง seed หรือหน้าตั้งค่า
+  //
+  //   หัวใจที่ต่างจากกระดาษ — แยก 4 ตัวเลขที่กระดาษรวมเป็นตัวเดียว
+  //     cal_day    วันปฏิทินจากวันเริ่มงาน   → เส้นตาย 30 วันของ CP ALL
+  //     work_days  วันที่เข้ากะจริง           → มีโอกาสสอนกี่วัน (อ่านจาก attendance)
+  //     teach_days วันที่สอนจริง              → แผนเดินไปถึงไหน
+  //     idle_days  เข้ากะแต่ไม่ได้สอน          → ติดขัดเพราะอะไร (ดูเหตุผลจาก ojt_skip_days)
+  //   "วันที่ 12" บนกระดาษไม่เคยตรงกับความจริง เพราะคนใหม่ไม่ได้หยุดตรงวันที่ 7/14/21/28
+  const OJT_SKIP_REASONS = ['ร้านยุ่ง', 'ของเข้าเยอะ', 'ผู้สอนคนละผลัด', 'พนักงานใหม่ลา', 'เหตุสุดวิสัยอื่น ๆ'];
+  const OJT_LV = { 1: 'ปรับปรุง', 2: 'ปฏิบัติได้ตามมาตรฐาน', 3: 'ปฏิบัติได้คล่องแคล่ว' };
+
+  function _ojtMissing(e) {
+    const m = String((e && (e.message || e.code)) || '');
+    if (/ojt_/i.test(m) && /does not exist|42P01/i.test(m)) {
+      return { ok: false, missing: true,
+        error: 'ยังไม่ได้ติดตั้งเมนูสอนงานพนักงานใหม่ — ต้องรันไฟล์ supabase/ojt.sql ก่อน (เมนูอื่นยังใช้ได้ปกติ)' };
+    }
+    return { ok: false, error: 'อ่านข้อมูลสอนงานไม่สำเร็จ: ' + (m || 'ไม่ทราบสาเหตุ') };
+  }
+  const _ojtNum = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+  function _ojtAddDays(d, n) {
+    const t = new Date(String(d) + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + Number(n || 0));
+    return t.toISOString().slice(0, 10);
+  }
+  async function _ojtCfg() {
+    const out = { version: '2026', days: 30, pass: 60, within: 45 };
+    try {
+      const { data } = await sb().from('app_settings').select('key,value')
+        .in('key', ['ojt_version', 'ojt_days', 'ojt_pass_score', 'ojt_new_within']);
+      (data || []).forEach(r => {
+        if (r.key === 'ojt_version') out.version = String(r.value || '2026');
+        if (r.key === 'ojt_days')    out.days = Number(r.value) || 30;
+        if (r.key === 'ojt_pass_score') out.pass = Number(r.value) || 0;
+        if (r.key === 'ojt_new_within') out.within = Number(r.value) || 45;
+      });
+    } catch (e) { /* ยังไม่มีค่าตั้งต้นก็ใช้ค่าในโค้ด */ }
+    return out;
+  }
+
+  // ผู้ใช้คนนี้เป็น ผจก.จริงไหม — ใช้ตัดสินว่าติ๊กแล้วต้องรอยืนยันหรือไม่ และรับรองจบได้ไหม
+  //   ผู้ช่วย/หัวหน้าผลัดที่ได้รับ manager_pin จะเข้ามาได้ แต่ is_manager ยังเป็น false
+  async function _ojtActor(auth) {
+    const g = await _apGate(auth); if (g.err) return { err: g.err };
+    const a = g.actor;
+    if (a.role !== 'mgr') return { actor: a, isMgr: true, isHq: true };   // สำนักงานถือว่ารับรองได้
+    let isMgr = false;
+    try {
+      const { data } = await sb().from('employees_pub').select('is_manager').eq('emp_id', a.emp_id).maybeSingle();
+      isMgr = !!(data && data.is_manager);
+    } catch (e) { /* อ่านไม่ได้ ถือว่าไม่ใช่ ผจก. เพื่อความปลอดภัย */ }
+    return { actor: a, isMgr, isHq: false };
+  }
+
+  // ---------- นับวันจากการลงเวลาจริง ----------
+  //   work_days = วันที่มี check_in ตั้งแต่วันเริ่มงาน (นับวันไม่ซ้ำ ไม่ใช่นับแถว — ควบกะไม่นับสองครั้ง)
+  async function _ojtDays(en, today) {
+    const out = { work_days: 0, work_list: [], teach_days: 0, teach_list: [], skip_days: 0, idle_days: 0 };
+    const end = today;
+    try {
+      const rows = await fetchPaged(() => sb().from('attendance')
+        .select('work_date').eq('emp_id', en.emp_id).not('check_in', 'is', null)
+        .gte('work_date', en.start_date).lte('work_date', end).order('work_date'));
+      out.work_list = [...new Set((rows || []).map(r => r.work_date))].sort();
+      out.work_days = out.work_list.length;
+    } catch (e) { /* ไม่มีข้อมูลลงเวลาก็นับเป็น 0 */ }
+    return out;
+  }
+
+  // ---------- อ่านหลักสูตร (หัวข้อ + แผนรายวัน) ----------
+  async function _ojtCourse(version) {
+    const [sk, pl] = await Promise.all([
+      sb().from('ojt_skills').select('*').eq('version', version).eq('active', true).order('seq'),
+      sb().from('ojt_plan_days').select('*').eq('version', version).order('day_no'),
+    ]);
+    if (sk.error) throw sk.error;
+    if (pl.error) throw pl.error;
+    return { skills: sk.data || [], plan: pl.data || [] };
+  }
+
+  // ================= อ่านใบสอนงานของคนเดียว =================
+  async function hrOjtGet(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    const empId = String(p.emp_id || '').trim();
+    if (!empId) return { ok: false, error: 'ไม่ระบุพนักงาน' };
+    const cfg = await _ojtCfg(), today = bkkToday();
+    try {
+      const { data: emp } = await sb().from('employees_pub')
+        .select('emp_id,name,nickname,branch_id,start_date,position,active').eq('emp_id', empId).maybeSingle();
+      if (!emp) return { ok: false, error: 'ไม่พบพนักงานรหัสนี้' };
+      if (!g.isHq && String(emp.branch_id) !== String(g.actor.branch_id))
+        return { ok: false, error: 'ดูได้เฉพาะพนักงานในสาขาของตัวเอง' };
+
+      let { data: en, error: e1 } = await sb().from('ojt_enrollments').select('*').eq('emp_id', empId).maybeSingle();
+      if (e1) return _ojtMissing(e1);
+
+      // เปิดใบให้เมื่อผู้สอนเปิดดูครั้งแรก (ไม่สร้างเงียบ ๆ ตอนอ่านรายการรวม)
+      if (!en && p.open) {
+        if (!emp.start_date) return { ok: false, error: 'พนักงานคนนี้ยังไม่มีวันเริ่มงานในระบบ — ใส่วันเริ่มงานก่อน' };
+        const row = { emp_id: empId, emp_name: emp.nickname || emp.name || empId, branch_id: emp.branch_id,
+          start_date: emp.start_date, version: cfg.version, period_days: cfg.days,
+          due_date: _ojtAddDays(emp.start_date, cfg.days), status: 'open',
+          created_by: g.actor.name, trainer_emp: g.isHq ? null : g.actor.emp_id,
+          trainer_name: g.isHq ? null : g.actor.name };
+        const { data: ins, error: e2 } = await sb().from('ojt_enrollments').insert(row).select('*').maybeSingle();
+        if (e2) return _ojtMissing(e2);
+        en = ins;
+        await logAct('เปิดใบสอนงาน OJT', empId, (emp.nickname || emp.name || empId) + ' ครบกำหนด ' + row.due_date);
+      }
+      if (!en) return { ok: true, enrolled: false, emp, cfg, today };
+
+      const course = await _ojtCourse(en.version || cfg.version);
+      const [mkR, lgR, spR] = await Promise.all([
+        sb().from('ojt_marks').select('*').eq('enroll_id', en.id),
+        sb().from('ojt_mark_log').select('*').eq('enroll_id', en.id).order('id'),
+        sb().from('ojt_skip_days').select('*').eq('enroll_id', en.id).order('work_date'),
+      ]);
+      if (mkR.error) return _ojtMissing(mkR.error);
+      const marks = mkR.data || [], logs = lgR.data || [], skips = spR.data || [];
+      const byId = {}; marks.forEach(m => { byId[m.skill_id] = m; });
+
+      const d = await _ojtDays(en, today);
+      const teachSet = new Set(marks.map(m => m.taught_on));
+      d.teach_list = [...teachSet].sort();
+      d.teach_days = d.teach_list.length;
+      d.skip_days = skips.length;
+      // เข้ากะแล้วแต่วันนั้นไม่มีการสอนเลย
+      const skipSet = new Set(skips.map(s => s.work_date));
+      const idle = d.work_list.filter(x => !teachSet.has(x));
+      d.idle_days = idle.length;
+      d.idle_list = idle;
+      d.idle_unexplained = idle.filter(x => !skipSet.has(x));
+
+      // สถานะรายวัน สำหรับแถบวัน
+      //   ★ รวมทุกวันที่มีร่องรอย: วันเข้ากะ + วันที่สอน + วันที่บันทึกว่าไม่ได้สอน
+      //     ถ้าเอาเฉพาะวันเข้ากะ สิ่งที่บันทึกไว้ในวันที่ยังไม่มีแถวลงเวลาจะหายไปเงียบ ๆ
+      const workSet = new Set(d.work_list);
+      const allDays = [...new Set([].concat(d.work_list, [...teachSet], [...skipSet]))].sort();
+      const dayState = allDays.map(x => ({
+        date: x,
+        state: teachSet.has(x) ? 'taught' : (skipSet.has(x) ? 'skip' : 'idle'),
+        worked: workSet.has(x),
+        n: marks.filter(m => m.taught_on === x).length,
+        reason: (skips.find(s => s.work_date === x) || {}).reason || '',
+      }));
+
+      const calDay = Math.max(1, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(en.start_date + 'T00:00:00Z')) / 86400000) + 1);
+      const dueDate = en.extend_to || en.due_date;
+      const daysLeft = Math.round((Date.parse(dueDate + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
+
+      const skills = course.skills.map(s => {
+        const m = byId[s.id] || null;
+        return { id: s.id, seq: s.seq, group_seq: s.group_seq, group_name: s.group_name,
+          title: s.title, hint: s.hint || '', need_photo: !!s.need_photo,
+          level: m ? m.level : 0, taught_on: m ? m.taught_on : null,
+          taught_by_name: m ? (m.taught_by_name || '') : '', shift: m ? (m.shift || '') : '',
+          note: m ? (m.note || '') : '', photos: m ? (m.photos || []) : [],
+          attempt: m ? m.attempt : 0,
+          need_confirm: !!(m && !m.confirmed_at),
+          acked: !!(m && m.ack_at),
+          redo: !!(m && m.level === 1),
+          history: logs.filter(l => String(l.skill_id) === String(s.id))
+            .map(l => ({ level: l.level, on: l.taught_on, by: l.taught_by_name || '', attempt: l.attempt, note: l.note || '' })),
+        };
+      });
+
+      const done = skills.filter(x => x.level > 0);
+      const score = done.reduce((a, x) => a + x.level, 0);
+      const full = skills.length * 3;
+      const redo = skills.filter(x => x.redo);
+      const waitConfirm = skills.filter(x => x.level > 0 && x.need_confirm);
+      const waitAck = skills.filter(x => x.level > 0 && !x.acked && !x.need_confirm);
+
+      // แผนของวันนี้ = วันสอนถัดไป (ไม่ใช่วันปฏิทิน)
+      const planNo = Math.min(course.plan.length || cfg.days, d.teach_days + 1);
+      const planToday = course.plan.find(x => x.day_no === planNo) || null;
+      const planSeqs = planToday ? (planToday.skill_seqs || []) : [];
+      const suggest = skills.filter(x => planSeqs.includes(x.seq) && x.level === 0)
+        .concat(redo).filter((v, i, a) => a.indexOf(v) === i);
+
+      // เงื่อนไขรับรอง — ต้องครบทั้งสองอย่างตามที่ตกลงไว้
+      const can = { all_taught: done.length === skills.length && skills.length > 0,
+        no_level1: redo.length === 0, score_ok: score >= cfg.pass,
+        no_wait: waitConfirm.length === 0 };
+      can.ok = can.all_taught && can.no_level1 && can.score_ok && can.no_wait;
+
+      return { ok: true, enrolled: true, emp, en, cfg, today,
+        can_mark: true, can_confirm: g.isMgr, can_certify: g.isMgr, is_hq: g.isHq,
+        actor: { emp_id: g.actor.emp_id, name: g.actor.name, is_mgr: g.isMgr },
+        days: { cal_day: calDay, period: en.period_days || cfg.days, due_date: dueDate, days_left: daysLeft,
+                work: d.work_days, teach: d.teach_days, idle: d.idle_days,
+                idle_unexplained: d.idle_unexplained.length, skip: d.skip_days, states: dayState },
+        plan: { day_no: planNo, total: course.plan.length, row: planToday, suggest_ids: suggest.map(x => x.id) },
+        plan_all: course.plan,
+        skills, score, full, done: done.length, count: skills.length,
+        redo_ids: redo.map(x => x.id), wait_confirm: waitConfirm.length, wait_ack: waitAck.length,
+        skips, can_certify_check: can, reasons: OJT_SKIP_REASONS };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
+  // ================= บันทึกผลประเมินรายข้อ =================
+  async function hrOjtMark(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    const enrollId = Number(p.enroll_id), skillId = Number(p.skill_id), level = Number(p.level);
+    if (!enrollId || !skillId) return { ok: false, error: 'ข้อมูลไม่ครบ' };
+    if (![1, 2, 3].includes(level)) return { ok: false, error: 'เลือกระดับความสามารถ 1 / 2 / 3 ก่อน' };
+    const today = bkkToday();
+    try {
+      const { data: en, error: e0 } = await sb().from('ojt_enrollments').select('*').eq('id', enrollId).maybeSingle();
+      if (e0) return _ojtMissing(e0);
+      if (!en) return { ok: false, error: 'ไม่พบใบสอนงาน' };
+      if (!g.isHq && String(en.branch_id) !== String(g.actor.branch_id))
+        return { ok: false, error: 'แก้ได้เฉพาะพนักงานในสาขาของตัวเอง' };
+      if (en.status === 'certified') return { ok: false, error: 'ใบนี้รับรองจบไปแล้ว แก้ไม่ได้ — ถ้าต้องแก้ ให้สำนักงานเปิดใบใหม่' };
+
+      const { data: cur } = await sb().from('ojt_marks').select('*').eq('enroll_id', enrollId).eq('skill_id', skillId).maybeSingle();
+      const attempt = cur ? (Number(cur.attempt) || 1) + 1 : 1;
+      const row = { enroll_id: enrollId, skill_id: skillId, level,
+        taught_on: today, taught_at: new Date().toISOString(),
+        taught_by: g.actor.emp_id || '', taught_by_name: g.actor.name,
+        shift: String(p.shift || '').slice(0, 20),
+        note: String(p.note || '').slice(0, 500),
+        photos: Array.isArray(p.photos) ? p.photos.slice(0, 6) : [],
+        attempt,
+        // ผจก.ติ๊กเอง = ยืนยันในตัว · ผู้ช่วย/หัวหน้าผลัดติ๊ก = ต้องรอ ผจก.ยืนยัน
+        confirmed_by: g.isMgr ? g.actor.name : null,
+        confirmed_at: g.isMgr ? new Date().toISOString() : null,
+        ack_at: null,                       // ประเมินใหม่ = ต้องให้พนักงานรับทราบใหม่
+      };
+      const { error: e1 } = await sb().from('ojt_marks').upsert(row, { onConflict: 'enroll_id,skill_id' });
+      if (e1) return _ojtMissing(e1);
+      await sb().from('ojt_mark_log').insert({ enroll_id: enrollId, skill_id: skillId, level,
+        taught_on: today, taught_by: row.taught_by, taught_by_name: row.taught_by_name,
+        shift: row.shift, note: row.note, attempt });
+
+      // ติ๊กวันไหน วันนั้นไม่ใช่ "วันที่ไม่ได้สอน" อีกต่อไป
+      try { await sb().from('ojt_skip_days').delete().eq('enroll_id', enrollId).eq('work_date', today); } catch (e) {}
+
+      await logAct('ประเมินสอนงาน OJT', en.emp_id,
+        'ข้อ ' + skillId + ' ระดับ ' + level + ' (' + (OJT_LV[level] || '') + ')' + (attempt > 1 ? ' · ครั้งที่ ' + attempt : ''));
+      return { ok: true, level, attempt, need_confirm: !g.isMgr,
+        msg: (level === 1 ? 'บันทึกแล้ว — ข้อนี้จะค้างในคิว "ต้องสอนซ้ำ"' : 'บันทึกแล้ว')
+             + (g.isMgr ? '' : ' · รอ ผจก.ยืนยัน') };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
+  // ================= ผจก.ยืนยันผลที่ผู้ช่วยติ๊กไว้ =================
+  async function hrOjtConfirm(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    if (!g.isMgr) return { ok: false, error: 'ยืนยันผลได้เฉพาะผู้จัดการร้าน' };
+    const enrollId = Number(p.enroll_id);
+    if (!enrollId) return { ok: false, error: 'ข้อมูลไม่ครบ' };
+    try {
+      const { data: en } = await sb().from('ojt_enrollments').select('id,branch_id,emp_id').eq('id', enrollId).maybeSingle();
+      if (!en) return { ok: false, error: 'ไม่พบใบสอนงาน' };
+      if (!g.isHq && String(en.branch_id) !== String(g.actor.branch_id))
+        return { ok: false, error: 'ยืนยันได้เฉพาะสาขาของตัวเอง' };
+      let q = sb().from('ojt_marks').update({ confirmed_by: g.actor.name, confirmed_at: new Date().toISOString() })
+        .eq('enroll_id', enrollId).is('confirmed_at', null);
+      if (p.skill_id) q = q.eq('skill_id', Number(p.skill_id));
+      const { error } = await q;
+      if (error) return _ojtMissing(error);
+      await logAct('ยืนยันผลสอนงาน OJT', en.emp_id, p.skill_id ? ('ข้อ ' + p.skill_id) : 'ทั้งหมดที่ค้าง');
+      return { ok: true };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
+  // ================= บันทึก "วันนี้ไม่ได้สอน" =================
+  //   ★ ของจริงหน้าร้าน: บางวันลูกค้าแน่นทั้งผลัดจนสอนไม่ได้
+  //     บันทึกไว้แล้วระบบจะไม่นับเป็นค้างงาน และเก็บสถิติว่าติดขัดเพราะอะไร
+  async function hrOjtSkip(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    const enrollId = Number(p.enroll_id);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(p.work_date || '')) ? String(p.work_date) : bkkToday();
+    const reason = String(p.reason || '').trim();
+    if (!enrollId) return { ok: false, error: 'ข้อมูลไม่ครบ' };
+    if (!reason) return { ok: false, error: 'เลือกเหตุผลก่อน' };
+    try {
+      const { data: en } = await sb().from('ojt_enrollments').select('id,branch_id,emp_id').eq('id', enrollId).maybeSingle();
+      if (!en) return { ok: false, error: 'ไม่พบใบสอนงาน' };
+      if (!g.isHq && String(en.branch_id) !== String(g.actor.branch_id))
+        return { ok: false, error: 'บันทึกได้เฉพาะสาขาของตัวเอง' };
+      const { count } = await sb().from('ojt_marks').select('id', { count: 'exact', head: true })
+        .eq('enroll_id', enrollId).eq('taught_on', date);
+      if (count) return { ok: false, error: 'วันนี้มีการประเมินไปแล้ว ' + count + ' ข้อ — ถือว่าได้สอนแล้ว' };
+      const { error } = await sb().from('ojt_skip_days').upsert({
+        enroll_id: enrollId, work_date: date, reason: reason.slice(0, 80),
+        detail: String(p.detail || '').slice(0, 300), by_emp: g.actor.emp_id || '', by_name: g.actor.name,
+      }, { onConflict: 'enroll_id,work_date' });
+      if (error) return _ojtMissing(error);
+      await logAct('บันทึกวันที่ไม่ได้สอนงาน', en.emp_id, date + ' — ' + reason);
+      return { ok: true, msg: 'บันทึกแล้ว — วันนี้จะไม่ถูกนับเป็นค้างงาน' };
+    } catch (e) { return _ojtMissing(e); }
+  }
+  async function hrOjtSkipUndo(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    const enrollId = Number(p.enroll_id), date = String(p.work_date || '');
+    if (!enrollId || !date) return { ok: false, error: 'ข้อมูลไม่ครบ' };
+    try {
+      const { data: en } = await sb().from('ojt_enrollments').select('id,branch_id').eq('id', enrollId).maybeSingle();
+      if (!en) return { ok: false, error: 'ไม่พบใบสอนงาน' };
+      if (!g.isHq && String(en.branch_id) !== String(g.actor.branch_id)) return { ok: false, error: 'ไม่มีสิทธิ์' };
+      const { error } = await sb().from('ojt_skip_days').delete().eq('enroll_id', enrollId).eq('work_date', date);
+      if (error) return _ojtMissing(error);
+      return { ok: true };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
+  // ================= รับรองจบการสอนงาน =================
+  async function hrOjtCertify(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    if (!g.isMgr) return { ok: false, error: 'รับรองจบการสอนงานได้เฉพาะผู้จัดการร้าน' };
+    const enrollId = Number(p.enroll_id);
+    if (!enrollId) return { ok: false, error: 'ข้อมูลไม่ครบ' };
+    const cfg = await _ojtCfg();
+    try {
+      const { data: en, error: e0 } = await sb().from('ojt_enrollments').select('*').eq('id', enrollId).maybeSingle();
+      if (e0) return _ojtMissing(e0);
+      if (!en) return { ok: false, error: 'ไม่พบใบสอนงาน' };
+      if (!g.isHq && String(en.branch_id) !== String(g.actor.branch_id))
+        return { ok: false, error: 'รับรองได้เฉพาะสาขาของตัวเอง' };
+      if (en.status === 'certified') return { ok: false, error: 'ใบนี้รับรองไปแล้ว' };
+
+      const course = await _ojtCourse(en.version || cfg.version);
+      const { data: marks } = await sb().from('ojt_marks').select('skill_id,level,confirmed_at').eq('enroll_id', enrollId);
+      const ms = marks || [], n = course.skills.length;
+      const score = ms.reduce((a, m) => a + (Number(m.level) || 0), 0);
+      const bad = [];
+      if (!n) bad.push('ยังไม่ได้นำเข้าหัวข้อสมรรถนะ');
+      if (ms.length < n) bad.push('ยังสอนไม่ครบ (' + ms.length + '/' + n + ' ข้อ)');
+      const lv1 = ms.filter(m => Number(m.level) === 1).length;
+      if (lv1) bad.push('ยังมี ' + lv1 + ' ข้อค้างที่ระดับ 1 — ต้องสอนซ้ำให้ผ่านก่อน');
+      const wait = ms.filter(m => !m.confirmed_at).length;
+      if (wait) bad.push('ยังมี ' + wait + ' ข้อรอ ผจก.ยืนยัน');
+      if (score < cfg.pass) bad.push('คะแนนรวม ' + score + ' ยังไม่ถึงเกณฑ์ ' + cfg.pass);
+      if (bad.length) return { ok: false, error: 'ยังรับรองไม่ได้ — ' + bad.join(' · '), blockers: bad };
+
+      const upd = { status: 'certified', total_score: score, passed_skills: ms.length, skills_count: n,
+        certified_at: new Date().toISOString(), certified_by: g.actor.name,
+        assessor_name: String(p.assessor_name || '').slice(0, 120) || null,
+        good_points: String(p.good_points || '').slice(0, 1000),
+        improve_points: String(p.improve_points || '').slice(0, 1000) };
+      if (p.sign_trainer) upd.sign_trainer = String(p.sign_trainer).slice(0, 300000);
+      if (p.sign_emp) { upd.sign_emp = String(p.sign_emp).slice(0, 300000); upd.signed_at = new Date().toISOString(); }
+      const { error } = await sb().from('ojt_enrollments').update(upd).eq('id', enrollId);
+      if (error) return _ojtMissing(error);
+      await logAct('รับรองจบการสอนงาน OJT', en.emp_id, 'คะแนน ' + score + '/' + (n * 3) + ' โดย ' + g.actor.name);
+      return { ok: true, score, full: n * 3,
+        notify: { branch_id: en.branch_id, emp_id: en.emp_id, emp_name: en.emp_name,
+                  score, full: n * 3, by: g.actor.name } };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
+  // ================= แก้ข้อมูลหัวใบ (ผู้สอนหลัก · All Learning · ขยายเวลา) =================
+  async function hrOjtUpdate(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    const enrollId = Number(p.enroll_id);
+    if (!enrollId) return { ok: false, error: 'ข้อมูลไม่ครบ' };
+    try {
+      const { data: en } = await sb().from('ojt_enrollments').select('*').eq('id', enrollId).maybeSingle();
+      if (!en) return { ok: false, error: 'ไม่พบใบสอนงาน' };
+      if (!g.isHq && String(en.branch_id) !== String(g.actor.branch_id)) return { ok: false, error: 'ไม่มีสิทธิ์' };
+      const upd = {};
+      if ('trainer_emp' in p) {
+        upd.trainer_emp = String(p.trainer_emp || '') || null;
+        upd.trainer_name = String(p.trainer_name || '') || null;
+      }
+      if ('al_assigned_on' in p) upd.al_assigned_on = p.al_assigned_on || null;
+      if ('al_done_on' in p) upd.al_done_on = p.al_done_on || null;
+      if ('good_points' in p) upd.good_points = String(p.good_points || '').slice(0, 1000);
+      if ('improve_points' in p) upd.improve_points = String(p.improve_points || '').slice(0, 1000);
+      if ('extend_to' in p && p.extend_to) {
+        if (!g.isHq) return { ok: false, error: 'ขยายเวลาได้เฉพาะสำนักงาน' };
+        upd.extend_to = p.extend_to; upd.status = 'extended';
+      }
+      if (!Object.keys(upd).length) return { ok: false, error: 'ไม่มีอะไรให้บันทึก' };
+      const { error } = await sb().from('ojt_enrollments').update(upd).eq('id', enrollId);
+      if (error) return _ojtMissing(error);
+      return { ok: true };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
+  // ================= ภาพรวม (ผจก.เห็นสาขาตัวเอง · สำนักงานเห็นทุกสาขา) =================
+  async function hrOjtBoard(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    const cfg = await _ojtCfg(), today = bkkToday();
+    const brFilter = g.isHq ? String(p.branch_id || '') : String(g.actor.branch_id);
+    try {
+      let q = sb().from('ojt_enrollments').select('*').order('due_date');
+      if (brFilter) q = q.eq('branch_id', brFilter);
+      const { data: ens, error: e0 } = await q;
+      if (e0) return _ojtMissing(e0);
+      const list = ens || [];
+      const ids = list.map(x => x.id);
+
+      const [skR, mkR, spR, brR] = await Promise.all([
+        sb().from('ojt_skills').select('id,version').eq('active', true),
+        ids.length ? sb().from('ojt_marks').select('enroll_id,skill_id,level,taught_on,taught_by_name,confirmed_at').in('enroll_id', ids)
+                   : Promise.resolve({ data: [] }),
+        ids.length ? sb().from('ojt_skip_days').select('enroll_id,work_date,reason').in('enroll_id', ids)
+                   : Promise.resolve({ data: [] }),
+        sb().from('branches').select('branch_id,name'),
+      ]);
+      const skCount = {}; (skR.data || []).forEach(s => { skCount[s.version] = (skCount[s.version] || 0) + 1; });
+      const marks = mkR.data || [], skips = spR.data || [];
+      const bn = {}; (brR.data || []).forEach(b => { bn[b.branch_id] = b.name; });
+
+      const rows = [];
+      for (const en of list) {
+        const ms = marks.filter(m => String(m.enroll_id) === String(en.id));
+        const sp = skips.filter(s => String(s.enroll_id) === String(en.id));
+        const n = skCount[en.version || cfg.version] || 0;
+        const d = await _ojtDays(en, today);
+        const teachSet = new Set(ms.map(m => m.taught_on));
+        d.teach_days = teachSet.size;
+        const idle = d.work_list.filter(x => !teachSet.has(x));
+        const dueDate = en.extend_to || en.due_date;
+        const calDay = Math.max(1, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(en.start_date + 'T00:00:00Z')) / 86400000) + 1);
+        const daysLeft = Math.round((Date.parse(dueDate + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
+        const score = ms.reduce((a, m) => a + (Number(m.level) || 0), 0);
+        const lv1 = ms.filter(m => Number(m.level) === 1).length;
+        const wait = ms.filter(m => !m.confirmed_at).length;
+        const left = Math.max(0, n - ms.length);
+
+        // สถานะ — บอกให้ตรงว่าต้องทำอะไร ไม่ใช่แค่ % สวย ๆ
+        let st = 'ok', stText = 'ตามแผน';
+        if (en.status === 'certified') { st = 'done'; stText = 'รับรองแล้ว'; }
+        else if (!n) { st = 'warn'; stText = 'ยังไม่มีหลักสูตร'; }
+        else if (daysLeft < 0) { st = 'bad'; stText = 'เลยกำหนดแล้ว'; }
+        else if (left > 0 && daysLeft >= 0 && left > daysLeft) { st = 'bad'; stText = 'เหลือ ' + daysLeft + ' วัน ไม่ทัน'; }
+        else if (left === 0 && lv1 === 0 && !wait) { st = 'near'; stText = 'ใกล้รับรองได้'; }
+        else if (d.work_days > 0 && d.teach_days * 2 < d.work_days) { st = 'warn'; stText = 'ตามแผนช้า'; }
+
+        const why = {};
+        sp.forEach(s => { why[s.reason] = (why[s.reason] || 0) + 1; });
+        rows.push({ id: en.id, emp_id: en.emp_id, emp_name: en.emp_name, branch_id: en.branch_id,
+          branch_name: bn[en.branch_id] || en.branch_id, start_date: en.start_date, due_date: dueDate,
+          status: en.status, cal_day: calDay, period: en.period_days || cfg.days, days_left: daysLeft,
+          work_days: d.work_days, teach_days: d.teach_days,
+          idle_days: idle.length, idle_unexplained: idle.filter(x => !sp.some(s => s.work_date === x)).length,
+          skip_why: why, done: ms.length, count: n, score, full: n * 3,
+          lv1, wait_confirm: wait, st, st_text: stText,
+          trainers: [...new Set(ms.map(m => m.taught_by_name).filter(Boolean))] });
+      }
+
+      // พนักงานใหม่ที่ยังไม่ได้เปิดใบ
+      let eligible = [];
+      try {
+        const since = _ojtAddDays(today, -cfg.within);
+        let qe = sb().from('employees_pub').select('emp_id,name,nickname,branch_id,start_date,is_manager')
+          .eq('active', true).gte('start_date', since).order('start_date', { ascending: false });
+        if (brFilter) qe = qe.eq('branch_id', brFilter);
+        const { data: es } = await qe;
+        const have = new Set(list.map(x => String(x.emp_id)));
+        eligible = (es || []).filter(e => !have.has(String(e.emp_id)))
+          .filter(e => /^\d{4}-\d{2}-\d{2}$/.test(String(e.start_date || '')))   // ไม่มีวันเริ่มงาน = เปิดใบไม่ได้
+          .filter(e => !e.is_manager)                                              // แผนนี้เป็นระดับพนักงาน
+          .map(e => ({ emp_id: e.emp_id, name: e.nickname || e.name || e.emp_id,
+                       branch_id: e.branch_id, branch_name: bn[e.branch_id] || e.branch_id, start_date: e.start_date }));
+      } catch (e) { /* อ่านรายชื่อไม่ได้ก็แค่ไม่มีรายการแนะนำ */ }
+
+      // สถิติผู้สอน
+      const tr = {};
+      marks.forEach(m => {
+        const k = m.taught_by_name || '—';
+        const o = tr[k] || (tr[k] = { name: k, n: 0, redo: 0 });
+        o.n++; if (Number(m.level) === 1) o.redo++;
+      });
+
+      const noCourse = !Object.keys(skCount).length;
+      return { ok: true, today, cfg, is_hq: g.isHq, can_certify: g.isMgr,
+        branch: brFilter, rows, eligible, trainers: Object.values(tr).sort((a, b) => b.n - a.n),
+        no_course: noCourse,
+        skill_count: skCount[cfg.version] || 0 };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
+  // ================= ตั้งค่าหลักสูตร (สำนักงานเท่านั้น) =================
+  //   ⚠ เนื้อหาเป็นลิขสิทธิ์ CP ALL — เข้าระบบทาง seed หรือหน้านี้ ไม่มีอยู่ในโค้ด
+  async function hrOjtCourseGet(p, auth) {
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    const cfg = await _ojtCfg();
+    try {
+      const c = await _ojtCourse(String((p && p.version) || cfg.version));
+      return { ok: true, cfg, skills: c.skills, plan: c.plan, is_hq: g.isHq };
+    } catch (e) { return _ojtMissing(e); }
+  }
+  async function hrOjtCourseSave(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    if (!g.isHq) return { ok: false, error: 'แก้หลักสูตรได้เฉพาะสำนักงาน' };
+    const cfg = await _ojtCfg();
+    const version = String(p.version || cfg.version);
+    try {
+      if (Array.isArray(p.skills)) {
+        const rows = p.skills.filter(s => String(s.title || '').trim()).map((s, i) => ({
+          version, seq: Number(s.seq) || (i + 1), group_seq: Number(s.group_seq) || 1,
+          group_name: String(s.group_name || '').slice(0, 200), title: String(s.title).slice(0, 500),
+          hint: String(s.hint || '').slice(0, 500) || null, need_photo: !!s.need_photo, active: s.active !== false }));
+        if (rows.length) {
+          const { error } = await sb().from('ojt_skills').upsert(rows, { onConflict: 'version,seq' });
+          if (error) return _ojtMissing(error);
+        }
+      }
+      if (Array.isArray(p.plan)) {
+        const rows = p.plan.filter(d => Number(d.day_no)).map(d => ({
+          version, day_no: Number(d.day_no), is_rest: !!d.is_rest, is_review: !!d.is_review,
+          title: String(d.title || '').slice(0, 300) || null,
+          topics: Array.isArray(d.topics) ? d.topics.map(t => String(t).slice(0, 400)) : [],
+          skill_seqs: Array.isArray(d.skill_seqs) ? d.skill_seqs.map(Number).filter(Boolean) : [],
+          note: String(d.note || '').slice(0, 500) || null }));
+        if (rows.length) {
+          const { error } = await sb().from('ojt_plan_days').upsert(rows, { onConflict: 'version,day_no' });
+          if (error) return _ojtMissing(error);
+        }
+      }
+      await logAct('แก้หลักสูตรสอนงาน OJT', null, 'รุ่น ' + version
+        + (Array.isArray(p.skills) ? ' · หัวข้อ ' + p.skills.length : '')
+        + (Array.isArray(p.plan) ? ' · แผน ' + p.plan.length + ' วัน' : ''));
+      return { ok: true };
+    } catch (e) { return _ojtMissing(e); }
   }
 
   // ================= เป้าหมาย / ผลการดำเนินงาน รายเดือน =================
