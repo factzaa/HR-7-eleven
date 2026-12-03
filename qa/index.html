@@ -449,7 +449,8 @@ async function openFolder(f){
   if(!f) return; CUR_FOLDER=f;
   show('step_items'); $('it_title').textContent=''+f.title; $('it_sub').textContent=f.target_month||'';
   $('items_body').innerHTML='<div class="card muted">กำลังโหลด…</div>';
-  let r; try{ r=await window.HR.getQaItems(f.id); }catch(e){ $('items_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
+  // ★ 3 ธ.ค. 69 — ส่งสาขาของตัวเองไปด้วย เห็นเฉพาะสินค้าของสาขาตัวเองเท่านั้น
+  let r; try{ r=await window.HR.getQaItems(f.id, (EMP&&EMP.branch_id)||''); }catch(e){ $('items_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
   IT_ROWS=r.rows||[];
   renderItems(false);
 }
