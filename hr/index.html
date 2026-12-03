@@ -111,7 +111,7 @@
   .navgrp-menu .tab:hover{background:var(--bg);}
   .navgrp-menu .tab.active{background:var(--green-soft); color:var(--accent); border:0;}
   .hamburger{display:none; background:none; border:0; font-size:22px; line-height:1; cursor:pointer; color:#fff; padding:4px 8px; margin-right:2px;}
-  .drawer-ov{display:none; position:fixed; inset:0; background:rgba(0,0,0,.42); z-index:19;}
+  .drawer-ov{display:none; position:fixed; inset:0; background:rgba(0,0,0,.42); z-index:1200;}
   .drawer-ov.show{display:block;}
 
   /* ★ 21 ต.ค. 69 — ชิปเลือกหลายข้อ (โปรไฟล์สาขา) */
@@ -236,8 +236,18 @@
   .lvl-pill{display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:4px 10px; border-radius:999px; font-weight:600; color:#fff;}
   .lvl-dot{width:7px; height:7px; border-radius:50%; background:var(--card);}
 
+  /* ★ 3 ธ.ค. 69 — ลำดับชั้นการซ้อน (z-index) ของทั้งแอป
+     เดิม .overlay อยู่ที่ 9 แต่แถบหัวเป็น 32-34 → แถบหัวทับกล่องโมดัลทุกหน้า
+     กติกาใหม่ (แก้ที่เดียว มีผลทั้งแอป):
+        แถบหัว / แถบเมนู                     32-34
+        เมนูย่อยที่กางจากแถบหัว               70 / 120
+        กล่องโมดัลทั่วไป (.overlay)          1000
+        กล่องซ้อนบนโมดัล (#cropOverlay)      1050
+        ฉากหลัง + ลิ้นชักเมนูจอแคบ            1200 / 1210
+        หน้าจอเต็มเฉพาะทาง / ข้อความแจ้ง      9999 ขึ้นไป
+     กฎ: อะไรที่ลอยทับทั้งจอ ต้องมากกว่า 34 เสมอ */
   /* Modal */
-  .overlay{position:fixed; inset:0; background:rgba(20,24,21,.55); backdrop-filter:blur(3px); display:none; align-items:flex-start; justify-content:center; padding:30px 16px; z-index:9; overflow-y:auto;}
+  .overlay{position:fixed; inset:0; background:rgba(20,24,21,.55); backdrop-filter:blur(3px); display:none; align-items:flex-start; justify-content:center; padding:30px 16px; z-index:1000; overflow-y:auto;}
   .overlay.show{display:flex;}
   .modal{background:var(--card); border-radius:18px; width:100%; max-width:720px; border-top:6px solid var(--green); overflow:hidden; max-height:calc(100dvh - 60px); display:flex; flex-direction:column;}
   .modal.wide{max-width:920px;}
@@ -282,7 +292,7 @@
   .photo-act .hint{font-size:12px; color:var(--muted); margin-top:-2px;}
 
   /* Crop modal */
-  #cropOverlay{z-index:20;}
+  #cropOverlay{z-index:1050;}
   .crop-stage{width:280px; height:280px; max-width:78vw; max-height:78vw; margin:0 auto; position:relative; overflow:hidden; border-radius:16px; background:#111; touch-action:none; cursor:grab; user-select:none;}
   .crop-stage.dragging{cursor:grabbing;}
   .crop-stage img{position:absolute; top:0; left:0; transform-origin:0 0; pointer-events:none; -webkit-user-drag:none;}
@@ -360,7 +370,7 @@
     .tab .tabicon{margin-right:8px;}
     /* แถบเมนู → Drawer เลื่อนจากซ้าย (เปิดด้วยปุ่ม <svg class="ei" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>) */
     body.is-logged .hamburger{display:flex; align-items:center;}
-    .tabs{position:fixed; top:0; left:0; bottom:0; width:74%; max-width:290px; height:100dvh; flex-direction:column; overflow-y:auto; -webkit-overflow-scrolling:touch; transform:translateX(-100%); transition:transform .25s ease; z-index:20; box-shadow:2px 0 14px rgba(0,0,0,.18); padding:8px 0 24px; gap:0; border-bottom:0; border-right:1px solid var(--line);}
+    .tabs{position:fixed; top:0; left:0; bottom:0; width:74%; max-width:290px; height:100dvh; flex-direction:column; overflow-y:auto; -webkit-overflow-scrolling:touch; transform:translateX(-100%); transition:transform .25s ease; z-index:1210; box-shadow:2px 0 14px rgba(0,0,0,.18); padding:8px 0 24px; gap:0; border-bottom:0; border-right:1px solid var(--line);}
     .tabs.open{transform:translateX(0);}
     .tabs .tab{width:100%; text-align:left; padding:14px 18px; font-size:14.5px; white-space:normal; border-bottom:1px solid var(--line); border-left:3px solid transparent;}
     .tabs .tab.active{border-bottom-color:var(--line); border-left-color:var(--green); background:var(--green-soft);}
