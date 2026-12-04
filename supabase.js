@@ -3248,7 +3248,28 @@
       }
     }catch(e){}
     mine.forEach(a=>{ const p=prevNote[a.task_def_id]; if(p) a._prev_note=p; });
-    return { emp, shift, shift_name: shR.data?shR.data.name:shift,
+    // ★ 4 ธ.ค. 69 — คอมเมนต์/วงจุดที่ผู้ตรวจ "ฝากไว้" ของงานเดียวกันครั้งก่อน (รวมครั้งที่ตรวจผ่านแล้วแต่สั่งปรับ)
+    //   เดิมคอมเมนต์ตอนตีกลับเท่านั้นที่พนักงานเห็น และเห็นเฉพาะใบนั้น ครั้งถัดไปจึงทำผิดจุดเดิมซ้ำ
+    const prevReview = {};
+    try{
+      const _ids2 = [...new Set(defs.map(d=>d.id).concat(mine.map(a=>a.task_def_id)).filter(Boolean))];
+      if(_ids2.length){
+        const { data: pr } = await sb.from('task_assignments')
+          .select('task_def_id,review_note,review_markup,reviewer,reviewed_at,status,work_date,shift_id')
+          .eq('branch_id', branch||'').in('task_def_id', _ids2)
+          .lt('work_date', today).not('reviewed_at','is',null)
+          .order('reviewed_at',{ ascending:false }).limit(300);
+        (pr||[]).forEach(r=>{
+          if(prevReview[r.task_def_id]) return;                        // เอาครั้งล่าสุดครั้งเดียว
+          const mk = Array.isArray(r.review_markup) ? r.review_markup : [];
+          if(!String(r.review_note||'').trim() && !mk.length) return;  // ตรวจผ่านเฉย ๆ ไม่มีอะไรฝาก
+          prevReview[r.task_def_id] = { note:String(r.review_note||'').trim(), markup:mk,
+            by:r.reviewer||'', work_date:r.work_date, at:r.reviewed_at, was_sent_back:(r.status==='sent_back') };
+        });
+      }
+    }catch(e){}
+    mine.forEach(a=>{ const p=prevReview[a.task_def_id]; if(p && a.status!=='approved') a._prev_review=p; });
+    return { emp, shift, shift_name: shR.data?shR.data.name:shift, prev_reviews: prevReview,
       leader: leadR.data?{ emp_id:leadR.data.emp_id, name:leadR.data.emp_name }:null,
       mine, team: asg, prev_notes: prevNote,
       cross_shift: crossShift,   // ★ งานที่มอบข้ามกะ/ข้ามสาขามาให้
@@ -3413,7 +3434,8 @@
     upd.checked_by_emp=emp.emp_id; upd.checked_by_name=emp.nickname||emp.name;
     upd.checked_by_shift=curGroup; upd.checked_at=new Date().toISOString();
     // รูปที่หัวหน้าผลัดวาดชี้จุด (data URL) → อัปโหลดเก็บเป็น review_markup
-    if(status!=='approved' && Array.isArray(markup) && markup.length){
+    // ★ 4 ธ.ค. 69 — เดิมเก็บเฉพาะตอนตีกลับ · ตรวจผ่านแล้วแต่อยากฝากจุดที่ต้องปรับไว้ให้รอบหน้า ก็เก็บได้แล้ว
+    if(Array.isArray(markup) && markup.length){
       const urls=[];
       for(const m of markup){ if(typeof m==='string'&&m.startsWith('data:')){ try{ urls.push(await uploadPhoto('employee-docs','markup/'+id+'_'+Date.now()+'_'+urls.length+'.jpg', m)); }catch(e){} } else if(typeof m==='string'&&m){ urls.push(m); } }
       upd.review_markup=urls.length?urls:null;
@@ -3421,7 +3443,8 @@
     const {error}=await sb.from('task_assignments').update(upd).eq('id',id); if(error) throw error;
     try{ await sb.from('task_flow_log').insert({ task_id:id, branch_id:branch||null, work_date:task.work_date||null,
       event: status==='approved'?'shift_approve':'shift_reject', actor_emp:emp.emp_id, actor_name:emp.nickname||emp.name,
-      actor_role:'leader', shift_id:curGroup, note:note||null }); }catch(e){}
+      actor_role:'leader', shift_id:curGroup,
+      note: (status==='approved' && (note || (Array.isArray(markup)&&markup.length))) ? ('ผ่าน · ฝากจุดที่ต้องปรับ' + (note?(' — '+note):'')) : (note||null) }); }catch(e){}
     return { ok:true };
   }
 
@@ -3455,11 +3478,15 @@
   async function getHandoverReport({ empId, date }){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const d=date||bangkokDate();
-    const [asgR, shR] = await Promise.all([
+    // ★ 4 ธ.ค. 69 — ดึงหัวหน้าผลัด + เวลากดส่งผลัดมาด้วย เพื่อให้รายงานบอกได้ว่า "วันนี้แต่ละกะทำอะไรไปแล้ว"
+    const [asgR, shR, subR, ldR] = await Promise.all([
       sb.from('task_assignments').select('*').eq('branch_id',emp.branch_id||'').eq('work_date',d).order('shift_id').order('id'),
       sb.from('shifts').select('shift_id,name,start_time').order('start_time'),
+      sb.from('shift_submits').select('*').eq('branch_id',emp.branch_id||'').eq('work_date',d),
+      sb.from('shift_leads').select('shift_id,emp_id,emp_name').eq('branch_id',emp.branch_id||'').eq('work_date',d),
     ]);
-    return { emp, date:d, shifts: shR.data||[], rows: asgR.data||[] };
+    return { emp, date:d, shifts: shR.data||[], rows: asgR.data||[],
+      submits: subR.data||[], leads: ldR.data||[] };
   }
 
   // ---------- SPECIAL TASKS (งานพิเศษจาก HR — แสดงในหน้า "งานของฉัน") ----------
