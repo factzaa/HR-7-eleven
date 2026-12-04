@@ -1384,6 +1384,18 @@ function prevNoteHTML(p){
     +'<b>📝 ฝากจากผลัดก่อนหน้า</b> <span style="color:#a16207">ผลัด'+esc(p.shift_name||SH[p.shift_id]||p.shift_id||'')+(p.by?(' · '+esc(p.by)):'')+(t?(' · '+esc(t)):'')+'</span>'
     +'<div style="white-space:pre-wrap;margin-top:2px">'+esc(p.note)+'</div></div>';
 }
+// ★ 4 ธ.ค. 69 — คอมเมนต์/วงจุดที่ผู้ตรวจฝากไว้ "ครั้งก่อน" ของงานเดียวกัน — ขึ้นก่อนลงมือทำ ครั้งนี้จะได้ปรับ
+function prevReviewHTML(p){
+  if(!p || (!p.note && !(Array.isArray(p.markup)&&p.markup.length))) return '';
+  var d='';
+  try{ d=new Date(p.work_date+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short'}); }catch(e){ d=String(p.work_date||''); }
+  return '<div style="background:#fff7ed;border:1.5px solid #fdba74;border-radius:10px;padding:8px 11px;margin-bottom:8px;font-size:12.5px;color:#9a3412;line-height:1.6">'
+    +'<b>✎ ผู้ตรวจฝากไว้จากครั้งก่อน'+(d?(' ('+esc(d)+')'):'')+' — ครั้งนี้ช่วยปรับด้วย</b>'
+    +(p.by?('<span style="color:#b45309"> · '+esc(p.by)+'</span>'):'')
+    +(p.note?('<div style="white-space:pre-wrap;margin-top:3px">'+esc(p.note)+'</div>'):'')
+    +((Array.isArray(p.markup)&&p.markup.length)?('<div style="margin-top:5px">'+thumbsHtml(p.markup)+'</div>'):'')
+    +'</div>';
+}
 // ============ เมนู 2: งานที่ได้รับมอบหมาย ============
 $('bMenu2').onclick=openM2;
 $('my_back').onclick=()=>{ show('step_menu'); refreshSendCard(); };
@@ -1446,9 +1458,10 @@ async function openM2(){
     let c='<div class="card"'+((a._x_shift&&a._x_label)?' style="border-left:3px solid #3b82f6"':'')+'><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><div style="font-weight:600;flex:1">'+esc(a.title)+'</div><span class="pill '+s[1]+'">'+s[0]+'</span></div>'+_xb;
     c+=taskDetailHTML(window.TASK_DET[a.task_def_id]);
     if(a._prev_note) c+=prevNoteHTML(a._prev_note);   // ★ ฝากจากผลัดก่อนหน้าเรื่องงานนี้ (เช่น ไส้กรอกหมด ต้องเตรียมเพิ่ม)
+    if(a._prev_review) c+=prevReviewHTML(a._prev_review);   // ★ คอมเมนต์/วงจุดที่ผู้ตรวจฝากไว้ครั้งก่อนของงานนี้
     if(a.status==='closed') c+='<div style="background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:12.5px;line-height:1.6"><b>ปิดงาน — ทำไม่ได้</b><div style="margin-top:2px">'+esc(a.closed_reason||'')+'</div><div class="muted" style="font-size:11.5px;margin-top:3px">ปิดโดย '+esc(a.closed_by_name||'')+'</div></div>';
-    if(a.status==='sent_back'&&a.review_note) c+='<div style="color:#b91c1c;font-size:13px;margin-bottom:8px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> ตีกลับ: '+esc(a.review_note)+(a.reviewer?(' (โดย '+esc(a.reviewer)+')'):'')+'</div>';
-    if(a.status==='sent_back'&&Array.isArray(a.review_markup)&&a.review_markup.length) c+='<div style="color:#dc2626;font-size:12.5px;font-weight:700;margin:2px 0 4px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg> จุดที่ต้องแก้ (ผู้ตรวจวาดชี้ไว้)</div>'+thumbsHtml(a.review_markup);
+    if(a.review_note) c+='<div style="color:'+(a.status==='sent_back'?'#b91c1c':'#b45309')+';font-size:13px;margin-bottom:8px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> '+(a.status==='sent_back'?'ตีกลับ: ':'ผู้ตรวจฝากไว้: ')+esc(a.review_note)+(a.reviewer?(' (โดย '+esc(a.reviewer)+')'):'')+'</div>';
+    if(Array.isArray(a.review_markup)&&a.review_markup.length) c+='<div style="color:#dc2626;font-size:12.5px;font-weight:700;margin:2px 0 4px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg> '+(a.status==='sent_back'?'จุดที่ต้องแก้ (ผู้ตรวจวาดชี้ไว้)':'จุดที่ผู้ตรวจอยากให้ปรับ')+'</div>'+thumbsHtml(a.review_markup);
     if(AUTO_OK(a)) c+='<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:9px;padding:7px 10px;margin-bottom:7px;font-size:12px;color:#075985;line-height:1.5">งานนี้ตั้งค่าไว้ว่า <b>ไม่ต้องให้ผลัดถัดไปตรวจ</b> — ระบบบันทึกว่าทำเสร็จแล้ว ยังไม่มีใครตรวจความถูกต้อง · ผจก./HR สุ่มตรวจย้อนหลังได้ · ส่งผิดให้กดดึงกลับมาแก้</div>';
     if(isEdit){ c+=flowStepsHTML(a); }
     if(!canDo) c+=flowStepsHTML(a)+thumbsHtml(a.photos);
@@ -1592,8 +1605,8 @@ function renderSpecialHTML(rows){
     c+=fmtDeadline(a.deadline);
     if(a.hr_note) c+='<div class="muted" style="margin-top:4px"><svg class="ei" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M14 3v5h5"/><path d="M20 14l-5 5-3 .6.6-3z"/></svg> หมายเหตุจากผู้จัดการ: '+esc(a.hr_note)+'</div>';
     if(a.hr_photos&&a.hr_photos.length) c+='<div style="margin-top:6px"><div class="muted" style="font-size:12px">รูปตัวอย่าง/อ้างอิงจากผู้จัดการ</div>'+thumbsHtml(a.hr_photos)+'</div>';
-    if(a.status==='sent_back'&&a.review_note) c+='<div style="color:#b91c1c;font-size:13px;margin-top:8px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> ตีกลับ: '+esc(a.review_note)+(a.reviewer?(' (โดย '+esc(a.reviewer)+')'):'')+'</div>';
-    if(a.status==='sent_back'&&Array.isArray(a.review_markup)&&a.review_markup.length) c+='<div style="color:#dc2626;font-size:12.5px;font-weight:700;margin:6px 0 4px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg> จุดที่ต้องแก้ (ผู้ตรวจวาดชี้ไว้)</div>'+thumbsHtml(a.review_markup);
+    if(a.review_note) c+='<div style="color:'+(a.status==='sent_back'?'#b91c1c':'#b45309')+';font-size:13px;margin-top:8px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> '+(a.status==='sent_back'?'ตีกลับ: ':'ผู้ตรวจฝากไว้: ')+esc(a.review_note)+(a.reviewer?(' (โดย '+esc(a.reviewer)+')'):'')+'</div>';
+    if(Array.isArray(a.review_markup)&&a.review_markup.length) c+='<div style="color:#dc2626;font-size:12.5px;font-weight:700;margin:6px 0 4px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg> '+(a.status==='sent_back'?'จุดที่ต้องแก้ (ผู้ตรวจวาดชี้ไว้)':'จุดที่ผู้ตรวจอยากให้ปรับ')+'</div>'+thumbsHtml(a.review_markup);
     if(!canDo){
       if(a.photos&&a.photos.length) c+='<div style="margin-top:8px"><div class="muted" style="font-size:12px">รูปที่คุณส่ง</div>'+thumbsHtml(a.photos)+'</div>';
       if(a.emp_note) c+='<div class="muted" style="margin-top:6px">หมายเหตุของคุณ: '+esc(a.emp_note)+'</div>';
@@ -1706,7 +1719,7 @@ function shelfHistHtml(hist){
     +hist.map((h,i)=>{ const s=stl(h.status); return '<div style="position:relative;padding:3px 0 8px"><span style="position:absolute;left:-18px;top:7px;width:10px;height:10px;border-radius:50%;background:'+(i===hist.length-1?'#f59e0b':'#16a34a')+'"></span>'
       +'<div style="font-size:11.5px;color:#6b7280">'+esc2(dd(h.check_date))+' · '+esc2(h.emp_name)+' · เช็กลิสต์ '+h.done+'/'+h.total+' <span style="background:'+s[1]+';color:'+s[2]+';border-radius:6px;padding:0 6px;font-weight:600;font-size:10.5px">'+s[0]+'</span></div>'
       +'<div style="font-size:13px">'+(h.note?esc2(h.note):'<span style="color:#9ca3af">— ไม่มีบันทึก —</span>')+'</div>'
-      +(h.status==='sent_back'&&h.review_note?'<div style="font-size:12px;color:#b91c1c">⤴ ผู้ตรวจ: '+esc2(h.review_note)+'</div>':'')+'</div>'; }).join('')
+      +(h.review_note?'<div style="font-size:12px;color:'+(h.status==='sent_back'?'#b91c1c':'#b45309')+'">'+(h.status==='sent_back'?'⤴':'✎')+' ผู้ตรวจ: '+esc2(h.review_note)+'</div>':'')+'</div>'; }).join('')
     +'</div>'
     +(last&&last.note?'<div style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:8px;padding:7px 10px;font-size:12.5px">➜ ครั้งล่าสุด '+esc2(last.emp_name)+' เขียนไว้ว่า: <b>'+esc2(last.note)+'</b></div>':'')
     +'</details>';
@@ -1731,8 +1744,8 @@ function renderMyShelvesHTML(shv){
         +shvPill(c)
       +'</div>';
     if(r.detail) s+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">'+esc(r.detail)+'</div>';
-    if(c && c.status==='sent_back' && c.review_note) s+='<div style="color:#b91c1c;font-size:13px;margin:6px 0"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> ตีกลับ: '+esc(c.review_note)+(c.reviewer?(' (โดย '+esc(c.reviewer)+')'):'')+'</div>';
-    if(c && c.status==='sent_back' && Array.isArray(c.review_markup) && c.review_markup.length) s+=thumbsHtml(c.review_markup);
+    if(c && c.review_note) s+='<div style="color:'+(c.status==='sent_back'?'#b91c1c':'#b45309')+';font-size:13px;margin:6px 0"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> '+(c.status==='sent_back'?'ตีกลับ: ':'ผู้ตรวจฝากไว้: ')+esc(c.review_note)+(c.reviewer?(' (โดย '+esc(c.reviewer)+')'):'')+'</div>';
+    if(c && Array.isArray(c.review_markup) && c.review_markup.length) s+=thumbsHtml(c.review_markup);
     if(!canDo){
       if(c && c.photos && c.photos.length) s+='<div class="muted" style="font-size:12px;margin-top:6px">รูปที่คุณส่ง</div>'+thumbsHtml(c.photos);
       if(c && c.status==='submitted') s+='<div class="muted" style="margin-top:4px"><svg class="ei" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3c0 4 5 5 5 9s-5 5-5 9M17 3c0 4-5 5-5 9s5 5 5 9"/></svg> รอผู้จัดการ/HR ตรวจ</div>';
@@ -1995,17 +2008,21 @@ async function openM3(){
     if(a.review_note) c+='<div style="color:#b45309;font-size:13px;margin-top:4px">↳ '+esc(a.review_note)+'</div>';
     if(Array.isArray(a.review_markup)&&a.review_markup.length) c+='<div style="color:#dc2626;font-size:12px;font-weight:700;margin-top:6px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg> จุดที่สั่งแก้</div>'+thumbsHtml(a.review_markup);
     c+=thumbsHtml(a.photos);
-    if(r.canReview && a.status==='submitted') c+='<div class="row2" style="margin-top:10px"><button class="btn btn-pri btn-sm" data-ap="'+a.id+'"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ผ่าน</button><button class="btn btn-warn btn-sm" data-rb="'+a.id+'">⤴ ตีกลับ</button></div>';
-    // ★ ตรวจผ่านไปแล้วแต่มาเจอทีหลังว่าไม่เรียบร้อย → ยังแจ้งแก้ได้
-    else if(r.canReview && a.status==='approved') c+='<div style="margin-top:10px"><button class="btn btn-warn btn-sm" data-rb="'+a.id+'">⤴ แจ้งแก้ (เจอว่าไม่เรียบร้อย)</button></div>';
+    // ★ 4 ธ.ค. 69 — เพิ่มทางที่ 3: ผ่านเลย แต่ฝากคอมเมนต์/วงจุดไว้ให้รอบหน้า (งานไม่ถูกตีกลับ ไม่ต้องทำซ้ำ)
+    if(r.canReview && a.status==='submitted') c+='<div class="row2" style="margin-top:10px"><button class="btn btn-pri btn-sm" data-ap="'+a.id+'"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ผ่าน</button><button class="btn btn-warn btn-sm" data-rb="'+a.id+'">⤴ ตีกลับ</button></div>'
+      +'<div style="margin-top:7px"><button class="btn btn-sec btn-sm" data-apc="'+a.id+'" style="width:100%"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ผ่าน + คอมเมนต์/วงจุดที่ต้องปรับ</button></div>';
+    // ★ ตรวจผ่านไปแล้วแต่มาเจอทีหลังว่าไม่เรียบร้อย → ยังแจ้งแก้ได้ หรือฝากไว้ให้รอบหน้าก็ได้
+    else if(r.canReview && a.status==='approved') c+='<div class="row2" style="margin-top:10px"><button class="btn btn-sec btn-sm" data-apc="'+a.id+'">✎ ฝากจุดที่ต้องปรับ (ไม่ตีกลับ)</button><button class="btn btn-warn btn-sm" data-rb="'+a.id+'">⤴ แจ้งแก้</button></div>';
     return c+'</div>';
   }).join('')+nrvHtml;
   PVTASKS={}; r.tasks.forEach(a=>{ PVTASKS[a.id]=a; }); nrv.forEach(a=>{ PVTASKS[a.id]=a; });
   document.querySelectorAll('[data-ap]').forEach(b=>b.onclick=()=>doPrevReview(Number(b.dataset.ap),'approved'));
-  document.querySelectorAll('[data-rb]').forEach(b=>b.onclick=()=>openMarkupEditor(PVTASKS[Number(b.dataset.rb)]));
+  document.querySelectorAll('[data-rb]').forEach(b=>b.onclick=()=>openMarkupEditor(PVTASKS[Number(b.dataset.rb)],'sent_back'));
+  document.querySelectorAll('[data-apc]').forEach(b=>b.onclick=()=>openMarkupEditor(PVTASKS[Number(b.dataset.apc)],'approved'));
 }
 async function doPrevReview(id,status,note,markup){
-  try{ await window.HR.reviewPrevTask({ reviewerId:EMP.emp_id, id, status, note, markup }); toast('ok', status==='approved'?'อนุมัติแล้ว':'ตีกลับแล้ว'); openM3(); }
+  try{ await window.HR.reviewPrevTask({ reviewerId:EMP.emp_id, id, status, note, markup });
+    toast('ok', status==='approved' ? ((note||(markup&&markup.length))?'ผ่านแล้ว — ฝากคอมเมนต์ไว้ให้รอบหน้า':'อนุมัติแล้ว') : 'ตีกลับแล้ว'); openM3(); }
   catch(e){ toast('err',(e.message||'ไม่สำเร็จ')); }
 }
 
@@ -2021,7 +2038,7 @@ function mkEnsureUI(){
   const o=document.createElement('div'); o.id='mkOverlay';
   o.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.95);z-index:100000;display:none;flex-direction:column;padding:10px;gap:8px';
   o.innerHTML='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#fff">'
-    +'<b style="font-size:14px;margin-right:4px"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> วาดชี้จุดที่ต้องแก้</b>'
+    +'<b id="mkTitle" style="font-size:14px;margin-right:4px"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> วาดชี้จุดที่ต้องแก้</b>'
     +'<button class="mkt on" data-tool="circle"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg> วงกลม</button><button class="mkt" data-tool="rect">▭ กรอบ</button><button class="mkt" data-tool="pen"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> ปากกา</button>'
     +'<button id="mkUndo" class="mkt">↶ ย้อน</button><button id="mkClear" class="mkt"><svg class="ei" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg> ล้าง</button>'
     +'<span style="flex:1"></span><button id="mkPrev" class="mkt">‹</button><span id="mkNav" style="color:#e2e8f0;font-size:13px">1/1</span><button id="mkNext" class="mkt">›</button></div>'
@@ -2052,13 +2069,29 @@ function mkShapes(ctx,shapes,W,H){ ctx.strokeStyle='#ef4444'; ctx.lineWidth=Math
     else if(s.t==='pen'){ ctx.beginPath(); s.pts.forEach((p,i)=>i?ctx.lineTo(p.x*W,p.y*H):ctx.moveTo(p.x*W,p.y*H)); ctx.stroke(); } }); }
 function mkRedraw(){ const im=MK.imgs[MK.cur]; if(!im||!im.el)return; const cv=document.getElementById('mkCanvas'); const maxW=Math.min(720,window.innerWidth-24),maxH=window.innerHeight-210; let W=im.el.naturalWidth,H=im.el.naturalHeight; const sc=Math.min(maxW/W,maxH/H,1); cv.width=Math.round(W*sc); cv.height=Math.round(H*sc); const ctx=cv.getContext('2d'); ctx.clearRect(0,0,cv.width,cv.height); ctx.drawImage(im.el,0,0,cv.width,cv.height); mkShapes(ctx,im.shapes,cv.width,cv.height); document.getElementById('mkNav').textContent=(MK.cur+1)+'/'+MK.imgs.length; }
 async function mkLoadCur(){ const im=MK.imgs[MK.cur]; if(!im.el){ const src=/^https?:/i.test(im.src)?await mkLoadBlob(im.src):im.src; await new Promise(res=>{ const g=new Image(); g.onload=()=>{im.el=g;res();}; g.onerror=()=>res(); g.src=src; }); } mkRedraw(); }
-async function openMarkupEditor(t){
+// mode: 'sent_back' = ตีกลับให้แก้ตอนนี้ · 'approved' = ผ่านแล้วแต่ฝากจุดที่ต้องปรับไว้ให้รอบหน้า
+async function openMarkupEditor(t,mode){
   if(!t){ toast('err','ไม่พบงาน'); return; }
+  mode = mode==='approved' ? 'approved' : 'sent_back';
   const photos=(Array.isArray(t.photos)&&t.photos.length)?t.photos:(t.photo_url?[t.photo_url]:[]);
-  if(!photos.length){ const note=prompt('งานนี้ไม่มีรูป — ระบุสิ่งที่ต้องแก้ (ส่งกลับ):'); if(note===null)return; doPrevReview(t.id,'sent_back',note); return; }
-  mkEnsureUI(); MK={ task:t, tool:'circle', cur:0, imgs:photos.map(u=>({src:u,el:null,shapes:[]})) };
+  if(!photos.length){
+    const note=prompt(mode==='approved'?'งานนี้ไม่มีรูปให้วง — พิมพ์สิ่งที่อยากให้ปรับรอบหน้า (ผ่านแล้ว ไม่ตีกลับ):':'งานนี้ไม่มีรูป — ระบุสิ่งที่ต้องแก้ (ส่งกลับ):');
+    if(note===null)return; if(mode==='approved'&&!String(note).trim()){ toast('err','พิมพ์คอมเมนต์ก่อน'); return; }
+    doPrevReview(t.id,mode,note); return;
+  }
+  mkEnsureUI(); MK={ task:t, tool:'circle', cur:0, mode, imgs:photos.map(u=>({src:u,el:null,shapes:[]})) };
   document.querySelectorAll('#mkOverlay [data-tool]').forEach(x=>x.classList.toggle('on',x.dataset.tool==='circle'));
-  document.getElementById('mkNote').value=''; document.getElementById('mkOverlay').style.display='flex'; await mkLoadCur();
+  const ti=document.getElementById('mkTitle'), sd=document.getElementById('mkSend'), nt=document.getElementById('mkNote');
+  if(mode==='approved'){
+    if(ti) ti.innerHTML='<svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ผ่านแล้ว — วงจุดที่อยากให้ปรับรอบหน้า';
+    if(sd){ sd.textContent='✓ ผ่าน + ฝากคอมเมนต์'; sd.classList.remove('btn-warn'); sd.classList.add('btn-pri'); }
+    if(nt) nt.placeholder='สิ่งที่อยากให้ปรับรอบหน้า… (งานนี้ผ่านแล้ว ไม่ต้องทำซ้ำ)';
+  }else{
+    if(ti) ti.innerHTML='<svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> วาดชี้จุดที่ต้องแก้';
+    if(sd){ sd.textContent='⤴ ส่งกลับให้แก้'; sd.classList.remove('btn-pri'); sd.classList.add('btn-warn'); }
+    if(nt) nt.placeholder='ระบุสิ่งที่ต้องแก้…';
+  }
+  if(nt) nt.value=''; document.getElementById('mkOverlay').style.display='flex'; await mkLoadCur();
 }
 async function mkSend(){
   if(!MK)return; const note=document.getElementById('mkNote').value.trim();
@@ -2067,7 +2100,7 @@ async function mkSend(){
   document.getElementById('mkSend').disabled=true;
   const out=[];
   for(const im of marked){ const W=Math.min(im.el.naturalWidth,1280),H=Math.round(im.el.naturalHeight*(W/im.el.naturalWidth)); const c=document.createElement('canvas'); c.width=W;c.height=H; const ctx=c.getContext('2d'); ctx.drawImage(im.el,0,0,W,H); mkShapes(ctx,im.shapes,W,H); out.push(c.toDataURL('image/jpeg',0.9)); }
-  await doPrevReview(MK.task.id,'sent_back',note,out);
+  await doPrevReview(MK.task.id,(MK.mode==='approved'?'approved':'sent_back'),note,out);
   document.getElementById('mkSend').disabled=false; document.getElementById('mkOverlay').style.display='none'; MK=null;
 }
 
@@ -2384,8 +2417,32 @@ async function loadReport(){
   if(!r.rows.length){ $('rp_body').innerHTML='<div class="card muted">วันที่เลือกยังไม่มีงาน</div>'; return; }
   const shName={}; const order=(r.shifts||[]).map(s=>s.shift_id); (r.shifts||[]).forEach(s=>shName[s.shift_id]=s.name);
   const groups={}; r.rows.forEach(a=>{ (groups[a.shift_id||'']=groups[a.shift_id||'']||[]).push(a); });
+  // ★ 4 ธ.ค. 69 — หัวแต่ละกะบอกให้ชัดว่า "ทำอะไรไปแล้วบ้าง" ไม่ใช่ไล่การ์ดเปล่า ๆ
+  const subBy={}; (r.submits||[]).forEach(x=>{ subBy[x.shift_id||'']=x; });
+  const ldBy={};  (r.leads||[]).forEach(x=>{ ldBy[x.shift_id||'']=x; });
+  const rpT=t=>{ if(!t) return ''; try{ return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น.'; }catch(e){ return ''; } };
+  const rpHead=(k,items)=>{
+    const st=a=>String(a.status||'todo');
+    const nOk=items.filter(a=>st(a)==='approved').length, nWait=items.filter(a=>st(a)==='submitted').length;
+    const nBack=items.filter(a=>st(a)==='sent_back').length, nTodo=items.filter(a=>st(a)==='todo').length;
+    const sub=subBy[k]||null, ld=ldBy[k]||null, done=items.length&&nOk===items.length;
+    const pl=(t,bg,fg)=>'<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:'+bg+';color:'+fg+'">'+t+'</span>';
+    let h='<div class="card" style="border-left:3px solid '+(nTodo?'#dc2626':(nBack?'#e08a3c':(done?'#16a34a':'#94a3b8')))+'">'
+      +'<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:4px">'
+      +pl('ผ่าน '+nOk+'/'+items.length, done?'#dcfce7':'#f1f5f9', done?'#166534':'#475569')
+      +(nWait?pl('รอตรวจ '+nWait,'#fef3c7','#92400e'):'')
+      +(nBack?pl('ตีกลับ '+nBack,'#fee2e2','#b91c1c'):'')
+      +(nTodo?pl('ยังไม่ส่ง '+nTodo,'#fee2e2','#b91c1c'):'')
+      +'</div>'
+      +'<div class="muted" style="font-size:12.5px;line-height:1.8">หัวหน้าผลัด: <b style="color:#0f172a">'+esc(ld?(ld.emp_name||ld.emp_id):'— ไม่มีใครรับเป็นหัวหน้าผลัด')+'</b>'
+      +' · ส่งผลัด: '+(sub&&sub.submitted_at?('<b style="color:#0f172a">'+esc(rpT(sub.submitted_at))+'</b>'+(sub.emp_name?(' โดย '+esc(sub.emp_name)):'')):'<b style="color:#b91c1c">ยังไม่กดส่งผลัด</b>')+'</div>';
+    if(sub&&String(sub.note||'').trim()) h+='<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 9px;margin-top:6px;font-size:12.5px;color:#7c2d12;white-space:pre-wrap">📝 ฝากถึงผลัดถัดไป: '+esc(sub.note)+'</div>';
+    if(nTodo) h+='<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:6px 9px;margin-top:6px;font-size:12.5px;color:#b91c1c;line-height:1.7"><b>ยังไม่ได้ส่ง:</b> '
+      +items.filter(a=>st(a)==='todo').map(a=>esc(a.title||'')).join(' · ')+'</div>';
+    return h+'</div>';
+  };
   let html=''; Object.keys(groups).sort((a,b)=>order.indexOf(a)-order.indexOf(b)).forEach(k=>{
-    html+='<h3 class="sec">กะ '+esc(shName[k]||k||'-')+'</h3>';
+    html+='<h3 class="sec">กะ '+esc(shName[k]||k||'-')+'</h3>'+rpHead(k,groups[k]);
     html+=groups[k].map(a=>{ const s=STa(a);
       return '<div class="card"><div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><div style="font-weight:600;flex:1">'+esc(a.title)+'</div><span class="pill '+s[1]+'">'+s[0]+'</span></div>'
         +'<div class="muted">ผู้ทำ: '+esc(a.emp_name||a.emp_id||'—')+(a.submitted_at?(' · ส่ง '+fmt(a.submitted_at)):'')+'</div>'
