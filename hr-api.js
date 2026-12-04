@@ -478,6 +478,7 @@
         case 'hr_closed_tasks':      return await hrClosedTasks(p);
         case 'hr_closed_ack':        return await hrClosedAck(p);
         case 'hr_shift_submits':     return await hrShiftSubmits(p);
+        case 'hr_shift_daylog':      return await hrShiftDayLog(p);
         case 'hr_checkout_override': return await hrCheckoutOverride(p);
         case 'hr_checkout_override_list': return await hrCheckoutOverrideList(p);
         case 'hr_checkout_override_report': return await hrCheckoutOverrideReport(p.data, p);
@@ -7953,7 +7954,8 @@
       upd.mgr_result = (status === 'approved') ? 'approved' : 'sent_back';
     }
     // รูปที่ผู้ตรวจวาดชี้จุด (data URL) → อัปโหลดเก็บเป็น review_markup
-    if (status !== 'approved' && Array.isArray(markup) && markup.length) {
+    // ★ 4 ธ.ค. 69 — เดิมเก็บเฉพาะตอนตีกลับ · "ผ่านแต่ฝากจุดที่ต้องปรับ" ก็เก็บได้แล้ว รอบหน้าพนักงานจะได้แก้
+    if (Array.isArray(markup) && markup.length) {
       const urls = [];
       for (const m of markup) {
         if (typeof m === 'string' && m.startsWith('data:')) {
@@ -7965,7 +7967,9 @@
     // หมายเหตุ: อนุมัติแล้วไม่ลบ review_markup — เก็บไว้ให้ดูในรายงานว่าเคยสั่งแก้อะไร (คู่กับรูปที่แก้แล้ว)
     const { error } = await sb().from('task_assignments').update(upd).eq('id', id);
     if (error) throw error;
-    await logAct(status === 'approved' ? 'อนุมัติงาน' : 'ตีงานกลับ', t ? t.emp_id : null, (t ? t.title : '') + (note ? (' · ' + note) : ''));
+    await logAct(status === 'approved'
+      ? ((note || (Array.isArray(markup) && markup.length)) ? 'อนุมัติงาน (มีคอมเมนต์)' : 'อนุมัติงาน')
+      : 'ตีงานกลับ', t ? t.emp_id : null, (t ? t.title : '') + (note ? (' · ' + note) : ''));
     return { ok: true };
   }
   // ---------- ผจก. ตรวจงานในกะที่ติ๊กไว้ (ข้าม HR) ----------
@@ -8138,13 +8142,24 @@
     const nowIso = new Date().toISOString();
 
     if (decision === 'approved') {
-      const { error } = await sb().from('task_assignments').update({
+      const updOk = {
         status: 'approved', reviewer: who, review_note: note || null, reviewed_at: nowIso,
         mgr_checked_at: nowIso, mgr_checked_by: who, mgr_result: 'approved',
-      }).eq('id', id);
+      };
+      // ★ 4 ธ.ค. 69 — "ผ่าน + วงจุดที่ต้องปรับ" — งานไม่ถูกตีกลับ แต่จุดที่วงไว้ติดไปให้รอบหน้า
+      if (Array.isArray(markup) && markup.length) {
+        const urls = [];
+        for (const m of markup) {
+          if (typeof m === 'string' && m.startsWith('data:')) { try { urls.push(await window.HR.uploadPhoto('employee-docs', 'markup/' + id + '_' + Date.now() + '_' + urls.length + '.jpg', m)); } catch (e) { console.warn('markup upload', e); } }
+          else if (typeof m === 'string' && m) urls.push(m);
+        }
+        updOk.review_markup = urls.length ? urls : null;
+      }
+      const { error } = await sb().from('task_assignments').update(updOk).eq('id', id);
       if (error) throw error;
-      await taskFlowLog(t, 'mgr_approve', { name: who, role: 'mgr', note: note || (t.checked_at ? 'ตรวจซ้ำหลังผลัดถัดไปตรวจผ่าน' : '') });
-      await logAct('ผจก.อนุมัติงานในกะ', t.emp_id, (t.title || '') + (note ? (' · ' + note) : ''));
+      const _withNote = !!(note || (Array.isArray(markup) && markup.length));
+      await taskFlowLog(t, 'mgr_approve', { name: who, role: 'mgr', note: _withNote ? ('ผ่าน · ฝากจุดที่ต้องปรับ' + (note ? (' — ' + note) : '')) : (t.checked_at ? 'ตรวจซ้ำหลังผลัดถัดไปตรวจผ่าน' : '') });
+      await logAct(_withNote ? 'ผจก.อนุมัติงานในกะ (มีคอมเมนต์)' : 'ผจก.อนุมัติงานในกะ', t.emp_id, (t.title || '') + (note ? (' · ' + note) : ''));
       return { ok: true };
     }
 
@@ -8514,6 +8529,99 @@
     const { data, error } = await q;
     if (error) throw error;
     return { ok: true, date: day, branch, rows: data || [] };
+  }
+
+  // ★ 4 ธ.ค. 69 — "ไล่ตามวัน" ของงานรับส่งผลัด
+  //   ของเดิมดูได้ทีละวัน และบอกแค่ยอดรวม → ย้อนดูไม่ได้ว่าวันไหนกะไหนใครทำอะไรไปแล้ว อะไรยังไม่ได้ส่ง
+  //   ตัวนี้ไล่ย้อนหลังเป็นช่วงวัน แยกเป็นวัน → กะ พร้อมรายชื่องานที่ยังไม่ได้ส่ง และหัวข้อที่มักพลาด
+  async function hrShiftDayLog(p) {
+    const branch = String((p && p.branch) || '') || null;
+    const end = String((p && p.end) || '') || bkkToday();
+    const days = Math.max(1, Math.min(60, Number((p && p.days) || 14)));
+    const start = addDays(end, -(days - 1));
+    let qA = sb().from('task_assignments')
+      .select('id,work_date,shift_id,branch_id,task_def_id,title,emp_id,emp_name,status,submitted_at,reviewed_at,reviewer,review_note,review_markup,sent_back_count,closed_reason')
+      .gte('work_date', start).lte('work_date', end).order('work_date', { ascending: false }).limit(5000);
+    let qS = sb().from('shift_submits').select('*').gte('work_date', start).lte('work_date', end);
+    let qL = sb().from('shift_leads').select('work_date,branch_id,shift_id,emp_id,emp_name').gte('work_date', start).lte('work_date', end);
+    if (branch) { qA = qA.eq('branch_id', branch); qS = qS.eq('branch_id', branch); qL = qL.eq('branch_id', branch); }
+    const [aR, sR, lR, shR, brR] = await Promise.all([
+      qA, qS, qL,
+      sb().from('shifts').select('shift_id,name,start_time,main_shift').order('start_time'),
+      sb().from('branches').select('branch_id,name'),
+    ]);
+    if (aR.error) throw aR.error;
+    const asg = aR.data || [], subs = sR.data || [], leads = lR.data || [];
+    const shName = {}, shOrd = {};
+    (shR.data || []).forEach((s, i) => { shName[s.shift_id] = s.name || s.shift_id; shOrd[s.shift_id] = i; });
+    const brName = {}; (brR.data || []).forEach(b => { brName[b.branch_id] = b.name; });
+    const key = (d, br, sh) => d + '|' + (br || '') + '|' + (sh || '');
+    const subBy = {}; subs.forEach(x => { subBy[key(x.work_date, x.branch_id, x.shift_id)] = x; });
+    const leadBy = {}; leads.forEach(x => { leadBy[key(x.work_date, x.branch_id, x.shift_id)] = x; });
+
+    // จัดงานเข้าช่อง วัน|สาขา|กะ
+    const cell = {};
+    asg.forEach(a => {
+      const k = key(a.work_date, a.branch_id, a.shift_id);
+      (cell[k] = cell[k] || []).push(a);
+    });
+
+    const st = a => String(a.status || 'todo');
+    const rows = Object.keys(cell).map(k => {
+      const [d, br, sh] = k.split('|');
+      const items = cell[k].slice().sort((x, y) => String(x.title || '').localeCompare(String(y.title || ''), 'th'));
+      const sub = subBy[k] || null, lead = leadBy[k] || null;
+      const nOk = items.filter(a => st(a) === 'approved').length;
+      const nWait = items.filter(a => st(a) === 'submitted').length;
+      const nBack = items.filter(a => st(a) === 'sent_back').length;
+      const nTodo = items.filter(a => st(a) === 'todo').length;
+      const nClosed = items.filter(a => st(a) === 'closed').length;
+      // ใครทำอะไรไปแล้วบ้าง — รายคนในกะนั้น
+      const byEmp = {};
+      items.forEach(a => {
+        const id = a.emp_id || '-';
+        const e = byEmp[id] = byEmp[id] || { emp_id: a.emp_id || '', emp_name: a.emp_name || a.emp_id || 'ไม่ระบุ', total: 0, ok: 0, wait: 0, back: 0, todo: 0, first: null, last: null };
+        e.total++;
+        if (st(a) === 'approved') e.ok++; else if (st(a) === 'submitted') e.wait++;
+        else if (st(a) === 'sent_back') e.back++; else if (st(a) === 'todo') e.todo++;
+        if (a.submitted_at) { if (!e.first || a.submitted_at < e.first) e.first = a.submitted_at; if (!e.last || a.submitted_at > e.last) e.last = a.submitted_at; }
+      });
+      return {
+        work_date: d, branch_id: br, branch_name: brName[br] || br || '—',
+        shift_id: sh, shift_name: shName[sh] || sh || '-', shift_ord: (shOrd[sh] == null ? 999 : shOrd[sh]),
+        n_total: items.length, n_ok: nOk, n_wait: nWait, n_back: nBack, n_todo: nTodo, n_closed: nClosed,
+        leader: lead ? { emp_id: lead.emp_id, name: lead.emp_name || lead.emp_id } : null,
+        submitted_at: sub ? sub.submitted_at : null,
+        submit_by: sub ? (sub.emp_name || '') : '',
+        submit_note: sub ? String(sub.note || '').trim() : '',
+        people: Object.values(byEmp).sort((x, y) => String(x.emp_name).localeCompare(String(y.emp_name), 'th')),
+        undone: items.filter(a => st(a) === 'todo').map(a => a.title || ''),
+        closed: items.filter(a => st(a) === 'closed').map(a => ({ title: a.title || '', reason: a.closed_reason || '' })),
+        backs: items.filter(a => st(a) === 'sent_back').map(a => ({ title: a.title || '', note: a.review_note || '', by: a.reviewer || '' })),
+        notes: items.filter(a => String(a.review_note || '').trim() || (Array.isArray(a.review_markup) && a.review_markup.length))
+          .map(a => ({ title: a.title || '', status: st(a), note: a.review_note || '', by: a.reviewer || '', markup: Array.isArray(a.review_markup) ? a.review_markup : [] })),
+      };
+    }).sort((x, y) => (x.work_date < y.work_date ? 1 : x.work_date > y.work_date ? -1 : 0)
+      || String(x.branch_name).localeCompare(String(y.branch_name), 'th')
+      || (x.shift_ord - y.shift_ord));
+
+    // หัวข้อที่มักพลาด — ไม่ได้ส่งเลย / ถูกตีกลับ (ทั้งช่วงที่เลือก)
+    const tally = {};
+    asg.forEach(a => {
+      const t = String(a.title || '').trim(); if (!t) return;
+      const o = tally[t] = tally[t] || { title: t, n: 0, todo: 0, back: 0 };
+      o.n++;
+      if (st(a) === 'todo') o.todo++;
+      if (st(a) === 'sent_back' || (Number(a.sent_back_count) || 0) > 0) o.back++;
+    });
+    const list = Object.values(tally);
+    const topUndone = list.filter(x => x.todo > 0).sort((x, y) => y.todo - x.todo || y.n - x.n).slice(0, 6);
+    const topBack = list.filter(x => x.back > 0).sort((x, y) => y.back - x.back || y.n - x.n).slice(0, 6);
+    // วันที่ไม่มีกะไหนกดส่งผลัดเลย
+    const daysList = [];
+    for (let i = 0; i < days; i++) daysList.push(addDays(end, -i));
+    const noSubmit = daysList.filter(d => !rows.some(r => r.work_date === d && r.submitted_at));
+    return { ok: true, start, end, days, branch, rows, top_undone: topUndone, top_back: topBack, no_submit: noSubmit };
   }
 
   async function hrCheckoutOverride(p) {
