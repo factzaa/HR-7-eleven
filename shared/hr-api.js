@@ -13698,7 +13698,8 @@
     const upd = { status: status === 'approved' ? 'approved' : 'sent_back', reviewer: 'ผู้จัดการ', review_note: note || null, reviewed_at: new Date().toISOString() };
     if (status !== 'approved') upd.sent_back_count = ((c && c.sent_back_count) || 0) + 1;
     // รูปที่ผู้ตรวจวาดชี้จุด (data URL) → อัปโหลดเก็บเป็น review_markup
-    if (status !== 'approved' && Array.isArray(markup) && markup.length) {
+    // ★ 4 ธ.ค. 69 — เดิมเก็บเฉพาะตอนตีกลับ · ตอนนี้ "ผ่านแล้วแต่ฝากจุดที่ต้องปรับ" ก็เก็บด้วย
+    if (Array.isArray(markup) && markup.length) {
       const urls = [];
       for (const m of markup) {
         if (typeof m === 'string' && m.startsWith('data:')) {
@@ -13709,7 +13710,8 @@
     }
     const { error } = await sb().from('shelf_checks').update(upd).eq('id', id);
     if (error) throw error;
-    await logAct(status === 'approved' ? 'อนุมัติการตรวจเชลฟ์' : 'ตีกลับการตรวจเชลฟ์', c ? c.emp_id : null, 'เชลฟ์#' + (c ? c.shelf_id : '') + ' · ' + (c ? c.check_date : '') + (note ? (' · ' + note) : ''));
+    await logAct(status === 'approved' ? (note ? 'อนุมัติการตรวจเชลฟ์ (มีคอมเมนต์)' : 'อนุมัติการตรวจเชลฟ์') : 'ตีกลับการตรวจเชลฟ์',
+      c ? c.emp_id : null, 'เชลฟ์#' + (c ? c.shelf_id : '') + ' · ' + (c ? c.check_date : '') + (note ? (' · ' + note) : ''));
     return { ok: true };
   }
 
