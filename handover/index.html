@@ -116,6 +116,8 @@
       <button class="imgbtn" id="bMenu2" style="position:relative"><img src="../02_my_tasks.png?v=1" alt="งานที่ได้รับมอบหมาย"><span id="spBadge" style="display:none;position:absolute;top:8px;right:10px;background:#dc2626;color:#fff;font-size:13px;font-weight:700;min-width:24px;height:24px;line-height:24px;border-radius:999px;padding:0 7px;box-shadow:0 2px 6px rgba(0,0,0,.3)">0</span></button>
       <button class="imgbtn" id="bMenu3"><img src="../03_shift_handover_review.png?v=1" alt="รับผลัด · ตรวจงานผลัดก่อนหน้า"></button>
       <button class="imgbtn" id="bReport"><img src="../04_shift_report.png?v=1" alt="รายงานรับส่งผลัด"></button>
+      <!-- ★ 4 ธ.ค. 69 — สอนงานพนักงานใหม่: ผู้ช่วย ผจก./หัวหน้าผลัด ติ๊กจากหน้างานได้เลย ไม่ต้องมี PIN ผจก. -->
+      <button class="btn btn-sec" id="bOjt" style="width:100%;margin-top:4px;display:none"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M7 10v5c0 1.7 2.2 3 5 3s5-1.3 5-3v-5"/><path d="M21 7v6"/></svg> สอนงานพนักงานใหม่ <span id="bOjtN" style="margin-left:6px"></span></button>
       <!-- ★ ส่งผลัด — ย้ายมาไว้หน้าแรก ให้หัวหน้าผลัดเห็นทันทีไม่ต้องเข้าเมนูย่อย -->
       <div id="hoHandover" style="margin-top:10px"></div>
       <div id="hoPrevNote" style="margin-top:10px"></div>
@@ -168,6 +170,17 @@
       <div id="rp_body"></div>
     </div>
 
+    <!-- ★ 4 ธ.ค. 69 — สอนงานพนักงานใหม่ (หน้างานผลัด) -->
+    <div id="step_ojt" class="hide">
+      <div class="who"><div><div class="nm">สอนงานพนักงานใหม่</div><div class="sub" id="oj_sub"></div></div><span class="ch" id="oj_back">‹ เมนู</span></div>
+      <div id="oj_body"><div class="card muted">กำลังโหลด…</div></div>
+    </div>
+
+    <div id="step_ojt1" class="hide">
+      <div class="who"><div><div class="nm" id="oj1_nm">—</div><div class="sub" id="oj1_sub"></div></div><span class="ch" id="oj1_back">‹ รายชื่อ</span></div>
+      <div id="oj1_body"><div class="card muted">กำลังโหลด…</div></div>
+    </div>
+
     <!-- ★ แบบทดสอบพนักงาน -->
     <div id="step_exam" class="hide">
       <div class="who"><div><div class="nm" id="ex_nm">แบบทดสอบ</div><div class="sub" id="ex_who"></div></div><span class="ch" id="ex_back">‹ เมนู</span></div>
@@ -187,7 +200,7 @@
 const $=id=>document.getElementById(id);
 function toast(t,m){const e=$('toast');e.textContent=m;e.className='toast show '+(t||'ok');setTimeout(()=>e.className='toast',3000);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function show(id){['step_id','step_menu','step_m1','step_m2','step_m3','step_goods','step_report','step_exam'].forEach(s=>$(s).classList.add('hide'));$(id).classList.remove('hide');}
+function show(id){['step_id','step_menu','step_m1','step_m2','step_m3','step_goods','step_report','step_exam','step_ojt','step_ojt1'].forEach(s=>$(s).classList.add('hide'));$(id).classList.remove('hide');}
 function fmt(t){try{return new Date(t).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'});}catch(e){return '';}}
 // ★ 23 ก.ย. 2569 — งานที่ตั้งค่า "ไม่ต้องตรวจ" ระบบขึ้นสถานะผ่านทันทีที่ส่ง ทั้งที่ยังไม่มีใครตรวจ
 //   ต้องเขียนให้ตรงความจริงว่า "ทำเสร็จแล้ว" ไม่ใช่ "ผ่านแล้ว" กันพนักงานเข้าใจว่าส่งอะไรไปก็ผ่าน
@@ -812,6 +825,7 @@ $('goBtn').onclick=async()=>{
     try{ if(window.ANN) await window.ANN.show(emp); }catch(_e){}
     show('step_menu');
     refreshGoodsBtn();       // แสดงปุ่มรับสินค้าเฉพาะผู้คุมผลัด / ปุ่มกดรับตอนยังว่าง
+    refreshOjtBtn();         // ★ 4 ธ.ค. 69 — ปุ่มสอนงานพนักงานใหม่ (ผจก./ผู้ช่วย/หัวหน้าผลัด)
     refreshSpBadge();        // นับงานพิเศษค้าง แสดง badge บนปุ่ม "งานที่ได้รับมอบหมาย"
     refreshCoCard();         // การ์ดเตือนกดออก/ควบกะ
     refreshExamCard();       // ★ แบบทดสอบที่ยังต้องทำ
@@ -2410,6 +2424,153 @@ function wireGoods(){
     catch(e){ toast('err',e.message||'ไม่สำเร็จ'); $('gd_save').textContent=GD_EDIT?'อัปเดต':'บันทึก'; }
   };
 }
+
+// ============ สอนงานพนักงานใหม่ (ติ๊กจากหน้างาน) ============   ★ 4 ธ.ค. 69
+//   ของเดิมติ๊กได้เฉพาะหน้า HR/ผจก. ซึ่งต้องมี PIN ผจก. ผู้ช่วย/หัวหน้าผลัดจึงติ๊กไม่ได้
+//   ทั้งที่เป็นคนสอนจริง · กติกาเดิมคงไว้: ผจก.ติ๊ก = ยืนยันเลย · คนอื่นติ๊ก = รอ ผจก.ยืนยัน
+let OJB=null, OJ1=null, OJ_SEL=null, OJ_LV=0, OJ_PHOTOS=[];
+const OJ_LVT={1:'ปรับปรุง',2:'ปฏิบัติได้ตามมาตรฐาน',3:'ปฏิบัติได้คล่องแคล่ว'};
+const OJ_LVC={1:['#fee2e2','#b91c1c'],2:['#dcfce7','#166534'],3:['#dbeafe','#1e40af']};
+async function refreshOjtBtn(){
+  const b=$('bOjt'); if(!b||!EMP) return;
+  let r=null; try{ r=await window.HR.ojtTeachBoard(EMP.emp_id); }catch(e){ b.style.display='none'; return; }
+  OJB=r;
+  const n=(r&&r.rows)?r.rows.length:0;
+  if(!r || !r.can_teach || !n){ b.style.display='none'; return; }
+  b.style.display='';
+  const left=r.rows.filter(x=>!x.taught_today).length;
+  $('bOjtN').innerHTML = left
+    ? '<span class="pill warn" style="font-size:11px">ยังไม่ได้สอนวันนี้ '+left+'</span>'
+    : '<span class="pill ok" style="font-size:11px">สอนครบวันนี้แล้ว</span>';
+  if(!b.dataset.wired){ b.dataset.wired='1'; b.onclick=openOjt; }
+}
+function openOjt(){
+  show('step_ojt');
+  $('oj_sub').textContent = (OJB&&OJB.role) ? ('คุณติ๊กในฐานะ '+OJB.role) : '';
+  renderOjtBoard();
+}
+async function renderOjtBoard(){
+  $('oj_body').innerHTML='<div class="card muted">กำลังโหลด…</div>';
+  let r=null; try{ r=await window.HR.ojtTeachBoard(EMP.emp_id); }catch(e){ $('oj_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
+  OJB=r;
+  if(!r.can_teach){ $('oj_body').innerHTML='<div class="card muted">ติ๊กผลสอนงานได้เฉพาะผู้จัดการร้าน ผู้ช่วยผู้จัดการร้าน และหัวหน้าผลัดของวันนั้น</div>'; return; }
+  if(!r.rows.length){ $('oj_body').innerHTML='<div class="card muted">สาขานี้ยังไม่มีพนักงานใหม่ที่กำลังสอนอยู่</div>'; return; }
+  let h='';
+  if(!r.is_mgr) h+='<div class="card" style="background:#fffbeb;border-color:#fde68a;color:#7c2d12;font-size:12.5px;line-height:1.6">'
+    +'<b>คุณติ๊กได้ แต่ผลจะขึ้นว่า "รอ ผจก.ยืนยัน"</b><div>ผู้จัดการร้านจะเห็นในหน้าสอนงานของ HR แล้วกดยืนยันให้ · การรับรองจบยังเป็นของผู้จัดการร้าน</div></div>';
+  h+=r.rows.map(x=>{
+    const pct=x.count? Math.round(x.done/x.count*100):0;
+    const late=x.days_left<0;
+    return '<div class="card" style="border-left:3px solid '+(x.taught_today?'#16a34a':(late?'#dc2626':'#e08a3c'))+'">'
+      +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><div style="font-weight:600;flex:1">'+esc(x.emp_name)+'</div>'
+      +(x.taught_today?'<span class="pill ok">สอนแล้ววันนี้</span>':'<span class="pill warn">ยังไม่ได้สอนวันนี้</span>')+'</div>'
+      +'<div class="muted" style="font-size:12.5px;line-height:1.7">ประเมินแล้ว '+x.done+'/'+x.count+' ข้อ ('+pct+'%)'
+      +(x.wait_confirm?(' · <span style="color:#b45309">รอ ผจก.ยืนยัน '+x.wait_confirm+' ข้อ</span>'):'')
+      +'<br>ครบกำหนด '+esc(beD(x.due_date))+' '+(late?('<b style="color:#b91c1c">เลยมาแล้ว '+Math.abs(x.days_left)+' วัน</b>'):('<b>เหลือ '+x.days_left+' วัน</b>'))
+      +(x.trainer_name?('<br>ผู้สอนหลัก: '+esc(x.trainer_name)):'')+'</div>'
+      +'<button class="btn btn-pri btn-sm" style="width:100%;margin-top:8px" data-ojopen="'+x.enroll_id+'">เปิดใบสอนงาน</button></div>';
+  }).join('');
+  $('oj_body').innerHTML=h;
+  $('oj_body').querySelectorAll('[data-ojopen]').forEach(b=>b.onclick=()=>openOjt1(Number(b.dataset.ojopen)));
+}
+function beD(d){ try{ return new Date(d+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'}); }catch(e){ return String(d||''); } }
+async function openOjt1(id){
+  show('step_ojt1');
+  $('oj1_body').innerHTML='<div class="card muted">กำลังโหลด…</div>';
+  let r=null; try{ r=await window.HR.ojtTeachGet(EMP.emp_id, id); }catch(e){ $('oj1_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
+  OJ1=r;
+  $('oj1_nm').textContent=r.en.emp_name;
+  $('oj1_sub').textContent='ประเมินแล้ว '+r.done+'/'+r.count+' ข้อ · ครบกำหนด '+beD(r.en.due_date);
+  let h='';
+  if(r.plan_total) h+='<div class="card" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;line-height:1.6">'
+    +'<div style="font-weight:700;font-size:13.5px">แผนวันที่ '+r.plan_day+'/'+r.plan_total+(r.plan_title?(' — '+esc(r.plan_title)):'')+'</div>'
+    +(r.plan_rest?'<div style="font-size:12.5px">วันหยุดตามตารางสอน</div>':'')
+    +(r.plan_review?'<div style="font-size:12.5px">วันประเมิน/ให้กำลังใจ</div>':'')
+    +((r.plan_topics||[]).length?('<div style="font-size:12.5px;margin-top:2px">'+r.plan_topics.map(x=>'• '+esc(x)).join('<br>')+'</div>'):'')
+    +'</div>';
+  const gs={};
+  (r.skills||[]).forEach(s=>{ const k=s.group_seq+'|'+s.group_name; (gs[k]=gs[k]||[]).push(s); });
+  Object.keys(gs).sort((a,b)=>Number(a.split('|')[0])-Number(b.split('|')[0])).forEach(k=>{
+    const list=gs[k], nm=k.split('|')[1]||'หัวข้ออื่น';
+    const nDone=list.filter(x=>x.mark).length;
+    h+='<h3 class="sec">'+esc(nm)+' <span class="pill '+(nDone===list.length?'ok':'muted2')+'" style="font-size:11px">'+nDone+'/'+list.length+'</span></h3>';
+    h+=list.map(s=>{
+      const m=s.mark, today=(r.today_seqs||[]).includes(s.seq);
+      const c=m?OJ_LVC[m.level]:null;
+      return '<div class="card" style="padding:11px 12px'+(today&&!m?';border:1.5px solid #3b82f6':'')+'">'
+        +'<div style="display:flex;gap:8px;align-items:flex-start">'
+        +'<div style="flex:1"><div style="font-weight:600;font-size:13.5px">'+s.seq+'. '+esc(s.title)+(today&&!m?' <span class="pill" style="background:#dbeafe;color:#1e40af;font-size:10.5px">แผนวันนี้</span>':'')+'</div>'
+        +(s.hint?('<div class="muted" style="font-size:12px;margin-top:2px">'+esc(s.hint)+'</div>'):'')+'</div></div>'
+        +(m?('<div style="margin-top:6px;font-size:12.5px;line-height:1.7">'
+            +'<span style="display:inline-block;padding:1px 9px;border-radius:999px;font-weight:700;background:'+c[0]+';color:'+c[1]+'">'+m.level+' · '+esc(m.level_text)+'</span>'
+            +(m.confirmed?'<span class="pill ok" style="margin-left:5px;font-size:11px">ผจก.ยืนยันแล้ว</span>':'<span class="pill warn" style="margin-left:5px;font-size:11px">รอ ผจก.ยืนยัน</span>')
+            +(m.attempt>1?('<span class="pill muted2" style="margin-left:5px;font-size:11px">ครั้งที่ '+m.attempt+'</span>'):'')
+            +'<div class="muted">'+esc(beD(m.taught_on))+' · โดย '+esc(m.by||'—')+(m.acked?' · พนักงานรับทราบแล้ว':'')+'</div>'
+            +(m.note?('<div style="white-space:pre-wrap">'+esc(m.note)+'</div>'):'')
+            +'</div>'):'')
+        +(r.can_teach&&r.en.status!=='certified'?('<button class="btn '+(m?'btn-sec':'btn-pri')+' btn-sm" style="width:100%;margin-top:8px" data-ojmk="'+s.id+'">'+(m?'ประเมินใหม่':'ติ๊กผลสอน')+'</button>'):'')
+        +'</div>';
+    }).join('');
+  });
+  $('oj1_body').innerHTML=h;
+  $('oj1_body').querySelectorAll('[data-ojmk]').forEach(b=>b.onclick=()=>ojOpenDlg(Number(b.dataset.ojmk)));
+}
+function ojOpenDlg(skillId){
+  const s=(OJ1.skills||[]).find(x=>x.id===skillId); if(!s) return;
+  OJ_SEL=s; OJ_LV=s.mark?s.mark.level:0; OJ_PHOTOS=[];
+  ojEnsureDlg();
+  $('ojd_title').textContent=s.seq+'. '+s.title;
+  $('ojd_note').value=s.mark?(s.mark.note||''):'';
+  ojPaintLv();
+  $('ojd_bar').innerHTML='';
+  $('ojDlg').style.display='flex';
+}
+function ojEnsureDlg(){
+  if($('ojDlg')) return;
+  const o=document.createElement('div'); o.id='ojDlg';
+  o.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9000;display:none;align-items:flex-end;justify-content:center';
+  o.innerHTML='<div style="background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:520px;max-height:88vh;overflow:auto;padding:16px">'
+    +'<div style="font-weight:700;font-size:15px;margin-bottom:3px" id="ojd_title">—</div>'
+    +'<div class="muted" style="font-size:12.5px;margin-bottom:10px">เลือกระดับความสามารถที่พนักงานทำได้จริงตอนนี้</div>'
+    +'<div id="ojd_lv" style="display:flex;flex-direction:column;gap:7px"></div>'
+    +'<textarea id="ojd_note" placeholder="บันทึกสิ่งที่สอน / สิ่งที่ต้องฝึกต่อ (ถ้ามี)" style="width:100%;box-sizing:border-box;margin-top:10px;padding:9px 11px;border:1.5px solid #e2e8f0;border-radius:9px;font:inherit;font-size:14px;min-height:60px"></textarea>'
+    +'<div style="display:flex;gap:6px;margin-top:8px;align-items:center">'
+      +'<label class="btn btn-sec btn-sm" style="cursor:pointer"><svg class="ei" viewBox="0 0 24 24"><path d="M14.5 4h-5L8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg> แนบรูป<input type="file" accept="image/*" multiple id="ojd_file" style="display:none"></label>'
+      +'<div id="ojd_bar" style="display:flex;gap:5px;flex-wrap:wrap"></div></div>'
+    +'<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-sec" id="ojd_cancel" style="flex:1">ยกเลิก</button><button class="btn btn-pri" id="ojd_save" style="flex:2">บันทึกผล</button></div></div>';
+  document.body.appendChild(o);
+  $('ojd_cancel').onclick=()=>{ o.style.display='none'; };
+  $('ojd_file').onchange=e=>{ const fs=[...(e.target.files||[])]; Promise.all(fs.map(f=>resizeFile(f))).then(us=>{ us.filter(Boolean).forEach(u=>OJ_PHOTOS.push(u)); ojPaintBar(); }); e.target.value=''; };
+  $('ojd_save').onclick=ojSave;
+}
+function ojPaintLv(){
+  $('ojd_lv').innerHTML=[1,2,3].map(n=>{
+    const on=OJ_LV===n, c=OJ_LVC[n];
+    return '<button type="button" data-ojlv="'+n+'" style="text-align:left;padding:10px 12px;border-radius:11px;border:2px solid '+(on?c[1]:'#e2e8f0')+';background:'+(on?c[0]:'#fff')+';font:inherit;cursor:pointer">'
+      +'<b style="color:'+(on?c[1]:'#0f172a')+'">ระดับ '+n+' — '+OJ_LVT[n]+'</b></button>';
+  }).join('');
+  $('ojd_lv').querySelectorAll('[data-ojlv]').forEach(b=>b.onclick=()=>{ OJ_LV=Number(b.dataset.ojlv); ojPaintLv(); });
+}
+function ojPaintBar(){
+  $('ojd_bar').innerHTML=OJ_PHOTOS.map((u,i)=>'<span style="position:relative;display:inline-block"><img src="'+u+'" style="width:46px;height:46px;object-fit:cover;border-radius:7px;display:block"><button type="button" data-ojrm="'+i+'" style="position:absolute;top:-6px;right:-6px;background:#dc2626;color:#fff;border:0;border-radius:50%;width:19px;height:19px;font-size:11px;cursor:pointer">×</button></span>').join('');
+  $('ojd_bar').querySelectorAll('[data-ojrm]').forEach(b=>b.onclick=()=>{ OJ_PHOTOS.splice(Number(b.dataset.ojrm),1); ojPaintBar(); });
+}
+async function ojSave(){
+  if(!OJ_SEL) return;
+  if(!OJ_LV){ toast('err','เลือกระดับความสามารถ 1 / 2 / 3 ก่อน'); return; }
+  const btn=$('ojd_save'); btn.disabled=true; btn.textContent='กำลังบันทึก…';
+  try{
+    const r=await window.HR.ojtTeachMark({ empId:EMP.emp_id, enroll_id:OJ1.en.id, skill_id:OJ_SEL.id,
+      level:OJ_LV, note:$('ojd_note').value.trim(), photos:OJ_PHOTOS });
+    toast('ok', r.need_confirm?'บันทึกแล้ว — รอ ผจก.ยืนยัน':'บันทึกแล้ว');
+    $('ojDlg').style.display='none';
+    await openOjt1(OJ1.en.id);
+    refreshOjtBtn();
+  }catch(e){ toast('err', e.message||'บันทึกไม่สำเร็จ'); }
+  btn.disabled=false; btn.textContent='บันทึกผล';
+}
+if($('oj_back'))  $('oj_back').onclick=()=>{ show('step_menu'); refreshOjtBtn(); };
+if($('oj1_back')) $('oj1_back').onclick=()=>{ show('step_ojt'); renderOjtBoard(); };
 
 // ============ รายงานรับส่งผลัด ============
 function todayStr(){ return new Date(Date.now()+7*3600*1000).toISOString().slice(0,10); }
