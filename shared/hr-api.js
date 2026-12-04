@@ -479,6 +479,7 @@
         case 'hr_closed_ack':        return await hrClosedAck(p);
         case 'hr_shift_submits':     return await hrShiftSubmits(p);
         case 'hr_shift_daylog':      return await hrShiftDayLog(p);
+        case 'hr_task_proxy_submit': return await hrTaskProxySubmit(p);
         case 'hr_checkout_override': return await hrCheckoutOverride(p);
         case 'hr_checkout_override_list': return await hrCheckoutOverrideList(p);
         case 'hr_checkout_override_report': return await hrCheckoutOverrideReport(p.data, p);
@@ -7545,7 +7546,9 @@
           if (!applies(p.branch, p.group, x)) return;
           unassigned.push({ branch_id: p.branch, shift_id: p.group, task_def_id: x.id,
             title: x.title || '', step: x.step != null ? Number(x.step) : 0,
-            def_sort: x.sort != null ? Number(x.sort) : 9999 });
+            def_sort: x.sort != null ? Number(x.sort) : 9999,
+            // ★ 4 ธ.ค. 69 — ส่งธงมาด้วย เพื่อให้หน้า HR รู้ว่าใบนี้เป็นงาน ผจก. และต้องแนบรูปกี่รูป
+            mgr_owner: !!x.mgr_owner, min_photos: Number(x.min_photos || 0) || (x.require_photo ? 1 : 0) });
         });
       });
     } catch (e) { /* คำนวณไม่ได้ก็ไม่ควรทำให้หน้าตรวจล่ม — แค่ไม่มีธง "ยังไม่มอบ" */ }
@@ -8531,6 +8534,92 @@
     return { ok: true, date: day, branch, rows: data || [] };
   }
 
+  // ★ 4 ธ.ค. 69 — "ทำแทน": เจ้าของร้าน/สำนักงาน ส่งงานในกะแทนคนที่ไม่อยู่
+  //   ปัญหาเดิม: งานที่ติ๊ก "ผจก. รับผิดชอบ" ระบบมอบให้ ผจก. เฉพาะวันที่ ผจก. อยู่ในตารางเวร
+  //              วันที่ ผจก. หยุด งานจะไม่ถูกสร้างเลย → นับเป็นงานค้าง → หัวหน้าผลัดส่งผลัดไม่ได้
+  //              และหน้า HR มอบหมาย/ตรวจได้ แต่ "ส่งงาน" แทนไม่ได้
+  //   ของใหม่: ส่งแทนได้จากหน้า HR โดยยังบันทึกว่าใครลงมือจริง (proxy_*) ไม่สวมสิทธิ์กัน
+  //   ต้องรัน supabase/task_proxy.sql ก่อน
+  async function hrTaskProxySubmit(p) {
+    p = p || {};
+    const branch = String(p.branch_id || '').trim();
+    const shift = String(p.shift_id || '').trim();
+    const defId = Number(p.task_def_id || 0) || null;
+    const wd = String(p.work_date || '') || bkkToday();
+    if (!branch || !shift) return { ok: false, error: 'ไม่ระบุสาขาหรือกะ' };
+    if (!defId) return { ok: false, error: 'ไม่ระบุงาน' };
+    if (wd > bkkToday()) return { ok: false, error: 'ส่งงานล่วงหน้าไม่ได้' };
+    const role = (p.role === 'owner') ? 'owner' : 'hr';
+    const actorName = String(p.actor_name || '').trim() || (role === 'owner' ? 'เจ้าของร้าน' : 'สำนักงาน (HR)');
+    const actorEmp = String(p.actor_emp || '').trim() || null;
+    const note = String(p.note || '').trim();
+
+    const { data: def } = await sb().from('task_defs').select('id,title,min_photos,require_photo').eq('id', defId).maybeSingle();
+    if (!def) return { ok: false, error: 'ไม่พบงานนี้' };
+    const needPhotos = Number(def.min_photos || 0) || (def.require_photo ? 1 : 0);
+
+    // ส่งผลัดไปแล้วห้ามแก้ย้อน — ไม่งั้นตัวเลขในรายงานที่ส่งเข้าไลน์จะไม่ตรงกับของจริง
+    const { data: sub } = await sb().from('shift_submits').select('id,submitted_at')
+      .eq('branch_id', branch).eq('work_date', wd).eq('shift_id', shift).maybeSingle();
+    if (sub) return { ok: false, error: 'กะนี้กดส่งผลัดไปแล้ว (' + String(sub.submitted_at || '').slice(0, 16).replace('T', ' ') + ') — แก้ย้อนหลังไม่ได้' };
+
+    const { data: existing } = await sb().from('task_assignments').select('*')
+      .eq('branch_id', branch).eq('work_date', wd).eq('shift_id', shift).eq('task_def_id', defId)
+      .order('id', { ascending: false }).limit(1);
+    const cur = (existing && existing[0]) || null;
+    if (cur && (cur.status === 'submitted' || cur.status === 'approved'))
+      return { ok: false, error: 'งานนี้ส่งไปแล้ว' + (cur.emp_name ? (' โดย ' + cur.emp_name) : '') };
+
+    const photos = await _uploadMany('proxy/' + branch + '/' + wd + '_' + defId, p.photos);
+    if (needPhotos && photos.length < needPhotos)
+      return { ok: false, error: 'งานนี้ต้องแนบรูปอย่างน้อย ' + needPhotos + ' รูป (แนบมา ' + photos.length + ')' };
+    if (!photos.length && !note) return { ok: false, error: 'แนบรูปหรือพิมพ์หมายเหตุอย่างน้อยอย่างใดอย่างหนึ่ง' };
+
+    const nowIso = new Date().toISOString();
+    const patch = {
+      status: 'submitted', submitted_at: nowIso,
+      photos: photos.length ? photos : null,
+      photo_url: photos.length ? photos[0] : null,
+      emp_note: note || null,
+      proxy_by: actorEmp, proxy_by_name: actorName, proxy_role: role, proxy_at: nowIso,
+      // ส่งแทนแล้วถือว่าเริ่มรอบตรวจใหม่ — ล้างร่องรอยการตีกลับรอบก่อนของใบเดิม
+      reviewer: null, review_note: null, reviewed_at: null, review_markup: null,
+      fix_emp: null, fix_emp_name: null, fix_shift_id: null, fix_assigned_at: null, fix_done_at: null,
+      closed_reason: null, closed_by: null, closed_by_name: null, closed_at: null,
+    };
+
+    let rowId = cur ? cur.id : null;
+    if (cur) {
+      const { error } = await sb().from('task_assignments').update(patch).eq('id', cur.id);
+      if (error) throw error;
+    } else {
+      // ยังไม่มีใบงาน (ผจก. ไม่อยู่ในตารางเวรวันนั้น) → สร้างใบใหม่
+      // ผู้รับผิดชอบ = ผจก. ของสาขานั้น ถ้าหาไม่ได้จึงใช้ผู้ลงมือแทน
+      let ownerEmp = null, ownerName = null;
+      try {
+        const { data: mg } = await sb().from('employees').select('emp_id,name,nickname')
+          .eq('branch_id', branch).eq('active', true).eq('is_manager', true).order('emp_id').limit(1);
+        if (mg && mg[0]) { ownerEmp = mg[0].emp_id; ownerName = mg[0].nickname || mg[0].name; }
+      } catch (e) { /* ยังไม่มีคอลัมน์ is_manager ก็ปล่อยให้ตกไปใช้ผู้ลงมือ */ }
+      if (!ownerEmp) { ownerEmp = actorEmp; ownerName = actorName; }
+      if (!ownerEmp) return { ok: false, error: 'สาขานี้ยังไม่มี ผจก. ที่ใช้งานอยู่ — ระบุรหัสผู้ลงมือ (actor_emp) ก่อน' };
+      const ins = Object.assign({
+        work_date: wd, branch_id: branch, shift_id: shift, task_def_id: def.id, title: def.title,
+        require_photo: needPhotos > 0, emp_id: ownerEmp, emp_name: ownerName,
+      }, patch);
+      const { data: made, error } = await sb().from('task_assignments').insert(ins).select('id').maybeSingle();
+      if (error) throw error;
+      rowId = made ? made.id : null;
+    }
+
+    const roleTh = role === 'owner' ? 'เจ้าของร้าน' : 'สำนักงาน (HR)';
+    if (rowId) await taskFlowLog({ id: rowId, branch_id: branch, work_date: wd }, 'proxy_submit',
+      { emp: actorEmp, name: actorName, role, shift,
+        note: 'ส่งแทนโดย' + roleTh + (note ? (' · ' + note) : '') });
+    await logAct('ทำงานแทน (' + roleTh + ')', actorEmp, def.title + ' · สาขา ' + branch + ' · กะ ' + shift + ' · ' + wd + (note ? (' · ' + note) : ''));
+    return { ok: true, id: rowId, photos: photos.length, title: def.title };
+  }
+
   // ★ 4 ธ.ค. 69 — "ไล่ตามวัน" ของงานรับส่งผลัด
   //   ของเดิมดูได้ทีละวัน และบอกแค่ยอดรวม → ย้อนดูไม่ได้ว่าวันไหนกะไหนใครทำอะไรไปแล้ว อะไรยังไม่ได้ส่ง
   //   ตัวนี้ไล่ย้อนหลังเป็นช่วงวัน แยกเป็นวัน → กะ พร้อมรายชื่องานที่ยังไม่ได้ส่ง และหัวข้อที่มักพลาด
@@ -8540,7 +8629,7 @@
     const days = Math.max(1, Math.min(60, Number((p && p.days) || 14)));
     const start = addDays(end, -(days - 1));
     let qA = sb().from('task_assignments')
-      .select('id,work_date,shift_id,branch_id,task_def_id,title,emp_id,emp_name,status,submitted_at,reviewed_at,reviewer,review_note,review_markup,sent_back_count,closed_reason')
+      .select('id,work_date,shift_id,branch_id,task_def_id,title,emp_id,emp_name,status,submitted_at,reviewed_at,reviewer,review_note,review_markup,sent_back_count,closed_reason,proxy_by_name,proxy_role')
       .gte('work_date', start).lte('work_date', end).order('work_date', { ascending: false }).limit(5000);
     let qS = sb().from('shift_submits').select('*').gte('work_date', start).lte('work_date', end);
     let qL = sb().from('shift_leads').select('work_date,branch_id,shift_id,emp_id,emp_name').gte('work_date', start).lte('work_date', end);
@@ -8600,6 +8689,9 @@
         backs: items.filter(a => st(a) === 'sent_back').map(a => ({ title: a.title || '', note: a.review_note || '', by: a.reviewer || '' })),
         notes: items.filter(a => String(a.review_note || '').trim() || (Array.isArray(a.review_markup) && a.review_markup.length))
           .map(a => ({ title: a.title || '', status: st(a), note: a.review_note || '', by: a.reviewer || '', markup: Array.isArray(a.review_markup) ? a.review_markup : [] })),
+        // ★ งานที่เจ้าของร้าน/สำนักงานลงมือส่งแทน — ต้องเห็นในบันทึกไล่ตามวันด้วย
+        proxies: items.filter(a => a.proxy_by_name)
+          .map(a => ({ title: a.title || '', by: a.proxy_by_name || '', role: a.proxy_role || '', emp_name: a.emp_name || '' })),
       };
     }).sort((x, y) => (x.work_date < y.work_date ? 1 : x.work_date > y.work_date ? -1 : 0)
       || String(x.branch_name).localeCompare(String(y.branch_name), 'th')
