@@ -1030,6 +1030,15 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   </div>
 </div>
 
+<!-- ★ 4 ธ.ค. 69 — ทำแทน: เจ้าของร้าน/สำนักงาน ส่งงานแทนคนที่ไม่อยู่ -->
+<div class="overlay" id="prxOverlay">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-h"><h2 id="prx_title" style="font-size:16px">ทำแทน</h2><button class="close" id="prxClose">×</button></div>
+    <div class="modal-b" id="prx_body"></div>
+    <div class="modal-f"><button class="btn btn-sec" id="prxCancel">ยกเลิก</button><button class="btn btn-pri" id="prxSubmit">ส่งงานแทน</button></div>
+  </div>
+</div>
+
 <!-- ★ 3 ธ.ค. 69 — สอนงานพนักงานใหม่ (OJT 30 วัน) -->
 <div id="view_ojt" class="container" style="display:none">
   <div class="toolbar" style="margin-bottom:10px;flex-wrap:wrap;gap:8px">
@@ -25356,6 +25365,8 @@ function renderDayLog(){
         +'<b>ยังไม่ได้ส่ง:</b> '+x.undone.map(t=>esc(t)).join(' · ')+'</div>';
       if((x.closed||[]).length) c+='<div style="font-size:12px;color:var(--muted);margin-top:5px;line-height:1.7">ปิดงาน (ทำไม่ได้): '
         +x.closed.map(t=>esc(t.title)+(t.reason?(' — '+esc(t.reason)):'')).join(' · ')+'</div>';
+      if((x.proxies||[]).length) c+='<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:8px;padding:6px 9px;margin-top:6px;font-size:12.5px;color:#5b21b6;line-height:1.7">'
+        +'<b>⤴ งานที่ส่งแทน</b> '+x.proxies.map(q=>esc(q.title)+' — โดย '+esc(q.by)+(q.emp_name?(' (แทน '+esc(q.emp_name)+')'):'')).join(' · ')+'</div>';
       if((x.notes||[]).length) c+='<div style="margin-top:7px;border-top:1px dashed var(--line);padding-top:6px">'
         +x.notes.map(n=>'<div style="font-size:12.5px;line-height:1.7;color:'+(n.status==='sent_back'?'#b91c1c':'#b45309')+'">'
           +(n.status==='sent_back'?'⤴':'✎')+' <b>'+esc(n.title)+'</b>'+(n.note?(' — '+esc(n.note)):'')+(n.by?('<span style="color:var(--muted)"> · '+esc(n.by)+'</span>'):'')
@@ -26011,7 +26022,9 @@ async function loadTaskList(){
     return '<div style="padding:12px 2px;border-bottom:1px solid var(--line)">'
       +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-weight:600;flex:1;min-width:150px">'+esc(t.title)+(t.require_photo?' <svg class="ei" viewBox="0 0 24 24"><path d="M14.5 4h-5L8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg>':'')+'</span>'+stP(t.status)+actions+aiBtn+' <button class="btn btn-danger btn-sm" data-tdel="'+t.id+'" title="ลบงานนี้ (ลงผิด/ซ้ำ)"><svg class="ei" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg></button></div>'
       +'<div style="font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.8">'
-        +'<svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> ผู้ทำ: <b style="color:var(--txt)">'+esc(t.emp_name||t.emp_id||'—')+'</b><br>'
+        +'<svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> ผู้ทำ: <b style="color:var(--txt)">'+esc(t.emp_name||t.emp_id||'—')+'</b>'
+        /* ★ 4 ธ.ค. 69 — งานที่เจ้าของ/สำนักงานส่งแทน — บอกให้ชัด ไม่ให้อ่านเหมือนเจ้าตัวทำเอง */
+        +(t.proxy_by_name?(' <span style="display:inline-block;background:#f5f3ff;border:1px solid #ddd6fe;color:#5b21b6;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700">⤴ ส่งแทนโดย '+esc(t.proxy_by_name)+'</span>'):'')+'<br>'
         +'<svg class="ei" viewBox="0 0 24 24"><path d="M12 21V9"/><path d="M7 13l5-4 5 4"/><path d="M4 4h16"/></svg> ส่งงาน: '+fmtDT(t.submitted_at)+'<br>'
         +'<svg class="ei" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg> ตรวจโดย: '+esc(t.reviewer||'— (ยังไม่ตรวจ)')+(t.reviewed_at?(' · เวลา '+fmtDT(t.reviewed_at)):'')
         +(t.sent_back_count>0?(' · ⤴ เคยตีกลับ '+t.sent_back_count+' ครั้ง'):'')
@@ -26045,12 +26058,18 @@ async function loadTaskList(){
     return out;
   };
   // รายชื่องานที่ยังไม่มอบ — แสดงใต้หัวหมวด เพื่อให้รู้ว่าต้องไปมอบงานอะไรบ้าง
-  const tkUnasgList=(list)=>{
+  // ★ 4 ธ.ค. 69 — งานที่ยังไม่มีคนถือ กด "ทำแทน" ส่งเองได้เลย — กันผลัดค้างเพราะ ผจก. หยุด
+  const tkUnasgList=(list,bid,sid)=>{
     if(!list.length) return '';
     return '<div style="margin:6px 0 2px;padding:8px 11px;background:#f5f3ff;border:1px solid #ddd6fe;'
       +'border-radius:9px;font-size:12px;color:#5b21b6;line-height:1.75">'
-      +'<b>ยังไม่ได้มอบให้ใคร '+list.length+' งาน</b><br>'
-      +list.slice().sort(tkSortIn).map(u=>'• '+esc(u.title||'')).join('<br>')
+      +'<b>ยังไม่ได้มอบให้ใคร '+list.length+' งาน</b>'
+      +'<div style="font-size:11.5px;color:#6d28d9;margin:1px 0 5px">ระบบนับเป็นงานค้าง — หัวหน้าผลัดกดส่งผลัดไม่ได้จนกว่าจะส่งหรือปิดงาน</div>'
+      +list.slice().sort(tkSortIn).map(u=>'<div style="display:flex;gap:7px;align-items:center;padding:2px 0">'
+        +'<span style="flex:1">• '+esc(u.title||'')+(u.mgr_owner?' <span style="font-size:10.5px;background:#ede9fe;border:1px solid #ddd6fe;border-radius:999px;padding:0 6px;font-weight:700">งาน ผจก.</span>':'')
+        +(u.min_photos>0?' <span style="font-size:10.5px;color:#6d28d9">รูป '+u.min_photos+'</span>':'')+'</span>'
+        +'<button class="btn btn-sec btn-sm" style="flex:none" data-prx="'+u.task_def_id+'" data-prxbr="'+esc(bid||u.branch_id||'')+'" data-prxsh="'+esc(sid||u.shift_id||'')+'" data-prxmin="'+(u.min_photos||0)+'" data-prxtitle="'+esc(u.title||'')+'">ทำแทน</button>'
+        +'</div>').join('')
       +'</div>';
   };
   const tkStepBlocks=(list,bid,sid)=>{
@@ -26080,7 +26099,7 @@ async function loadTaskList(){
           +'<svg class="ei tkcv" viewBox="0 0 24 24" style="flex:none;transition:transform .15s'+(col?';transform:rotate(-90deg)':'')+'"><path d="M6 9l6 6 6-6"/></svg>'
         +'</div>'
         +'<div data-tkstepbody="1"'+(col?' style="display:none"':'')+'>'
-          +tkUnasgList(uItems)+items.map(oneTask).join('')+'</div>'
+          +tkUnasgList(uItems,bid,sid)+items.map(oneTask).join('')+'</div>'
       +'</div>';
     }).join('');
   };
@@ -26114,6 +26133,9 @@ async function loadTaskList(){
   document.querySelectorAll('[data-tap]').forEach(b=>b.onclick=()=>taskReview(Number(b.dataset.tap),'approved'));
   document.querySelectorAll('[data-trb]').forEach(b=>b.onclick=()=>openMarkupEditor(tkmap[Number(b.dataset.trb)],'sent_back'));
   document.querySelectorAll('[data-tapc]').forEach(b=>b.onclick=()=>openMarkupEditor(tkmap[Number(b.dataset.tapc)],'approved'));
+  document.querySelectorAll('[data-prx]').forEach(b=>b.onclick=()=>openProxy({
+    task_def_id:Number(b.dataset.prx), branch_id:b.dataset.prxbr, shift_id:b.dataset.prxsh,
+    min_photos:Number(b.dataset.prxmin||0), title:b.dataset.prxtitle||'' }));
   document.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>taskDelete(Number(b.dataset.tdel)));
   document.querySelectorAll('[data-tkai]').forEach(b=>b.onclick=async()=>{
     const t=tkmap[b.dataset.tkai]||tkmap[Number(b.dataset.tkai)]; if(!t) return;
@@ -26193,6 +26215,58 @@ async function taskDelete(id){
   const r=await post({ action:'hr_task_delete', password:pwd, id });
   if(r.ok){ toast('ok','ลบงานแล้ว'); loadTaskList(); } else toast('err', r.error||'ลบไม่สำเร็จ');
 }
+
+// ================= ทำแทน: เจ้าของร้าน/สำนักงาน ส่งงานแทน =================
+//   ใช้เมื่องานของคนที่ไม่อยู่ (เช่น ผจก. หยุด) ค้างอยู่แล้วกันการส่งผลัด  ★ 4 ธ.ค. 69
+//   เก็บร่องรอยไว้ว่าใครลงมือจริง (proxy_*) — ช่อง "ผู้ทำ" ยังเป็นผู้รับผิดชอบเดิม
+let PRX=null, PRX_PHOTOS=[];
+function openProxy(t){
+  if(!t || !t.task_def_id){ toast('err','ไม่พบงาน'); return; }
+  PRX=t; PRX_PHOTOS=[];
+  const day=($('tk_date')&&$('tk_date').value)||bkkTodayStr();
+  const brName=((DATA.branches||[]).find(b=>String(b.branch_id)===String(t.branch_id))||{}).name||t.branch_id||'';
+  const shName=((DATA.shifts||[]).find(x=>String(x.shift_id)===String(t.shift_id))||{}).name||t.shift_id||'';
+  $('prx_title').textContent='ทำแทน: '+(t.title||'');
+  $('prx_body').innerHTML='<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:9px;padding:8px 10px;font-size:12.5px;color:#5b21b6;line-height:1.7;margin-bottom:9px">'
+    +'<b>'+esc(brName)+' · กะ'+esc(shName)+' · '+esc(beDate(day))+'</b>'
+    +'<div>งานนี้ยังไม่มีใครถือ — ส่งแทนแล้วระบบจะบันทึกว่าคุณเป็นคนส่ง และปลดล็อกการส่งผลัดให้</div></div>'
+    +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">'+(t.min_photos>0?('ต้องแนบรูปอย่างน้อย <b>'+t.min_photos+'</b> รูป'):'แนบรูปได้ตามต้องการ (ไม่บังคับ)')+'</div>'
+    +'<div id="prx_photobar" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>'
+    +'<div style="display:flex;gap:6px;margin-bottom:10px">'
+      +'<label class="btn btn-sec btn-sm" style="cursor:pointer"><svg class="ei" viewBox="0 0 24 24"><path d="M14.5 4h-5L8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg> ถ่าย<input type="file" accept="image/*" capture="environment" id="prx_cam" style="display:none"></label>'
+      +'<label class="btn btn-sec btn-sm" style="cursor:pointer"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M4 18l5-4 4 3 3-2 4 3"/></svg> เลือกรูป<input type="file" accept="image/*" multiple id="prx_file" style="display:none"></label>'
+    +'</div>'
+    +'<input id="prx_note" type="text" placeholder="หมายเหตุ — บอกด้วยว่าทำแทนเพราะอะไร" style="width:100%;padding:9px 11px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">';
+  $('prx_cam').onchange=e=>prxAddFiles(e.target);
+  $('prx_file').onchange=e=>prxAddFiles(e.target);
+  renderPrxBar();
+  $('prxOverlay').classList.add('show');
+}
+function prxAddFiles(input){ const files=[...(input.files||[])]; Promise.all(files.map(f=>spReadImg(f))).then(urls=>{ urls.forEach(u=>PRX_PHOTOS.push(u)); renderPrxBar(); }); input.value=''; }
+function renderPrxBar(){ const bar=$('prx_photobar'); if(!bar) return;
+  bar.innerHTML=PRX_PHOTOS.map((u,i)=>'<span style="position:relative;display:inline-block"><img src="'+u+'" style="width:52px;height:52px;object-fit:cover;border-radius:8px;display:block"><button type="button" onclick="prxRmPhoto('+i+')" style="position:absolute;top:-6px;right:-6px;background:#dc2626;color:#fff;border:0;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer">×</button></span>').join('')
+    ||'<span style="font-size:12px;color:var(--muted)">ยังไม่ได้แนบรูป</span>'; }
+function prxRmPhoto(i){ PRX_PHOTOS.splice(i,1); renderPrxBar(); }
+function closePrx(){ $('prxOverlay').classList.remove('show'); PRX=null; PRX_PHOTOS=[]; }
+async function prxSubmit(){
+  if(!PRX) return;
+  const note=(($('prx_note')||{}).value||'').trim();
+  if(PRX.min_photos>0 && PRX_PHOTOS.length<PRX.min_photos){ toast('err','งานนี้ต้องแนบรูปอย่างน้อย '+PRX.min_photos+' รูป'); return; }
+  if(!PRX_PHOTOS.length && !note){ toast('err','แนบรูปหรือพิมพ์หมายเหตุก่อน'); return; }
+  const btn=$('prxSubmit'); btn.disabled=true; btn.textContent='กำลังส่ง…';
+  const r=await post(Object.assign({ action:'hr_task_proxy_submit',
+    branch_id:PRX.branch_id, shift_id:PRX.shift_id, task_def_id:PRX.task_def_id,
+    work_date:(($('tk_date')&&$('tk_date').value)||bkkTodayStr()),
+    photos:PRX_PHOTOS, note, role:(MGR_MODE?'hr':'owner'),
+    actor_name:(MGR_MODE?('ผจก.'+(intaskReviewer()?(' · '+intaskReviewer()):'')):'เจ้าของร้าน'),
+    actor_emp:(MGR_MODE?MGR_EMP:'') }, authBody()));
+  btn.disabled=false; btn.textContent='ส่งงานแทน';
+  if(r&&r.ok){ toast('ok','ส่งงานแทนแล้ว — ผลัดส่งต่อได้'); closePrx(); loadTaskList(); }
+  else toast('err',(r&&r.error)||'ส่งไม่สำเร็จ');
+}
+if($('prxClose'))  $('prxClose').onclick=closePrx;
+if($('prxCancel')) $('prxCancel').onclick=closePrx;
+if($('prxSubmit')) $('prxSubmit').onclick=prxSubmit;
 
 // ================= เครื่องมือวาดชี้จุดบนรูป (ตอนตีงานกลับ) =================
 let MK=null;
