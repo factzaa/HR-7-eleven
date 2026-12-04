@@ -2641,6 +2641,8 @@
     return false;
   }
   // คืนรายชื่อ ผจก. ที่เข้าเวรวันนั้นที่สาขานั้น และกะทับกับผลัด group
+  // ตำแหน่งที่ "รักษาการแทน" ได้เมื่อวันนั้นไม่มี ผจก. ตัวจริงเข้าเวร   ★ 4 ธ.ค. 69
+  const _ACTING_MGR_POS = /ผู้ช่วยผู้จัดการ/;
   async function _mgrOnDuty(branch, workDate, group){
     if(!branch || !group) return [];
     try{
@@ -2652,21 +2654,42 @@
       const gSpan=_span(shById[group]); if(!gSpan) return [];
       const ids=[...new Set((scs||[]).map(r=>r.emp_id))];
       if(!ids.length) return [];
-      const {data:emps}=await sb.from(await _EMPT()).select('emp_id,name,nickname,is_manager,start_date,end_date')
-        .in('emp_id', ids).eq('active',true).eq('is_manager',true);
-      if(!emps||!emps.length) return [];
+      // ★ 4 ธ.ค. 69 — ดึง ผู้ช่วยผจก. มาด้วย (position) ไว้เป็นตัวสำรอง — is_manager ของเขายังเป็น false เหมือนเดิม
+      //   จึงไม่กระทบการนับวันทำงาน เงินเดือน คะแนนวินัย หรือด่านสแกนออกงาน
+      let emps=null;
+      try{
+        const r=await sb.from(await _EMPT()).select('emp_id,name,nickname,is_manager,position,start_date,end_date')
+          .in('emp_id', ids).eq('active',true);
+        if(!r.error) emps=r.data;
+      }catch(e){}
+      if(!emps){   // ฐานข้อมูลเก่าที่ยังไม่มีคอลัมน์ position → ถอยไปใช้แบบเดิม
+        const r2=await sb.from(await _EMPT()).select('emp_id,name,nickname,is_manager,start_date,end_date')
+          .in('emp_id', ids).eq('active',true).eq('is_manager',true);
+        emps=r2.data||[];
+      }
       // ★ 20 ก.ย. 69 — ตัด ผจก. ที่พ้นสภาพแล้วออกด้วย (active อย่างเดียวไม่พอ — หลายคนลาออกแล้วแต่ active ยัง true)
-      const isMgr={}; emps.filter(e => (!e.start_date || String(e.start_date) <= workDate)
-                                    && (!e.end_date   || String(e.end_date)   >= workDate))
-                          .forEach(e=>{ isMgr[e.emp_id]=e; });
-      const out=[], seen={};
-      (scs||[]).forEach(r=>{
-        const e=isMgr[r.emp_id]; if(!e || seen[r.emp_id]) return;
-        if(!_overlap(gSpan, _span(shById[r.shift_id]))) return;
-        seen[r.emp_id]=1;
-        out.push({ emp_id:e.emp_id, name:(e.nickname||e.name), is_mgr:true, shift_id:r.shift_id });
+      const onJob = (emps||[]).filter(e => (!e.start_date || String(e.start_date) <= workDate)
+                                        && (!e.end_date   || String(e.end_date)   >= workDate));
+      const real={}, acting={};
+      onJob.forEach(e=>{
+        if(e.is_manager===true) real[e.emp_id]=e;
+        else if(_ACTING_MGR_POS.test(String(e.position||''))) acting[e.emp_id]=e;
       });
-      return out;
+      const pickFrom=(pool,isReal)=>{
+        const out=[], seen={};
+        (scs||[]).forEach(r=>{
+          const e=pool[r.emp_id]; if(!e || seen[r.emp_id]) return;
+          if(!_overlap(gSpan, _span(shById[r.shift_id]))) return;
+          seen[r.emp_id]=1;
+          out.push({ emp_id:e.emp_id, name:(e.nickname||e.name), is_mgr:isReal, shift_id:r.shift_id,
+                     acting:!isReal, position:e.position||'' });
+        });
+        return out;
+      };
+      const mgrs=pickFrom(real,true);
+      if(mgrs.length) return mgrs;
+      // วันนี้ไม่มี ผจก. ตัวจริงเข้าเวร → ให้ผู้ช่วยรับไปก่อน งานจะได้ไม่ค้างจนกันส่งผลัด
+      return pickFrom(acting,false);
     }catch(e){ return []; }
   }
   // ★ ผลัดหลัก (เช้า/บ่าย/ดึก) ที่ช่วงเวลาทับกับกะของพนักงานคนนี้
@@ -2682,7 +2705,9 @@
       return mains.filter(m=> m.shift_id!==empShiftId && _overlap(mine, _span(m))).map(m=>m.shift_id);
     }catch(e){ return []; }
   }
+  const _LAST_MGR_PICK={};   // คนที่ระบบเลือกให้รับงาน ผจก. ของแต่ละ สาขา|วัน|กะ
   // งานที่ติ๊ก "ผจก. รับผิดชอบ" → มอบให้ ผจก. ของสาขานั้นอัตโนมัติ (ถ้ายังไม่มีคนถือ)
+  //   ★ 4 ธ.ค. 69 — วันที่ ผจก. ไม่เข้าเวร ผู้ช่วยผู้จัดการรับไปแทน (ดู _mgrOnDuty)
   async function _autoAssignMgr(defs, branch, workDate, group){
     try{
       const owned=(defs||[]).filter(d=>d && d.mgr_owner);
@@ -2690,6 +2715,7 @@
       const mgrs=await _mgrOnDuty(branch, workDate, group);
       if(!mgrs.length) return 0;
       const m=mgrs[0];
+      _LAST_MGR_PICK[branch+'|'+workDate+'|'+group]=m;   // ★ จำไว้ว่ารอบนี้ใครรับงาน ผจก. ไป และรับในฐานะตัวจริงหรือตัวสำรอง
       const ids=owned.map(d=>d.id);
       const {data:have}=await sb.from('task_assignments').select('task_def_id')
         .eq('branch_id',branch).eq('work_date',workDate).eq('shift_id',group).in('task_def_id',ids);
@@ -3149,6 +3175,13 @@
     const _af=await _autoDayFilter(defsR||[], emp, branch, today);
     const defs=_af.defs;
     try{ await _autoAssignMgr(defs, branch, today, shift); }catch(e){}   // ★ งานของ ผจก. → มอบอัตโนมัติ
+    // ★ 4 ธ.ค. 69 — วันที่ ผจก. ไม่เข้าเวร งาน ผจก. ตกมาอยู่กับผู้ช่วย — บอกเจ้าตัวให้รู้ว่าทำไมงานนี้มาหา
+    let actingMgr=null;
+    try{
+      const _pick=_LAST_MGR_PICK[(branch||'')+'|'+today+'|'+shift];
+      if(_pick && _pick.acting && String(_pick.emp_id)===String(emp.emp_id))
+        actingMgr={ position:_pick.position||'', shift_id:shift };
+    }catch(e){}
     let myShelves=[];
     if(defs.some(d=>String(d.link_kind||'')==='Shelf')){
       try{ const sh=await getMyShelves(emp.emp_id);
@@ -3270,6 +3303,7 @@
     }catch(e){}
     mine.forEach(a=>{ const p=prevReview[a.task_def_id]; if(p && a.status!=='approved') a._prev_review=p; });
     return { emp, shift, shift_name: shR.data?shR.data.name:shift, prev_reviews: prevReview,
+      acting_mgr: actingMgr,                                   // ★ วันนี้เรารับงาน ผจก. แทน (ผู้ช่วยผู้จัดการ)
       leader: leadR.data?{ emp_id:leadR.data.emp_id, name:leadR.data.emp_name }:null,
       mine, team: asg, prev_notes: prevNote,
       cross_shift: crossShift,   // ★ งานที่มอบข้ามกะ/ข้ามสาขามาให้
