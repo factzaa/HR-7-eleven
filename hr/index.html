@@ -2107,6 +2107,8 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
     <!-- ★ 14 พ.ย. 69 — ข้อความที่หัวหน้าผลัดฝากถึงผลัดถัดไป ดูย้อนหลังได้ -->
     <button class="shsub-b" type="button" data-hvpan="notes"><svg class="ei" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> ข้อความฝากผลัด <span id="sn_pend" class="shsub-badge" style="display:none">0</span></button>
     <button class="shsub-b" type="button" data-hvpan="ho"><svg class="ei" viewBox="0 0 24 24"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg> รับส่งผลัด</button>
+    <!-- ★ 4 ธ.ค. 69 — ไล่ตามวัน: วันไหน กะไหน ใครทำอะไรไปแล้ว อะไรยังไม่ได้ส่ง -->
+    <button class="shsub-b" type="button" data-hvpan="daylog"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/></svg> ไล่ตามวัน</button>
     <button class="shsub-b" type="button" data-hvpan="log"><svg class="ei" viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg> Log ย้อนหลัง</button>
   </div>
 
@@ -2173,6 +2175,17 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
   <div id="sn_sum" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 4px 10px"></div>
   <div id="sn_body"><div class="empty">กำลังโหลด…</div></div>
   </div><!-- /hvpan_notes -->
+
+  <div class="shpan" id="hvpan_daylog" style="display:none">
+  <div class="toolbar" style="flex-wrap:wrap;gap:8px"><h3 style="flex:1;font-size:15px;font-weight:600">ไล่ตามวัน — ใครทำอะไรไปแล้วบ้าง</h3>
+    <select id="dl_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></select>
+    <select id="dl_days" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"><option value="7">7 วัน</option><option value="14" selected>14 วัน</option><option value="30">30 วัน</option></select>
+    <input id="dl_end" type="date" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
+    <button class="btn btn-pri btn-sm" id="dl_go">ดู</button>
+  </div>
+  <div id="dl_sum" style="margin:0 4px 10px"></div>
+  <div id="dl_body"><div class="empty">กำลังโหลด…</div></div>
+  </div><!-- /hvpan_daylog -->
 
   <div class="shpan" id="hvpan_log" style="display:none">
   <div class="toolbar"><h3 style="flex:1; font-size:15px; font-weight:600">Log งาน (ตรวจสอบย้อนหลัง)</h3>
@@ -14621,7 +14634,9 @@ async function loadMtaskIntask(boxId){
       +(t.emp_note?'<div class="muted" style="font-size:12.5px;margin-top:2px"><svg class="ei" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M14 3v5h5"/><path d="M20 14l-5 5-3 .6.6-3z"/></svg> '+esc(t.emp_note)+'</div>':'')
       +((Number(t.pull_count)||0)?('<div style="font-size:12px;margin-top:3px;color:var(--orange)">↩ พนักงานดึงงานกลับมาแก้เอง '+(Number(t.pull_count)||0)+' ครั้ง'+(t.pulled_at?(' · ล่าสุด '+esc(fmtDT(t.pulled_at))):'')+'</div>'):'')
       +thumbs
-      +'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-pri btn-sm" data-iapprove="'+t.id+'">✓ ผ่าน</button><button class="btn btn-danger btn-sm" data-ireject="'+t.id+'">⤴ ตีกลับ / วาด</button><button class="btn btn-sec btn-sm" data-aihelp="'+t.id+'"><svg class="ei" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M3 12v3M21 12v3"/></svg> ให้ AI ช่วยดู</button></div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-pri btn-sm" data-iapprove="'+t.id+'">✓ ผ่าน</button><button class="btn btn-danger btn-sm" data-ireject="'+t.id+'">⤴ ตีกลับ / วาด</button>'
+      // ★ 4 ธ.ค. 69 — ผ่านแล้วแต่ฝากจุดที่ต้องปรับไว้ให้รอบหน้า (ไม่ตีกลับ)
+      +'<button class="btn btn-sec btn-sm" data-iapprovec="'+t.id+'" title="งานผ่าน แต่ฝากจุดที่ต้องปรับไว้ให้รอบหน้า">✓ ผ่าน + คอมเมนต์/วงจุด</button><button class="btn btn-sec btn-sm" data-aihelp="'+t.id+'"><svg class="ei" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M3 12v3M21 12v3"/></svg> ให้ AI ช่วยดู</button></div>'
       +'<div id="airx_'+t.id+'" style="font-size:12.5px;white-space:pre-wrap;line-height:1.65;margin-top:6px;color:var(--txt)"></div>'
       +'</div>';
   }).join('')+'</div>';
@@ -14631,6 +14646,7 @@ async function loadMtaskIntask(boxId){
   const tEl=$('itk_today_'+boxId); if(tEl) tEl.onclick=()=>{ INTASK_DATE=''; loadMtaskIntask(boxId); };
   box.querySelectorAll('[data-iapprove]').forEach(b=>b.onclick=async()=>{ if(!confirm('อนุมัติผ่านงานนี้? (ปิดงานเลย ไม่ต้องรอ HR)')) return; const r2=await post({ action:'hr_mgr_intask_review', password:pwd, id:b.dataset.iapprove, decision:'approved', reviewer:intaskReviewer() }); if(r2&&r2.ok){ toast('ok','อนุมัติผ่านแล้ว'); const _row=rows.find(x=>String(x.id)===String(b.dataset.iapprove)); mgrAllDoneCheck(MGR_MODE?MGR_BRANCH:(_row&&_row.branch_id)); loadMtaskIntask(boxId); loadMtaskFixing(boxId==='mdr_intask'?'mdr_fixing':'mt_fixing'); } else toast('err',(r2&&r2.error)||'ไม่สำเร็จ'); });
   box.querySelectorAll('[data-ireject]').forEach(b=>b.onclick=()=>{ const t=rows.find(x=>String(x.id)===b.dataset.ireject); if(t) intaskReject(t, boxId); });
+  box.querySelectorAll('[data-iapprovec]').forEach(b=>b.onclick=()=>{ const t=rows.find(x=>String(x.id)===b.dataset.iapprovec); if(t) intaskApproveNote(t, boxId); });
   box.querySelectorAll('[data-aihelp]').forEach(b=>b.onclick=async()=>{
     const t=rows.find(x=>String(x.id)===b.dataset.aihelp); if(!t) return;
     const photos=(Array.isArray(t.photos)&&t.photos.length)?t.photos:(t.photo_url?[t.photo_url]:[]);
@@ -14647,8 +14663,20 @@ async function intaskReject(t, boxId){
   const photos=(Array.isArray(t.photos)&&t.photos.length)?t.photos:(t.photo_url?[t.photo_url]:[]);
   const doReject=async(note,markup)=>{ const r=await post({ action:'hr_mgr_intask_review', password:pwd, id:t.id, decision:'sent_back', note:note||'', markup:markup||null, reviewer:intaskReviewer() }); if(r&&r.ok){ toast('ok', r.fix_to_checker?'ตีกลับแล้ว — มอบให้ผู้ที่ตรวจผ่านเป็นผู้แก้':'ตีกลับให้ผู้ส่งแก้แล้ว'); loadMtaskIntask(boxId); loadMtaskFixing(boxId==='mdr_intask'?'mdr_fixing':'mt_fixing'); } else toast('err',(r&&r.error)||'ไม่สำเร็จ'); };
   if(!photos.length){ const note=prompt('ระบุสิ่งที่ต้องแก้ (ตีกลับ):'); if(note===null) return; await doReject(note); return; }
-  await openMarkupEditor(t);
+  await openMarkupEditor(t,'sent_back');
   if(MK) MK.reviewFn=async(note,out)=>{ await doReject(note,out); };
+}
+// ★ 4 ธ.ค. 69 — ผจก. กดผ่าน แต่ฝากคอมเมนต์/วงจุดไว้ให้รอบหน้า (งานไม่ถูกตีกลับ)
+async function intaskApproveNote(t, boxId){
+  const photos=(Array.isArray(t.photos)&&t.photos.length)?t.photos:(t.photo_url?[t.photo_url]:[]);
+  const doOk=async(note,markup)=>{
+    const r=await post({ action:'hr_mgr_intask_review', password:pwd, id:t.id, decision:'approved', note:note||'', markup:markup||null, reviewer:intaskReviewer() });
+    if(r&&r.ok){ toast('ok','ผ่านแล้ว — ฝากคอมเมนต์ไว้ให้รอบหน้า'); mgrAllDoneCheck(MGR_MODE?MGR_BRANCH:(t.branch_id||'')); loadMtaskIntask(boxId); loadMtaskFixing(boxId==='mdr_intask'?'mdr_fixing':'mt_fixing'); }
+    else toast('err',(r&&r.error)||'ไม่สำเร็จ');
+  };
+  if(!photos.length){ const note=prompt('งานนี้ไม่มีรูปให้วง — พิมพ์สิ่งที่อยากให้ปรับรอบหน้า (ผ่านแล้ว ไม่ตีกลับ):'); if(note===null) return; if(!String(note).trim()){ toast('err','พิมพ์คอมเมนต์ก่อน'); return; } await doOk(note); return; }
+  await openMarkupEditor(t,'approved');
+  if(MK) MK.reviewFn=async(note,out)=>{ await doOk(note,out); };
 }
 let MD_BRANCH='';   // สาขาที่เลือกดูงานประจำวัน (โหมด HR)
 async function loadMdaily(){
@@ -14709,7 +14737,7 @@ function openMd(i){
 function mdAddFiles(input){ const files=[...(input.files||[])]; Promise.all(files.map(f=>spReadImg(f))).then(urls=>{ urls.forEach(u=>MD_PHOTOS.push(u)); renderMdPhotoBar(); }); input.value=''; }
 function renderMdPhotoBar(){ const bar=$('md_photobar'); if(!bar) return; bar.innerHTML=MD_PHOTOS.map((u,i)=>'<span style="position:relative;display:inline-block"><img src="'+u+'" style="width:52px;height:52px;object-fit:cover;border-radius:8px;display:block"><button type="button" onclick="mdDrawPhoto('+i+')" style="position:absolute;bottom:-4px;left:-4px;background:#2b3242;color:#fff;border:0;border-radius:50%;width:20px;height:20px;font-size:10px;cursor:pointer"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button type="button" onclick="mdRmPhoto('+i+')" style="position:absolute;top:-6px;right:-6px;background:#dc2626;color:#fff;border:0;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer">×</button></span>').join(''); }
 function mdRmPhoto(i){ MD_PHOTOS.splice(i,1); renderMdPhotoBar(); }
-function mdDrawPhoto(i){ const src=MD_PHOTOS[i]; if(!src) return; ensureMarkupUI(); MK={ task:{}, tool:'circle', cur:0, imgs:[{src, el:null, shapes:[]}], reviewFn:(n,o)=>{ if(o&&o[0]){ MD_PHOTOS[i]=o[0]; renderMdPhotoBar(); } } }; document.querySelectorAll('#mkOverlay [data-tool]').forEach(x=>x.classList.toggle('on',x.dataset.tool==='circle')); document.getElementById('mkNote').value=''; document.getElementById('mkOverlay').style.display='flex'; mkLoadCur(); }
+function mdDrawPhoto(i){ const src=MD_PHOTOS[i]; if(!src) return; ensureMarkupUI(); mkSetMode('sent_back'); MK={ task:{}, tool:'circle', cur:0, imgs:[{src, el:null, shapes:[]}], reviewFn:(n,o)=>{ if(o&&o[0]){ MD_PHOTOS[i]=o[0]; renderMdPhotoBar(); } } }; document.querySelectorAll('#mkOverlay [data-tool]').forEach(x=>x.classList.toggle('on',x.dataset.tool==='circle')); document.getElementById('mkNote').value=''; document.getElementById('mkOverlay').style.display='flex'; mkLoadCur(); }
 function mdDrawNew(){ if(MD_PHOTOS.length){ mdDrawPhoto(MD_PHOTOS.length-1); return; } MD_PHOTOS.push(mtBlankCanvas()); renderMdPhotoBar(); mdDrawPhoto(MD_PHOTOS.length-1); }
 function closeMd(){ $('mdOverlay').classList.remove('show'); MD_CUR=null; }
 $('mdClose') && ($('mdClose').onclick=closeMd);
@@ -25229,14 +25257,115 @@ async function loadTaskTab(){
   }
 }
 function handoverTab(name){
-  ['intask','byemp','assign','notes','ho','handover','log'].forEach(k=>{ const p=$('hvpan_'+k); if(p) p.style.display=(k===name)?'':'none'; });
+  ['intask','byemp','assign','notes','ho','handover','daylog','log'].forEach(k=>{ const p=$('hvpan_'+k); if(p) p.style.display=(k===name)?'':'none'; });
   document.querySelectorAll('#hvsub .shsub-b').forEach(b=>b.classList.toggle('on', b.dataset.hvpan===name));
   // ★ 11 ต.ค. 69 — โหลดข้อมูลรับส่งผลัดตอนเปิดแท็บ (เดิมมีแต่ฟังก์ชัน ไม่มีใครเรียก)
   if(name==='ho') loadHandover();
   if(name==='byemp') dyeInit();
   if(name==='notes') snInit();
+  if(name==='daylog') dlInit();
 }
 
+// ============================================================
+// ไล่ตามวัน — งานรับส่งผลัด                            ★ 4 ธ.ค. 69
+//   เดิมดูได้ทีละวันและบอกแค่ยอดรวม ย้อนดูไม่ได้ว่าวันไหนกะไหนใครทำอะไรไปแล้ว
+//   หน้านี้ไล่ย้อนหลังเป็นช่วงวัน แยกวัน → กะ บอกหัวหน้าผลัด เวลาส่งผลัด
+//   ใครส่งงานไปกี่ชิ้น งานที่ยังไม่ได้ส่งคืออะไร และคอมเมนต์ที่ผู้ตรวจฝากไว้
+// ============================================================
+let DL=null;
+function dlInit(){
+  if(!$('dl_end').value) $('dl_end').value=bkkTodayStr();
+  if($('dl_body').dataset.wired!=='1'){
+    $('dl_body').dataset.wired='1';
+    $('dl_go').onclick=loadDayLog;
+    $('dl_end').onchange=loadDayLog;
+    $('dl_days').onchange=loadDayLog;
+    $('dl_branch').onchange=loadDayLog;
+    const b=$('dl_branch');
+    if(MGR_MODE) b.style.display='none';
+    else b.innerHTML='<option value="">ทุกสาขา</option>'
+      +(DATA.branches||[]).map(x=>'<option value="'+esc(x.branch_id)+'">'+esc(x.name)+'</option>').join('');
+  }
+  loadDayLog();
+}
+async function loadDayLog(){
+  $('dl_body').innerHTML='<div class="empty">กำลังโหลด…</div>'; $('dl_sum').innerHTML='';
+  const r=await post(Object.assign({ action:'hr_shift_daylog',
+    end:$('dl_end').value||bkkTodayStr(), days:Number($('dl_days').value||14),
+    branch:(MGR_MODE?MGR_BRANCH:(($('dl_branch')||{}).value||'')) }, authBody()));
+  if(!r||!r.ok){ $('dl_body').innerHTML='<div class="empty">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>'; return; }
+  DL=r; renderDayLog();
+}
+function dlTime(t){ if(!t) return ''; try{ return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น.'; }catch(e){ return ''; } }
+function renderDayLog(){
+  const r=DL; if(!r) return;
+  // ---- สรุปหัวข้อที่มักพลาด ----
+  const bar=(list,label,color,field)=>{
+    if(!list.length) return '';
+    return '<div class="card" style="padding:11px 13px;flex:1;min-width:260px">'
+      +'<div style="font-weight:700;font-size:13.5px;margin-bottom:5px;color:'+color+'">'+label+'</div>'
+      +list.map(x=>'<div style="display:flex;gap:8px;font-size:12.5px;line-height:1.85"><span style="flex:1">'+esc(x.title)+'</span>'
+        +'<b style="color:'+color+';font-variant-numeric:tabular-nums">'+x[field]+'<span style="color:var(--muted);font-weight:500">/'+x.n+' ใบ</span></b></div>').join('')
+      +'</div>';
+  };
+  let sum='<div style="display:flex;gap:10px;flex-wrap:wrap">'
+    + bar(r.top_undone||[],'หัวข้อที่มักไม่ได้ส่ง','#b91c1c','todo')
+    + bar(r.top_back||[],'หัวข้อที่มักถูกตีกลับ','#b45309','back')
+    + '</div>';
+  if((r.no_submit||[]).length) sum+='<div class="card" style="padding:9px 12px;margin-top:9px;border-left:3px solid #dc2626;font-size:12.5px;line-height:1.7">'
+    +'<b style="color:#b91c1c">วันที่ไม่มีกะไหนกดส่งผลัดเลย ('+r.no_submit.length+' วัน)</b><div style="color:var(--muted)">'
+    +r.no_submit.map(d=>esc(beDate(d))).join(' · ')+'</div></div>';
+  $('dl_sum').innerHTML=sum;
+
+  if(!(r.rows||[]).length){ $('dl_body').innerHTML='<div class="empty">ช่วงวันที่เลือกยังไม่มีงานในกะ</div>'; return; }
+  // ---- ไล่ตามวัน ----
+  const pill=(txt,bg,fg)=>'<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:'+bg+';color:'+fg+'">'+txt+'</span>';
+  const byDay={}; r.rows.forEach(x=>{ (byDay[x.work_date]=byDay[x.work_date]||[]).push(x); });
+  const days=Object.keys(byDay).sort((a,b)=>a<b?1:-1);
+  let h='';
+  days.forEach(d=>{
+    const list=byDay[d];
+    const tOk=list.reduce((n,x)=>n+x.n_ok,0), tAll=list.reduce((n,x)=>n+x.n_total,0);
+    h+='<div style="margin:14px 4px 6px;display:flex;align-items:center;gap:9px;flex-wrap:wrap">'
+      +'<b style="font-size:14.5px">'+esc(beDate(d))+'</b>'
+      +pill('ผ่าน '+tOk+'/'+tAll+' งาน', tOk===tAll?'#ecfdf5':'#fffbeb', tOk===tAll?'#047857':'#92400e')
+      +'<span style="color:var(--muted);font-size:12px">'+list.length+' กะ</span></div>';
+    h+=list.map(x=>{
+      const done=x.n_total&&x.n_ok===x.n_total;
+      let c='<div class="card" style="padding:11px 13px;margin:0 4px 8px;border-left:3px solid '+(x.n_todo?'#dc2626':(x.n_back?'#e08a3c':(done?'#16a34a':'#94a3b8')))+'">';
+      c+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">'
+        +'<b style="font-size:13.5px">กะ'+esc(x.shift_name)+'</b>'
+        +(DL.branch?'':'<span style="color:var(--muted);font-size:12px">'+esc(x.branch_name)+'</span>')
+        +pill('ส่งงาน '+x.n_ok+'/'+x.n_total, done?'#ecfdf5':'#f1f5f9', done?'#047857':'#475569')
+        +(x.n_wait?pill('รอตรวจ '+x.n_wait,'#fef3c7','#92400e'):'')
+        +(x.n_back?pill('ตีกลับ '+x.n_back,'#fee2e2','#b91c1c'):'')
+        +(x.n_todo?pill('ยังไม่ส่ง '+x.n_todo,'#fee2e2','#b91c1c'):'')
+        +(x.n_closed?pill('ปิดงาน '+x.n_closed,'#f1f5f9','#475569'):'')
+        +'</div>';
+      c+='<div style="font-size:12.5px;color:var(--muted);line-height:1.8">'
+        +'หัวหน้าผลัด: <b style="color:var(--txt)">'+esc(x.leader?x.leader.name:'— ไม่มีใครรับเป็นหัวหน้าผลัด')+'</b>'
+        +' · ส่งผลัด: '+(x.submitted_at?('<b style="color:var(--txt)">'+esc(dlTime(x.submitted_at))+'</b>'+(x.submit_by?(' โดย '+esc(x.submit_by)):'')):'<b style="color:#b91c1c">ยังไม่กดส่งผลัด</b>')
+        +'</div>';
+      if(x.submit_note) c+='<div style="background:var(--orange-soft);border-radius:8px;padding:6px 9px;margin-top:6px;font-size:12.5px;white-space:pre-wrap">📝 ฝากถึงผลัดถัดไป: '+esc(x.submit_note)+'</div>';
+      if((x.people||[]).length) c+='<div style="font-size:12.5px;line-height:1.85;margin-top:6px">'
+        +x.people.map(p=>'<div><svg class="ei" viewBox="0 0 24 24" style="width:13px;height:13px;vertical-align:-2px"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> <b>'+esc(p.emp_name)+'</b> — ผ่าน '+p.ok+'/'+p.total
+          +(p.wait?' · รอตรวจ '+p.wait:'')+(p.back?' · <span style="color:#b91c1c">ตีกลับ '+p.back+'</span>':'')+(p.todo?' · <span style="color:#b91c1c">ยังไม่ส่ง '+p.todo+'</span>':'')
+          +(p.first?('<span style="color:var(--muted)"> · ส่งครั้งแรก '+esc(dlTime(p.first))+(p.last&&p.last!==p.first?(' ถึง '+esc(dlTime(p.last))):'')+'</span>'):'')
+          +'</div>').join('')+'</div>';
+      if((x.undone||[]).length) c+='<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:6px 9px;margin-top:6px;font-size:12.5px;color:#b91c1c;line-height:1.7">'
+        +'<b>ยังไม่ได้ส่ง:</b> '+x.undone.map(t=>esc(t)).join(' · ')+'</div>';
+      if((x.closed||[]).length) c+='<div style="font-size:12px;color:var(--muted);margin-top:5px;line-height:1.7">ปิดงาน (ทำไม่ได้): '
+        +x.closed.map(t=>esc(t.title)+(t.reason?(' — '+esc(t.reason)):'')).join(' · ')+'</div>';
+      if((x.notes||[]).length) c+='<div style="margin-top:7px;border-top:1px dashed var(--line);padding-top:6px">'
+        +x.notes.map(n=>'<div style="font-size:12.5px;line-height:1.7;color:'+(n.status==='sent_back'?'#b91c1c':'#b45309')+'">'
+          +(n.status==='sent_back'?'⤴':'✎')+' <b>'+esc(n.title)+'</b>'+(n.note?(' — '+esc(n.note)):'')+(n.by?('<span style="color:var(--muted)"> · '+esc(n.by)+'</span>'):'')
+          +((n.markup||[]).length?('<div style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 2px">'+n.markup.slice(0,4).map(u=>'<img src="'+esc(u)+'" onclick="lightbox(this)" style="width:52px;height:52px;object-fit:cover;border-radius:7px;cursor:zoom-in;border:2px solid #ef4444">').join('')+'</div>'):'')
+          +'</div>').join('')+'</div>';
+      return c+'</div>';
+    }).join('');
+  });
+  $('dl_body').innerHTML=h;
+}
 // ============================================================
 // ข้อความฝากถึงผลัดถัดไป                               ★ 14 พ.ย. 69
 //   หัวหน้าผลัดพิมพ์ไว้ตอนกดส่งผลัด — เดิมส่วนกลางเห็นได้เฉพาะของวันนี้
@@ -25874,8 +26003,10 @@ async function loadTaskList(){
     //   ใหม่: ผ่านแล้วก็ยังตีกลับให้แก้ได้ · ตีกลับผิดก็กดผ่านย้อนได้
     const _canPass = (t.status==='submitted' || t.status==='sent_back');
     const _canBack = (t.status==='submitted' || t.status==='approved');
+    // ★ 4 ธ.ค. 69 — ทางที่ 3: ผ่านเลย แต่ฝากคอมเมนต์/วงจุดไว้ให้รอบหน้า (ไม่ตีกลับ พนักงานไม่ต้องทำซ้ำ)
     const actions = (_canPass?' <button class="btn btn-pri btn-sm" data-tap="'+t.id+'">'+(t.status==='sent_back'?'ยกเลิกตีกลับ · ให้ผ่าน':'ผ่าน')+'</button>':'')
-      + (_canBack?' <button class="btn btn-warn btn-sm" data-trb="'+t.id+'">'+(t.status==='approved'?'ตีกลับให้แก้':'ตีกลับ')+'</button>':'');
+      + (_canBack?' <button class="btn btn-warn btn-sm" data-trb="'+t.id+'">'+(t.status==='approved'?'ตีกลับให้แก้':'ตีกลับ')+'</button>':'')
+      + ((_canPass||_canBack)?' <button class="btn btn-sec btn-sm" data-tapc="'+t.id+'" title="งานผ่าน แต่ฝากจุดที่ต้องปรับไว้ให้รอบหน้า">✓ ผ่าน + คอมเมนต์/วงจุด</button>':'');
     const aiBtn=ph.length?' <button class="btn btn-sec btn-sm" data-tkai="'+t.id+'"><svg class="ei" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M3 12v3M21 12v3"/></svg> AI ช่วยดู</button>':'';
     return '<div style="padding:12px 2px;border-bottom:1px solid var(--line)">'
       +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-weight:600;flex:1;min-width:150px">'+esc(t.title)+(t.require_photo?' <svg class="ei" viewBox="0 0 24 24"><path d="M14.5 4h-5L8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg>':'')+'</span>'+stP(t.status)+actions+aiBtn+' <button class="btn btn-danger btn-sm" data-tdel="'+t.id+'" title="ลบงานนี้ (ลงผิด/ซ้ำ)"><svg class="ei" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg></button></div>'
@@ -25981,7 +26112,8 @@ async function loadTaskList(){
   }).join('');
   const tkmap={}; rows.forEach(t=>{ tkmap[t.id]=t; });
   document.querySelectorAll('[data-tap]').forEach(b=>b.onclick=()=>taskReview(Number(b.dataset.tap),'approved'));
-  document.querySelectorAll('[data-trb]').forEach(b=>b.onclick=()=>openMarkupEditor(tkmap[Number(b.dataset.trb)]));
+  document.querySelectorAll('[data-trb]').forEach(b=>b.onclick=()=>openMarkupEditor(tkmap[Number(b.dataset.trb)],'sent_back'));
+  document.querySelectorAll('[data-tapc]').forEach(b=>b.onclick=()=>openMarkupEditor(tkmap[Number(b.dataset.tapc)],'approved'));
   document.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>taskDelete(Number(b.dataset.tdel)));
   document.querySelectorAll('[data-tkai]').forEach(b=>b.onclick=async()=>{
     const t=tkmap[b.dataset.tkai]||tkmap[Number(b.dataset.tkai)]; if(!t) return;
@@ -26054,7 +26186,7 @@ document.addEventListener('click', function(ev){
 });
 async function taskReview(id,status,note,markup){
   const r=await post({ action:'hr_task_review', password:pwd, id, status, note, markup });
-  if(r.ok){ toast('ok', status==='approved'?'อนุมัติแล้ว':'ตีกลับแล้ว'); loadTaskList(); } else toast('err', r.error||'ไม่สำเร็จ');
+  if(r.ok){ toast('ok', status==='approved' ? ((note||(markup&&markup.length))?'ผ่านแล้ว — ฝากคอมเมนต์ไว้ให้รอบหน้า':'อนุมัติแล้ว') : 'ตีกลับแล้ว'); loadTaskList(); } else toast('err', r.error||'ไม่สำเร็จ');
 }
 async function taskDelete(id){
   if(!confirm('ลบงานนี้ออกจากระบบถาวร?\n(ใช้กับงานที่ลงผิดวัน/ซ้ำ — ลบแล้วกู้คืนไม่ได้)')) return;
@@ -26129,17 +26261,39 @@ async function mkLoadCur(){
   }
   mkRedraw();
 }
-async function openMarkupEditor(t){
+// mode: 'sent_back' = ตีกลับให้แก้ · 'approved' = ผ่านแล้วแต่ฝากจุดที่ต้องปรับไว้ให้รอบหน้า   ★ 4 ธ.ค. 69
+async function openMarkupEditor(t, mode){
   if(!t){ toast('err','ไม่พบงาน'); return; }
+  mode = mode==='approved' ? 'approved' : 'sent_back';
   const photos=(Array.isArray(t.photos)&&t.photos.length)?t.photos:(t.photo_url?[t.photo_url]:[]);
-  if(!photos.length){ const note=prompt('งานนี้ไม่มีรูปให้วาด — ระบุสิ่งที่ต้องแก้ (ส่งกลับ):'); if(note===null) return; taskReview(t.id,'sent_back',note); return; }
+  if(!photos.length){
+    const note=prompt(mode==='approved'?'งานนี้ไม่มีรูปให้วง — พิมพ์สิ่งที่อยากให้ปรับรอบหน้า (ผ่านแล้ว ไม่ตีกลับ):':'งานนี้ไม่มีรูปให้วาด — ระบุสิ่งที่ต้องแก้ (ส่งกลับ):');
+    if(note===null) return;
+    if(mode==='approved'){ if(!String(note).trim()){ toast('err','พิมพ์คอมเมนต์ก่อน'); return; } taskReview(t.id,'approved',note); }
+    else taskReview(t.id,'sent_back',note);
+    return;
+  }
   ensureMarkupUI();
-  MK={ task:t, tool:'circle', cur:0, imgs:photos.map(u=>({src:u, el:null, shapes:[]})) };
+  MK={ task:t, tool:'circle', cur:0, mode, imgs:photos.map(u=>({src:u, el:null, shapes:[]})) };
   document.querySelector('#mkOverlay [data-tool="circle"]').classList.add('on');
   document.querySelectorAll('#mkOverlay [data-tool]').forEach(x=>x.classList.toggle('on',x.dataset.tool==='circle'));
+  mkSetMode(mode);
   document.getElementById('mkNote').value='';
   document.getElementById('mkOverlay').style.display='flex';
   await mkLoadCur();
+}
+// ปรับหัวข้อ/ปุ่ม/placeholder ของกล่องวาดตามโหมด — ใช้ร่วมกับเชลฟ์และงานในกะ
+function mkSetMode(mode){
+  const ti=document.getElementById('mkTitle'), sd=document.getElementById('mkSend'), nt=document.getElementById('mkNote');
+  if(mode==='approved'){
+    if(ti) ti.innerHTML='<svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ผ่านแล้ว — วงจุดที่อยากให้ปรับรอบหน้า';
+    if(sd){ sd.textContent='✓ ผ่าน + ฝากคอมเมนต์'; sd.classList.remove('btn-warn'); sd.classList.add('btn-pri'); }
+    if(nt) nt.placeholder='สิ่งที่อยากให้ปรับรอบหน้า… (งานนี้ผ่านแล้ว ไม่ต้องทำซ้ำ)';
+  }else{
+    if(ti) ti.innerHTML='<svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> วาดชี้จุดที่ต้องแก้';
+    if(sd){ sd.textContent='⤴ ส่งกลับให้แก้'; sd.classList.remove('btn-pri'); sd.classList.add('btn-warn'); }
+    if(nt) nt.placeholder='ระบุสิ่งที่ต้องแก้ (พิมพ์อธิบายเพิ่มได้)…';
+  }
 }
 async function mkSend(){
   if(!MK) return;
@@ -26155,7 +26309,7 @@ async function mkSend(){
     out.push(c.toDataURL('image/jpeg',0.9));
   }
   if(MK.reviewFn) await MK.reviewFn(note,out);   // เชลฟ์ (หรือชนิดอื่น) ส่งผ่าน callback
-  else await taskReview(MK.task.id,'sent_back',note,out);
+  else await taskReview(MK.task.id,(MK.mode==='approved'?'approved':'sent_back'),note,out);
   document.getElementById('mkSend').disabled=false;
   document.getElementById('mkOverlay').style.display='none'; MK=null;
 }
