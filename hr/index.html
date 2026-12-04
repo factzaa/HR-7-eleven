@@ -665,6 +665,21 @@
   .shrv-cal i.future{opacity:.35}
   .shrv-cal i.today{font-weight:600;text-decoration:underline}
   .shrv-hl{box-shadow:0 0 0 3px var(--green-soft);border-color:var(--green-d)!important}
+  /* ★ 4 ธ.ค. 69 — ไล่ตามวัน: บอกว่าวันไหนใครทำอะไรไปแล้วบ้าง */
+  .shrv-cal i.tap{cursor:pointer}
+  .shrv-day{border-left:3px solid var(--line2);padding:6px 0 7px 9px;margin-bottom:7px;font-size:12.5px;scroll-margin-top:12px}
+  .shrv-day.done{border-left-color:var(--ok)}
+  .shrv-day.wait{border-left-color:var(--orange)}
+  .shrv-day.back{border-left-color:var(--red)}
+  .shrv-day.miss{border-left-color:var(--red);border-left-style:dashed}
+  .shrv-day .hd{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+  .shrv-day .dt{font-weight:600;font-variant-numeric:tabular-nums}
+  .shrv-undone{color:var(--orange-d);margin-top:3px;font-size:12px;line-height:1.5}
+  .shrv-dnote{color:var(--muted);margin-top:3px;font-size:12px;white-space:pre-wrap}
+  .shrv-day.hl{background:var(--green-soft);border-radius:0 9px 9px 0}
+  .shrv-top{display:flex;flex-direction:column;gap:3px;margin-top:4px}
+  .shrv-top .r{display:flex;gap:7px;align-items:baseline;font-size:12px}
+  .shrv-top .r .n{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
   .sm-offlist{display:flex;flex-wrap:wrap;gap:6px}
   .sm-offi{font:inherit;font-weight:300;font-size:12.5px;text-align:left;cursor:pointer;color:var(--txt);
     background:var(--bg2);border:1.5px solid var(--line);border-left:4px solid var(--line2);
@@ -23584,10 +23599,11 @@ async function loadShelfPending(){
           <button class="btn btn-pri" data-shpok="${c.id}" style="flex:1;padding:11px"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg> ผ่าน</button>
           <button class="btn btn-warn" data-shpno="${c.id}" style="flex:1;padding:11px">⤴ ตีกลับ</button>
         </div>
+        <div style="margin-top:7px"><button class="btn btn-sec btn-sm" data-shpokc="${c.id}" style="width:100%"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> ผ่าน + คอมเมนต์/วงจุดที่ต้องปรับ</button></div>
         <div style="margin-top:7px"><button class="btn btn-sec btn-sm" data-shrvsee="${c.shelf_id}">ดูความคืบหน้าเชลฟ์นี้</button></div>
       </div></div>`;
   }).join('')
-  + '<div style="font-size:12px;color:var(--muted);padding:4px 6px">* ตรวจผ่าน = งานหายจากกล่องรอตรวจ (ดูย้อนหลังได้ที่แท็บ "ตรวจผ่านแล้ว") · ตีกลับ = พนักงานเห็นในหน้างานของฉันพร้อมจุดที่ต้องแก้</div>';
+  + '<div style="font-size:12px;color:var(--muted);padding:4px 6px">* ตรวจผ่าน = งานหายจากกล่องรอตรวจ (ดูย้อนหลังได้ที่แท็บ "ตรวจผ่านแล้ว") · ตีกลับ = พนักงานต้องแก้แล้วส่งใหม่วันนี้ · ผ่าน + คอมเมนต์ = ผ่านเลย แต่พนักงานจะเห็นจุดที่ต้องปรับตอนเปิดเชลฟ์นี้ครั้งหน้า</div>';
 
   box.querySelectorAll('[data-shpok]').forEach(b=>b.onclick=async()=>{
     b.disabled=true; b.innerHTML='<span class="spin"></span>';
@@ -23596,7 +23612,12 @@ async function loadShelfPending(){
   });
   box.querySelectorAll('[data-shpno]').forEach(b=>b.onclick=()=>{
     const c=SHP_ROWS.find(x=>String(x.id)===String(b.dataset.shpno)); if(!c) return;
-    shpSendBack(c);
+    shpSendBack(c,'sent_back');
+  });
+  // ★ 4 ธ.ค. 69 — ผ่านแล้วแต่ยังอยากฝากจุดที่ต้องปรับไว้ให้ครั้งหน้า
+  box.querySelectorAll('[data-shpokc]').forEach(b=>b.onclick=()=>{
+    const c=SHP_ROWS.find(x=>String(x.id)===String(b.dataset.shpokc)); if(!c) return;
+    shpSendBack(c,'approved');
   });
   // ★ 3 ธ.ค. 69 — ปุ่มลัดจากการ์ดไปดูความคืบหน้าของเชลฟ์นั้น (ตอนตรวจอยากรู้ว่าถูกปล่อยมานานไหม)
   box.querySelectorAll('[data-shrvsee]').forEach(b=>b.onclick=()=>{
@@ -23794,6 +23815,15 @@ function shrvRail(){
     const r = await post({ action:'hr_shelf_checks', ...authBody(), shelf_id:SHRV.sel, month:SHRV.month });
     SHRV.hist = (r && r.ok) ? (r.rows||[]) : []; shrvRail();
   });
+  // ★ 4 ธ.ค. 69 — แตะวันในปฏิทินแล้วเลื่อนไปหารายละเอียดของวันนั้น (iPad ไม่มี hover)
+  rail.querySelectorAll('[data-shrvday]').forEach(b => b.onclick = () => {
+    const el = rail.querySelector('#shrvd' + b.dataset.shrvday);
+    if (!el) return;
+    rail.querySelectorAll('.shrv-day.hl').forEach(x => x.classList.remove('hl'));
+    el.classList.add('hl');
+    el.scrollIntoView({ behavior:'smooth', block:'center' });
+    setTimeout(() => el.classList.remove('hl'), 2600);
+  });
   const cl = rail.querySelector('[data-shrvclose]'); if (cl) cl.onclick = () => { SHRV.sel = null; SHRV.hist = null; shrvDraw(); };
 }
 const SHRV_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
@@ -23828,7 +23858,8 @@ function shrvProgressHTML(id){
     const cls = (d > upto && upto > 0) ? 'future' : (upto === 0 ? 'future' : (r ? r.st : 'miss'));
     const tip = r ? ({ done:'ตรวจผ่านแล้ว', wait:'รอตรวจ', back:'ถูกตีกลับ' }[r.st] + ' · ' + r.emp)
                   : ((d > upto || upto === 0) ? 'ยังไม่ถึง' : 'ไม่มีใครส่ง');
-    cal += '<i class="' + cls + (d === upto && upto > 0 ? ' today' : '') + '" title="' + d + ' ' + SHRV_M[MO-1] + ' — ' + esc(tip) + '">' + d + '</i>';
+    const tap = (d <= upto && upto > 0) ? ' tap" data-shrvday="' + d + '"' : '"';
+    cal += '<i class="' + cls + (d === upto && upto > 0 ? ' today' : '') + tap + ' title="' + d + ' ' + SHRV_M[MO-1] + ' — ' + esc(tip) + '">' + d + '</i>';
   }
   cal += '</div>';
 
@@ -23861,6 +23892,61 @@ function shrvProgressHTML(id){
       + '<div class="sm-kv"><span class="k">ถูกตีกลับเดือนนี้</span><span class="v">'
         + (backs ? ('<span class="pill bad">' + backs + ' ครั้ง</span>') : '—') + '</span></div>';
   }
+  // ★ 4 ธ.ค. 69 — ไล่ตามวัน: เดิมบอกแค่ยอดรวมกับใบล่าสุด ดูไม่ออกว่าวันไหนใครทำอะไรไปแล้ว
+  //   ของจริงวันเดียวมีได้หลายคนส่ง และเช็กลิสต์ที่ "ไม่ได้ติ๊ก" คือข้อมูลที่หายไปทั้งก้อน
+  if (!loading){
+    const DOW = ['อา','จ','อ','พ','พฤ','ศ','ส'];
+    const byDayAll = {};
+    (SHRV.hist||[]).forEach(c => {
+      if (String(c.check_date||'').slice(0,7) !== ym) return;
+      const d = +String(c.check_date).slice(8,10);
+      (byDayAll[d] = byDayAll[d] || []).push(c);
+    });
+    const stOf = c => c.status === 'sent_back' ? ['ตีกลับ','bad','back']
+                   : (c.status === 'approved' ? ['ผ่าน','ok','done'] : ['รอตรวจ','warn','wait']);
+    const undone = {}, nSub = { n:0 };
+    let log = '';
+    for (let d = Math.min(upto, dim); d >= 1; d--){
+      const dow = DOW[new Date(Date.UTC(Y, MO-1, d)).getUTCDay()];
+      const head = '<span class="dt">' + d + ' ' + SHRV_M[MO-1] + '</span><span style="color:var(--muted)">' + dow + '</span>';
+      const list = byDayAll[d] || [];
+      if (!list.length){
+        log += '<div class="shrv-day miss" id="shrvd' + d + '"><div class="hd">' + head
+            + '<span class="pill bad" style="padding:0 7px">ไม่มีใครส่ง</span></div></div>';
+        continue;
+      }
+      log += list.map(c => {
+        const p = stOf(c);
+        const items = c.items || [];
+        const ok = items.filter(i => i.done).length;
+        const no = items.filter(i => !i.done).map(i => String(i.label||''));
+        no.forEach(l => { undone[l] = (undone[l]||0) + 1; });
+        nSub.n++;
+        return '<div class="shrv-day ' + p[2] + '" id="shrvd' + d + '"><div class="hd">' + head
+          + '<span>' + esc(c.emp_name || c.emp_id || '') + '</span>'
+          + '<span class="pill ' + (no.length ? 'warn' : 'ok') + '" style="padding:0 7px">ติ๊ก ' + ok + '/' + items.length + '</span>'
+          + '<span class="pill ' + p[1] + '" style="padding:0 7px">' + p[0] + '</span></div>'
+          + (no.length ? ('<div class="shrv-undone">ยังไม่ได้ติ๊ก: ' + esc(no.join(' · ')) + '</div>') : '')
+          + (c.note ? ('<div class="shrv-dnote">' + esc(c.note) + '</div>') : '')
+          + (c.review_note ? ('<div class="shrv-dnote" style="color:var(--red)">สั่งแก้: ' + esc(c.review_note) + '</div>') : '')
+          + ((c.photos||[]).length ? ('<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">'
+              + c.photos.slice(0,4).map(u => '<img src="' + esc(u) + '" onclick="lightbox(this)" style="width:42px;height:42px;object-fit:cover;border-radius:6px;cursor:zoom-in">').join('')
+              + ((c.photos||[]).length > 4 ? ('<span style="align-self:center;font-size:11.5px;color:var(--muted)">+' + (c.photos.length-4) + '</span>') : '')
+              + '</div>') : '')
+          + '</div>';
+      }).join('');
+    }
+    const topUndone = Object.entries(undone).sort((a,b) => b[1]-a[1]).slice(0,5);
+    if (topUndone.length){
+      h += '<div class="sm-d"></div><div class="sm-h">หัวข้อที่มักไม่ได้ติ๊ก</div>'
+        + '<div class="shrv-top">' + topUndone.map(([l,n]) =>
+            '<div class="r"><span>' + esc(l) + '</span><span class="n">' + n + '/' + nSub.n + ' ใบ</span></div>').join('')
+        + '</div>';
+    }
+    h += '<div class="sm-d"></div><div class="sm-h">ไล่ตามวัน — ใครทำอะไรไปแล้วบ้าง</div>'
+      + (log || '<div class="sm-hint">ยังไม่ถึงวันแรกของเดือนนี้</div>');
+  }
+
   if (last){
     const miss = (last.items||[]).filter(i => !i.done);
     h += '<div class="sm-d"></div><div class="sm-h">ใบล่าสุด</div>'
@@ -23880,22 +23966,33 @@ function shrvProgressHTML(id){
   return h;
 }
 
-// ตีกลับ: มีรูป → เปิดเครื่องมือวาดชี้จุด · ไม่มีรูป → ถามเหตุผลอย่างเดียว
-function shpSendBack(c){
+// ★ 4 ธ.ค. 69 — ตรวจผ่านก็คอมเมนต์ + วงจุดได้ (เดิมมีเฉพาะตอนตีกลับ)
+//   เคสจริง: งานใช้ได้แต่ยังมีจุดที่อยากให้ปรับ ไม่ถึงกับต้องตีกลับ — ครั้งหน้าพนักงานจะได้แก้
+//   mode: 'sent_back' = ตีกลับให้แก้วันนี้ · 'approved' = ผ่านแล้วแต่ฝากจุดที่ต้องปรับไว้
+function shpSendBack(c, mode){
+  mode = mode === 'approved' ? 'approved' : 'sent_back';
+  const back = mode === 'sent_back';
   const done=async(note,markup)=>{
-    const r=await post({ action:'hr_shelf_check_review', ...authBody(), id:Number(c.id), status:'sent_back', note, markup });
-    if(r.ok){ toast('ok','ตีกลับแล้ว'); loadShelfPending(); } else toast('err', r.error||'ไม่สำเร็จ');
+    const r=await post({ action:'hr_shelf_check_review', ...authBody(), id:Number(c.id), status:mode, note, markup });
+    if(r.ok){ toast('ok', back?'ตีกลับแล้ว':'ผ่านแล้ว · ฝากจุดที่ต้องปรับไว้ให้พนักงาน'); loadShelfPending(); }
+    else toast('err', r.error||'ไม่สำเร็จ');
   };
   if(!(c.photos&&c.photos.length)){
-    const note=prompt('เหตุผลที่ตีกลับ (พนักงานจะเห็น):','');
+    const note=prompt(back?'เหตุผลที่ตีกลับ (พนักงานจะเห็น):':'สิ่งที่อยากให้ปรับครั้งหน้า (พนักงานจะเห็น):','');
     if(note===null) return;
-    if(!note.trim()){ toast('err','ต้องระบุเหตุผล'); return; }
+    if(!note.trim()){ toast('err', back?'ต้องระบุเหตุผล':'ต้องเขียนสิ่งที่อยากให้ปรับ'); return; }
     done(note, null); return;
   }
   ensureMarkupUI();
   MK={ task:{id:c.id}, tool:'circle', cur:0, imgs:c.photos.map(u=>({src:u, el:null, shapes:[]})), reviewFn:(note,out)=>done(note,out) };
   document.querySelectorAll('#mkOverlay [data-tool]').forEach(x=>x.classList.toggle('on',x.dataset.tool==='circle'));
-  document.getElementById('mkNote').value=''; document.getElementById('mkOverlay').style.display='flex';
+  const ti=document.getElementById('mkTitle'), sd=document.getElementById('mkSend'), nt=document.getElementById('mkNote');
+  if(ti) ti.textContent = back ? 'วาดชี้จุดที่ต้องแก้' : 'ผ่านแล้ว — วงจุดที่อยากให้ปรับครั้งหน้า';
+  if(sd){ sd.textContent = back ? '⤴ ส่งกลับให้แก้' : '✓ ผ่าน + ฝากจุดที่ต้องปรับ';
+          sd.className = back ? 'btn btn-warn' : 'btn btn-pri'; }
+  if(nt){ nt.value=''; nt.placeholder = back ? 'ระบุสิ่งที่ต้องแก้ (พิมพ์อธิบายเพิ่มได้)…'
+                                             : 'สิ่งที่อยากให้ปรับครั้งหน้า (พนักงานจะเห็นตอนเปิดเชลฟ์นี้)…'; }
+  document.getElementById('mkOverlay').style.display='flex';
   mkLoadCur();
 }
 // --- ทะเบียนเชลฟ์ ---
@@ -25973,7 +26070,7 @@ function ensureMarkupUI(){
   o.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.94);z-index:100000;display:none;flex-direction:column;padding:10px;gap:8px;font-family:inherit';
   o.innerHTML=
     '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#fff">'
-    +'<b style="font-size:14px;margin-right:4px"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> วาดชี้จุดที่ต้องแก้</b>'
+    +'<b id="mkTitle" style="font-size:14px;margin-right:4px"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> วาดชี้จุดที่ต้องแก้</b>'
     +'<button class="mkt" data-tool="circle"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></svg> วงกลม</button>'
     +'<button class="mkt" data-tool="rect">▭ กรอบ</button>'
     +'<button class="mkt" data-tool="pen"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> ปากกา</button>'
