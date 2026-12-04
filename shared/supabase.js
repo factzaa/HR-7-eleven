@@ -4629,6 +4629,160 @@
     return { ok:true };
   }
 
+  // ============================================================
+  // สอนงานพนักงานใหม่ — ฝั่งแอปพนักงาน (หน้างานผลัด)            ★ 4 ธ.ค. 69
+  //   ของเดิมติ๊กสอนงานได้เฉพาะหน้า HR/ผจก. ซึ่งต้องมี PIN ผจก.
+  //   ผู้ช่วยผู้จัดการ/หัวหน้าผลัดจึงติ๊กไม่ได้เลย ทั้งที่เป็นคนสอนจริงหน้างาน
+  //   ตรงนี้เปิดให้ติ๊กจากแอปพนักงานด้วยรหัสของตัวเอง — กติกาการยืนยันยังเหมือนเดิม
+  //   ผจก.ติ๊ก = ยืนยันในตัว · ผู้ช่วย/หัวหน้าผลัดติ๊ก = รอ ผจก.ยืนยัน · รับรองจบยังอยู่ที่ ผจก.
+  // ============================================================
+  const _OJT_ASSIST_POS = /ผู้ช่วยผู้จัดการ/;
+  // ใครสอนได้บ้างในสาขานั้นวันนั้น
+  async function _ojtTeacher(empId){
+    const emp = await lookupEmployee(empId);
+    if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    let ctx={}; try{ ctx = await _shiftCtx(emp) || {}; }catch(e){}
+    const branch = ctx.branch || emp.branch_id || '';
+    const today  = ctx.workDate || bangkokDate();
+    const group  = ctx.group || '';
+    let position='';
+    try{
+      const { data } = await sb.from(await _EMPT()).select('position').eq('emp_id', emp.emp_id).maybeSingle();
+      position = (data && data.position) || '';
+    }catch(e){ /* ฐานข้อมูลเก่าที่ยังไม่มีคอลัมน์ position */ }
+    let isLead=false;
+    if(branch && group){
+      try{
+        const { data } = await sb.from('shift_leads').select('emp_id')
+          .eq('work_date',today).eq('branch_id',branch).eq('shift_id',group).maybeSingle();
+        isLead = !!(data && String(data.emp_id)===String(emp.emp_id));
+      }catch(e){}
+    }
+    const isMgr = emp.is_manager===true;
+    const isAssist = _OJT_ASSIST_POS.test(String(position||''));
+    const role = isMgr ? 'ผู้จัดการร้าน' : (isAssist ? (position||'ผู้ช่วยผู้จัดการร้าน') : (isLead ? 'หัวหน้าผลัดวันนี้' : ''));
+    return { emp, branch, today, group, position, is_mgr:isMgr,
+             can_teach: !!(isMgr || isAssist || isLead), role };
+  }
+  // รายชื่อพนักงานใหม่ที่กำลังสอนอยู่ในสาขานี้
+  async function ojtTeachBoard(empId){
+    const t = await _ojtTeacher(empId);
+    if(!t.branch) return { can_teach:false, role:t.role, rows:[], reason:'วันนี้ยังไม่รู้ว่าคุณอยู่สาขาไหน' };
+    let ens=[];
+    try{
+      const { data, error } = await sb.from('ojt_enrollments').select('*')
+        .eq('branch_id', t.branch).eq('status','open').order('start_date');
+      if(error) return { can_teach:t.can_teach, role:t.role, rows:[], not_installed:true };
+      ens = data||[];
+    }catch(e){ return { can_teach:t.can_teach, role:t.role, rows:[], not_installed:true }; }
+    ens = ens.filter(e=>String(e.emp_id)!==String(t.emp.emp_id));   // สอนตัวเองไม่ได้
+    if(!ens.length) return { can_teach:t.can_teach, role:t.role, branch:t.branch, rows:[] };
+    const vers=[...new Set(ens.map(e=>e.version||'2026'))];
+    const [skR, mkR] = await Promise.all([
+      sb.from('ojt_skills').select('id,version,seq').in('version',vers).eq('active',true),
+      sb.from('ojt_marks').select('enroll_id,level,confirmed_at,taught_on').in('enroll_id', ens.map(e=>e.id)),
+    ]);
+    const nSkill={}; (skR.data||[]).forEach(s=>{ nSkill[s.version]=(nSkill[s.version]||0)+1; });
+    const by={}; (mkR.data||[]).forEach(m=>{ (by[m.enroll_id]=by[m.enroll_id]||[]).push(m); });
+    const today=t.today;
+    const rows=ens.map(e=>{
+      const ms=by[e.id]||[];
+      const due=e.extend_to||e.due_date;
+      return { enroll_id:e.id, emp_id:e.emp_id, emp_name:e.emp_name||e.emp_id,
+        start_date:e.start_date, due_date:due,
+        days_left: Math.round((Date.parse(due+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000),
+        done:ms.length, count:nSkill[e.version||'2026']||0,
+        wait_confirm: ms.filter(m=>!m.confirmed_at).length,
+        taught_today: ms.some(m=>String(m.taught_on)===today),
+        trainer_name:e.trainer_name||'' };
+    });
+    return { can_teach:t.can_teach, role:t.role, branch:t.branch, is_mgr:t.is_mgr, rows };
+  }
+  // เปิดใบสอนงาน 1 ใบ — หัวข้อทั้งหมด + ผลที่ติ๊กไว้แล้ว + แผนของวันนี้
+  async function ojtTeachGet(empId, enrollId){
+    const t = await _ojtTeacher(empId);
+    const { data:en } = await sb.from('ojt_enrollments').select('*').eq('id', Number(enrollId)).maybeSingle();
+    if(!en) throw new Error('ไม่พบใบสอนงาน');
+    if(String(en.branch_id||'')!==String(t.branch||'')) throw new Error('ใบนี้เป็นของสาขาอื่น');
+    if(String(en.emp_id)===String(t.emp.emp_id)) throw new Error('ใบสอนงานของตัวเอง ดูได้ที่หน้าข้อมูลพนักงาน');
+    const ver=en.version||'2026';
+    const [skR, mkR, plR] = await Promise.all([
+      sb.from('ojt_skills').select('id,seq,group_seq,group_name,title,hint,need_photo').eq('version',ver).eq('active',true).order('seq'),
+      sb.from('ojt_marks').select('*').eq('enroll_id', en.id),
+      sb.from('ojt_plan_days').select('day_no,title,topics,skill_seqs,is_rest,is_review').eq('version',ver).order('day_no'),
+    ]);
+    const skills=skR.data||[], marks=mkR.data||[], plan=plR.data||[];
+    const byId={}; marks.forEach(m=>{ byId[m.skill_id]=m; });
+    const teachDays=[...new Set(marks.map(m=>m.taught_on))];
+    const planNo=Math.min(plan.length||30, teachDays.length+1);
+    const prow=plan.find(x=>x.day_no===planNo)||null;
+    const seqs=prow?(prow.skill_seqs||[]):[];
+    return {
+      can_teach:t.can_teach, role:t.role, is_mgr:t.is_mgr, shift:t.group,
+      en:{ id:en.id, emp_id:en.emp_id, emp_name:en.emp_name||en.emp_id, status:en.status,
+           start_date:en.start_date, due_date:en.extend_to||en.due_date, trainer_name:en.trainer_name||'' },
+      plan_day:planNo, plan_total:plan.length, plan_title:prow?(prow.title||''):'',
+      plan_topics:prow?(prow.topics||[]):[], plan_rest:!!(prow&&prow.is_rest), plan_review:!!(prow&&prow.is_review),
+      today_seqs:seqs,
+      skills: skills.map(s=>{
+        const m=byId[s.id]||null;
+        return { id:s.id, seq:s.seq, group_seq:s.group_seq, group_name:s.group_name,
+          title:s.title, hint:s.hint||'', need_photo:!!s.need_photo,
+          mark: m ? { level:m.level, level_text:OJT_LV_TH[m.level]||'', taught_on:m.taught_on,
+                      by:m.taught_by_name||'', note:m.note||'', photos:m.photos||[],
+                      attempt:m.attempt||1, confirmed:!!m.confirmed_at, confirmed_by:m.confirmed_by||'',
+                      acked:!!m.ack_at } : null };
+      }),
+      done:marks.length, count:skills.length,
+      wait_confirm: marks.filter(m=>!m.confirmed_at).length,
+    };
+  }
+  // ติ๊กผลสอนงาน 1 ข้อ
+  async function ojtTeachMark({ empId, enroll_id, skill_id, level, note, photos }){
+    const t = await _ojtTeacher(empId);
+    if(!t.can_teach) throw new Error('ติ๊กผลสอนงานได้เฉพาะผู้จัดการร้าน ผู้ช่วยผู้จัดการร้าน และหัวหน้าผลัดของวันนั้น');
+    const lv=Number(level);
+    if(![1,2,3].includes(lv)) throw new Error('เลือกระดับความสามารถ 1 / 2 / 3 ก่อน');
+    const { data:en } = await sb.from('ojt_enrollments').select('*').eq('id', Number(enroll_id)).maybeSingle();
+    if(!en) throw new Error('ไม่พบใบสอนงาน');
+    if(String(en.branch_id||'')!==String(t.branch||'')) throw new Error('ใบนี้เป็นของสาขาอื่น');
+    if(String(en.emp_id)===String(t.emp.emp_id)) throw new Error('ติ๊กให้ตัวเองไม่ได้');
+    if(en.status==='certified') throw new Error('ใบนี้รับรองจบไปแล้ว แก้ไม่ได้');
+    const { data:sk } = await sb.from('ojt_skills').select('id,title,seq').eq('id', Number(skill_id)).maybeSingle();
+    if(!sk) throw new Error('ไม่พบหัวข้อนี้');
+    const { data:cur } = await sb.from('ojt_marks').select('*').eq('enroll_id', en.id).eq('skill_id', sk.id).maybeSingle();
+    const attempt = cur ? (Number(cur.attempt)||1)+1 : 1;
+    // รูปประกอบ (ถ้ามี) — อัปขึ้น storage แล้วเก็บเป็น URL เหมือนที่อื่นในระบบ
+    const urls=[];
+    for(const ph of (Array.isArray(photos)?photos.slice(0,6):[])){
+      if(typeof ph==='string' && ph.startsWith('data:')){
+        try{ urls.push(await uploadPhoto('employee-docs','ojt/'+en.id+'_'+sk.id+'_'+Date.now()+'_'+urls.length+'.jpg', ph)); }catch(e){}
+      } else if(typeof ph==='string' && ph) urls.push(ph);
+    }
+    const nowIso=new Date().toISOString();
+    const who=t.emp.nickname||t.emp.name||String(empId);
+    const row={ enroll_id:en.id, skill_id:sk.id, level:lv,
+      taught_on:t.today, taught_at:nowIso,
+      taught_by:t.emp.emp_id, taught_by_name:who,
+      shift:String(t.group||'').slice(0,20),
+      note:String(note||'').slice(0,500),
+      photos:urls,
+      attempt,
+      confirmed_by: t.is_mgr ? who : null,
+      confirmed_at: t.is_mgr ? nowIso : null,
+      ack_at:null,
+      updated_at:nowIso };
+    const { error } = await sb.from('ojt_marks').upsert(row, { onConflict:'enroll_id,skill_id' });
+    if(error) throw error;
+    try{ await sb.from('ojt_mark_log').insert({ enroll_id:en.id, skill_id:sk.id, level:lv,
+      taught_on:t.today, taught_by:t.emp.emp_id, taught_by_name:who,
+      shift:row.shift, note:row.note, attempt }); }catch(e){}
+    try{ await sb.from('ojt_skip_days').delete().eq('enroll_id', en.id).eq('work_date', t.today); }catch(e){}
+    try{ await sb.from('activity_log').insert({ action:'ประเมินสอนงาน OJT (หน้างาน)', emp_id:en.emp_id,
+      detail:'ข้อ '+(sk.seq||sk.id)+' ระดับ '+lv+(attempt>1?(' · ครั้งที่ '+attempt):''), actor:who }); }catch(e){}
+    return { ok:true, level:lv, attempt, need_confirm: !t.is_mgr };
+  }
+
   async function getMyShelves(empId){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const month=bangkokDate().slice(0,7); const today=bangkokDate();
@@ -5834,7 +5988,7 @@
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
     getScaChecklist, saveScaTick, clearScaTicks, getScaProgress,
-    getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
+    getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, ojtTeachBoard, ojtTeachGet, ojtTeachMark, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
     getAdvanceQuota, submitAdvance, myAdvances, cancelAdvance, getAdvanceWindow,
     shirtConfig, shirtMyState, shirtMyOrders, shirtSubmit, shirtCancel, shirtSizeList, shirtPriceOf };
 })();
