@@ -1444,6 +1444,11 @@ async function openM2(){
   window.CUR_SHIFT=r.shift||'';
   window.MY_SHELVES=r.my_shelves||[]; window.AUTO_PICKS=r.auto_picks||{};
   html+='<h3 class="sec">งานของฉัน (ตามกะ)</h3>';
+  // ★ 4 ธ.ค. 69 — วันที่ ผจก. ไม่เข้าเวร งานของ ผจก. ตกมาอยู่กับผู้ช่วย — บอกให้รู้เหตุ ไม่งงว่างานโผล่มาจากไหน
+  if(r.acting_mgr) html+='<div class="card" style="background:#eef2ff;border:1.5px solid #c7d2fe;color:#3730a3;line-height:1.6">'
+    +'<div style="font-weight:700;font-size:13.5px">วันนี้ผู้จัดการไม่เข้าเวร — งานของ ผจก. มาอยู่กับคุณ</div>'
+    +'<div style="font-size:12.5px;margin-top:2px">คุณเป็น'+esc(r.acting_mgr.position||'ผู้ช่วยผู้จัดการร้าน')+' ระบบจึงมอบงานของ ผจก. ให้ทำแทนเฉพาะวันนี้ '
+    +'ถ้าทำไม่ได้จริง ให้หัวหน้าผลัดปิดงานพร้อมระบุเหตุผล หรือแจ้งสำนักงานให้กด "ทำแทน" ให้</div></div>';
   if(!r.mine.length) html+='<div class="card muted">ยังไม่มีงานที่มอบหมายให้คุณ</div>';
   else { const _mineCard=(a)=>{
     let s=STa(a); const isEdit=(a.status==='submitted'); const canDo=(a.status==='todo'||a.status==='sent_back'||isEdit||AUTO_OK(a));
