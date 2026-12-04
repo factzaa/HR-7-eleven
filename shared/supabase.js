@@ -4579,7 +4579,7 @@
     const [shR, ckR, hsR]=await Promise.all([
       sb.from('shelves').select('*').in('id', ids),
       sb.from('shelf_checks').select('*').eq('emp_id', empId).eq('check_date', today).in('shelf_id', ids),
-      sb.from('shelf_checks').select('shelf_id,emp_id,check_date,status,note,review_note,items').in('shelf_id', ids).lt('check_date', today).gte('check_date', since30).order('check_date',{ascending:false}).limit(ids.length*8),
+      sb.from('shelf_checks').select('shelf_id,emp_id,check_date,status,note,review_note,review_markup,reviewer,reviewed_at,items').in('shelf_id', ids).lt('check_date', today).gte('check_date', since30).order('check_date',{ascending:false}).limit(ids.length*8),
     ]);
     const shBy={}; (shR.data||[]).forEach(s=>{ shBy[s.id]=s; });
     const ckBy={}; (ckR.data||[]).forEach(c=>{ ckBy[c.shelf_id]=c; });
@@ -4591,7 +4591,10 @@
     const rows=rowsA.map(a=>{ const s=shBy[a.shelf_id]||{}; const cl=(Array.isArray(s.checklist)&&s.checklist.length)?s.checklist:DEF_CL; return {
       assignment_id:a.id, shelf_id:a.shelf_id, shelf_code:s.shelf_code||'', name:s.name||('#'+a.shelf_id),
       branch_id:a.branch_id||s.branch_id||null, detail:a.detail||'', checklist:cl, today_check:ckBy[a.shelf_id]||null,
-      history:(hsBy[a.shelf_id]||[]).slice().reverse().map(h=>{ const it=Array.isArray(h.items)?h.items:[]; return { check_date:h.check_date, emp_name:hsNm[h.emp_id]||h.emp_id||'', status:h.status||'submitted', note:h.note||'', review_note:h.review_note||'', done:it.filter(x=>x&&x.done).length, total:it.length }; }) };
+      history:(hsBy[a.shelf_id]||[]).slice().reverse().map(h=>{ const it=Array.isArray(h.items)?h.items:[]; return { check_date:h.check_date, emp_name:hsNm[h.emp_id]||h.emp_id||'', status:h.status||'submitted', note:h.note||'', review_note:h.review_note||'', review_markup:Array.isArray(h.review_markup)?h.review_markup:[], reviewer:h.reviewer||'', done:it.filter(x=>x&&x.done).length, total:it.length }; }),
+      // ★ 4 ธ.ค. 69 — คอมเมนต์ล่าสุดจากผู้ตรวจ (ผ่านหรือตีกลับก็ตาม) ให้โชว์ก่อนลงมือครั้งถัดไป
+      last_review:(function(){ const hs=(hsBy[a.shelf_id]||[]); for(const h of hs){ if(h.review_note || (Array.isArray(h.review_markup)&&h.review_markup.length))
+        return { check_date:h.check_date, emp_name:hsNm[h.emp_id]||h.emp_id||'', status:h.status||'', note:h.review_note||'', markup:Array.isArray(h.review_markup)?h.review_markup:[], reviewer:h.reviewer||'' }; } return null; })() };
     }).sort((x,y)=>(x.name>y.name?1:-1));
     // ★ 2 ธ.ค. 69 — ผังร้านของสาขา เพื่อให้พนักงานเห็นว่าเชลฟ์ที่ตัวเองดูแลอยู่ตรงไหน
     //   ห่อ try ไว้: ถ้ายังไม่ได้รัน supabase/shelf_map.sql หน้าเชลฟ์ต้องทำงานเหมือนเดิมทุกอย่าง
