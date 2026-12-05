@@ -13694,14 +13694,44 @@
     const ids = shelves.map(s => s.id);
 
     // การมอบหมายเดือนนี้ + การตรวจของวันนี้ (เชลฟ์ที่ยังไม่มีเลย = ยังไม่ตรวจ)
-    let asg = [], chk = [];
+    // ★ 5 ธ.ค. 69 — ดึงประวัติการทำทั้งหมดของเชลฟ์เหล่านี้มาด้วย เพื่อตอบว่า
+    //   "เชลฟ์ไหนเคยถูกทำไปแล้ว และเชลฟ์ไหนยังไม่เคยถูกทำเลย"
+    //   ตารางนี้เล็ก (หลักร้อยแถว) จึงอ่านทั้งก้อนได้ ไม่ต้องแบ่งหน้า
+    let asg = [], chk = [], hist = [];
     if (ids.length) {
-      const [aR, cR] = await Promise.all([
+      const [aR, cR, hR] = await Promise.all([
         sb().from('shelf_assignments').select('shelf_id,emp_id').in('shelf_id', ids).eq('month', month),
         sb().from('shelf_checks').select('shelf_id,status').in('shelf_id', ids).eq('check_date', today),
+        sb().from('shelf_checks').select('shelf_id,check_date').in('shelf_id', ids).order('check_date'),
       ]);
       asg = aR.data || []; chk = cR.data || [];
+      hist = (hR && hR.error) ? [] : ((hR && hR.data) || []);
     }
+    // ประวัติรายเชลฟ์: วันล่าสุดที่ถูกทำ · จำนวนวันที่ทำในเดือนที่เลือก · จำนวนวันที่ทำทั้งหมด
+    const lastBy = {}, mDays = {}, aDays = {};
+    hist.forEach(h => {
+      const d = String(h.check_date || ''); if (!d) return;
+      if (!lastBy[h.shelf_id] || d > lastBy[h.shelf_id]) lastBy[h.shelf_id] = d;
+      (aDays[h.shelf_id] = aDays[h.shelf_id] || new Set()).add(d);
+      if (d.slice(0, 7) === month) (mDays[h.shelf_id] = mDays[h.shelf_id] || new Set()).add(d);
+    });
+    const curMonth = today.slice(0, 7) === month;   // ดูเดือนปัจจุบันอยู่ไหม (ถ้าดูย้อนหลัง "วันนี้" ไม่มีความหมาย)
+    // แถบความคืบหน้า: ทำวันนี้ → ทำแล้วในเดือนนี้ → เคยทำแต่ไม่ใช่เดือนนี้ → ยังไม่เคยถูกทำเลย
+    //   ★ ดูเดือนย้อนหลัง → ยึดว่า "เดือนนั้นมีการทำไหม" ไม่ใช่วันล่าสุดโดยรวม
+    //     (ไม่งั้นเชลฟ์ที่ทำทั้งเดือน พ.ย. จะขึ้นเป็น "เคยทำ แต่ไม่ใช่เดือนนี้" ตอนเปิดดูเดือน พ.ย.)
+    const _band = id => {
+      const L = lastBy[id];
+      if (!L) return 'never';
+      if (curMonth && L === today) return 'today';
+      if (mDays[id] && mDays[id].size) return 'month';
+      return 'old';
+    };
+    const _daysAgo = L => {
+      if (!L) return null;
+      const a = Date.parse(today + 'T00:00:00Z'), b = Date.parse(String(L) + 'T00:00:00Z');
+      if (!isFinite(a) || !isFinite(b)) return null;
+      return Math.round((a - b) / 86400000);
+    };
     const whoBy = {}; asg.forEach(a => { (whoBy[a.shelf_id] = whoBy[a.shelf_id] || []).push(String(a.emp_id)); });
     // สถานะตรวจวันนี้: back ชนะทุกอย่าง (ต้องรีบแก้) → done → wait → none
     const RANK = { back: 3, approved: 2, submitted: 1 };
@@ -13723,6 +13753,12 @@
         x: s.map_x == null ? null : Number(s.map_x), y: s.map_y == null ? null : Number(s.map_y),
         w: _mapInt(s.map_w, 1, cols, 4), h: _mapInt(s.map_h, 1, rows, 1),
         who: whoBy[s.id] || [], chk: CHK[chkBy[s.id]] || 'none',
+        // ★ 5 ธ.ค. 69 — แถบสี "เคยทำ / ยังไม่เคยทำ"
+        band: _band(s.id),
+        last_done: lastBy[s.id] || null,
+        days_ago: _daysAgo(lastBy[s.id]),
+        done_days: (mDays[s.id] ? mDays[s.id].size : 0),
+        done_all: (aDays[s.id] ? aDays[s.id].size : 0),
       })),
     };
   }
