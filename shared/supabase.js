@@ -1986,7 +1986,14 @@
   async function lookupEmployee(empId) {
     // ★ แก้ 15 ก.ย. 69 — ต้องมี is_manager ด้วย ไม่งั้นโค้ดที่เช็ก emp.is_manager ไม่เคยทำงาน
     //   (ทำให้ ผจก. เปิดหน้ารับส่งผลัดแล้วไม่เห็นงานของตัวเอง)
-    const { data } = await sb.from(await _EMPT()).select('emp_id,name,nickname,active,branch_id,default_shift,is_manager').eq('emp_id', empId).maybeSingle();
+    // ★ 5 ธ.ค. 69 — เอา position มาด้วย เพื่อเช็กสิทธิ์รายตำแหน่ง (emp_positions)
+    //   ฐานข้อมูลเก่าที่ยังไม่มีคอลัมน์นี้ → ถอยไปใช้ชุดเดิม ไม่ให้หน้าพัง
+    const COLS='emp_id,name,nickname,active,branch_id,default_shift,is_manager';
+    try{
+      const r = await sb.from(await _EMPT()).select(COLS+',position').eq('emp_id', empId).maybeSingle();
+      if(!r.error) return r.data || null;
+    }catch(e){}
+    const { data } = await sb.from(await _EMPT()).select(COLS).eq('emp_id', empId).maybeSingle();
     return data || null;
   }
   // ★ ดึงข้อมูลที่เคยกรอกไว้ มาแสดงในฟอร์ม (แก้ไขต่อได้ ไม่ต้องพิมพ์ใหม่ทั้งหมด)
@@ -2642,6 +2649,32 @@
   }
   // คืนรายชื่อ ผจก. ที่เข้าเวรวันนั้นที่สาขานั้น และกะทับกับผลัด group
   // ตำแหน่งที่ "รักษาการแทน" ได้เมื่อวันนั้นไม่มี ผจก. ตัวจริงเข้าเวร   ★ 4 ธ.ค. 69
+  // ★ 5 ธ.ค. 69 — สิทธิ์รายตำแหน่ง (ตาราง emp_positions)
+  //   ตั้งค่าได้จากหน้า HR → ตำแหน่งพนักงาน · ยังไม่รัน emp_positions.sql = ถอยไปจับคำแบบเดิมอัตโนมัติ
+  //   caps: mgr_task (รับงาน ผจก. แทน) · review_task (ตรวจงานผลัดก่อน) · teach_ojt · confirm_ojt
+  let _POSCAPS=null, _POSCAPS_AT=0;
+  async function _posCaps(){
+    const now=Date.now();
+    if(_POSCAPS && (now-_POSCAPS_AT)<300000) return _POSCAPS;   // null ไม่ถูกแคช — ตั้งค่าเสร็จแล้วเห็นผลทันที
+    try{
+      const { data, error } = await sb.from('emp_positions')
+        .select('name,active,mgr_task,review_task,teach_ojt,confirm_ojt');
+      // ตารางไม่มี หรือมีแต่ยังไม่มีแถวเลย → ถือว่า "ยังไม่ตั้งค่า" ถอยไปใช้วิธีเดิม
+      //   กันกรณีสร้างตารางเปล่าไว้แล้วสิทธิ์ทุกตำแหน่งหายหมดทั้งระบบ
+      if(error || !data || !data.length) return null;
+      const m={};
+      data.forEach(r=>{ if(r && r.name && r.active!==false) m[String(r.name).trim()]={
+        mgr_task:r.mgr_task===true, review_task:r.review_task===true,
+        teach_ojt:r.teach_ojt===true, confirm_ojt:r.confirm_ojt===true }; });
+      _POSCAPS=m; _POSCAPS_AT=now; return m;
+    }catch(e){ return null; }
+  }
+  // null = ยังไม่มีตาราง (ให้ผู้เรียกถอยไปใช้วิธีเดิม) · true/false = คำตอบจากตาราง
+  async function _posCan(position, cap){
+    const m=await _posCaps(); if(!m) return null;
+    const p=m[String(position||'').trim()];
+    return p ? !!p[cap] : false;
+  }
   const _ACTING_MGR_POS = /ผู้ช่วยผู้จัดการ/;
   async function _mgrOnDuty(branch, workDate, group){
     if(!branch || !group) return [];
@@ -2683,10 +2716,15 @@
         (((ctlR&&ctlR.data)||[])).forEach(r=>{ if(r && r.emp_id) leadAs[r.emp_id]='ผู้คุมผลัดวันนี้'; });
         (((ldR&&ldR.data)||[])).forEach(r=>{ if(r && r.emp_id) leadAs[r.emp_id]='หัวหน้าผลัดวันนี้'; });
       }catch(e){}
+      // ★ 5 ธ.ค. 69 — ใครรับงาน ผจก. แทนได้ ดูจากสิทธิ์ของตำแหน่ง (ไม่มีตาราง = จับคำแบบเดิม)
+      const _caps=await _posCaps();
+      const _canMgrTask=(pos)=>{ const p=String(pos||'').trim();
+        if(_caps){ const c=_caps[p]; return !!(c && c.mgr_task); }
+        return _ACTING_MGR_POS.test(p); };
       const real={}, acting={}, lead={};
       onJob.forEach(e=>{
         if(e.is_manager===true) real[e.emp_id]=e;
-        else if(_ACTING_MGR_POS.test(String(e.position||''))) acting[e.emp_id]=e;
+        else if(_canMgrTask(e.position)) acting[e.emp_id]=e;
         else if(leadAs[e.emp_id]) lead[e.emp_id]=e;
       });
       const pickFrom=(pool,isReal)=>{
@@ -2695,7 +2733,7 @@
           const e=pool[r.emp_id]; if(!e || seen[r.emp_id]) return;
           if(!_overlap(gSpan, _span(shById[r.shift_id]))) return;
           seen[r.emp_id]=1;
-          const _asst=_ACTING_MGR_POS.test(String(e.position||''));
+          const _asst=_canMgrTask(e.position);
           out.push({ emp_id:e.emp_id, name:(e.nickname||e.name), is_mgr:isReal, shift_id:r.shift_id,
                      acting:!isReal, position:e.position||'',
                      role_as: isReal ? '' : (_asst ? (e.position||'ผู้ช่วยผู้จัดการร้าน')
@@ -3461,7 +3499,10 @@
     const {workDate:today,group:curGroup,branch}=await _shiftCtx(emp);
     const pv=await _prevMainGroup(curGroup, today);   // อิง work_date ของกะที่ทำ (รองรับกะดึกข้ามคืน)
     const lead=(await sb.from('shift_leads').select('emp_id').eq('work_date',today).eq('branch_id',branch||'').eq('shift_id',curGroup).maybeSingle()).data;
-    const canReview=!!(lead&&lead.emp_id===emp.emp_id)&&pv.isMain;   // ตรวจได้เฉพาะหัวหน้าผลัดของผลัดหลัก
+    // ★ 5 ธ.ค. 69 — หัวหน้าผลัดของผลัดหลัก หรือตำแหน่งที่ติ๊ก "ตรวจงาน" ไว้ (emp_positions)
+    let _posReview=false;
+    try{ const c=await _posCan(emp.position, 'review_task'); _posReview=(c===true); }catch(e){}
+    const canReview=(!!(lead&&lead.emp_id===emp.emp_id) || _posReview)&&pv.isMain;
     let all=[];
     if(pv.group) all=(await sb.from('task_assignments').select('*').eq('branch_id',branch||'').eq('work_date',pv.date).eq('shift_id',pv.group).order('id')).data||[];
     // แยกงานที่ "ต้องให้ผลัดถัดไปตรวจ" ออกจากงานที่ตั้งค่าไว้ว่าไม่ต้องตรวจ
@@ -3479,7 +3520,10 @@
     const emp=await lookupEmployee(reviewerId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const {workDate:today,group:curGroup,branch}=await _shiftCtx(emp);
     const lead=(await sb.from('shift_leads').select('emp_id').eq('work_date',today).eq('branch_id',branch||'').eq('shift_id',curGroup).maybeSingle()).data;
-    if(!lead||lead.emp_id!==emp.emp_id) throw new Error('เฉพาะหัวหน้าผลัดเท่านั้นที่ตรวจได้');
+    let _posReview=false;
+    try{ const c=await _posCan(emp.position, 'review_task'); _posReview=(c===true); }catch(e){}
+    if(!(lead && lead.emp_id===emp.emp_id) && !_posReview)
+      throw new Error('ตรวจได้เฉพาะหัวหน้าผลัด หรือตำแหน่งที่ตั้งสิทธิ์ "ตรวจงาน" ไว้');
     const task=(await sb.from('task_assignments').select('shift_id,work_date,sent_back_count').eq('id',id).maybeSingle()).data; if(!task) throw new Error('ไม่พบงานนี้');
     const pv=await _prevMainGroup(curGroup, today);   // อิง work_date ของกะที่ทำ (รองรับกะดึกข้ามคืน)
     if(!pv.group || task.shift_id!==pv.group || String(task.work_date)!==pv.date) throw new Error('ตรวจได้เฉพาะงานของผลัดก่อนหน้าเท่านั้น');
@@ -4689,12 +4733,16 @@
       }catch(e){}
     }
     const isMgr = emp.is_manager===true;
-    const isAssist = _OJT_ASSIST_POS.test(String(position||''));
+    // ★ 5 ธ.ค. 69 — ดูสิทธิ์จากตำแหน่ง (emp_positions) ก่อน · ไม่มีตาราง = จับคำแบบเดิม
+    const _capTeach = await _posCan(position, 'teach_ojt');
+    const _capConf  = await _posCan(position, 'confirm_ojt');
+    const isAssist = (_capTeach===null) ? _OJT_ASSIST_POS.test(String(position||'')) : (_capTeach===true);
+    const canConfirm = isMgr || (_capConf===true);
     const role = isMgr ? 'ผู้จัดการร้าน'
       : (isAssist ? (position||'ผู้ช่วยผู้จัดการร้าน')
       : (isLead ? 'หัวหน้าผลัดวันนี้'
       : (isCtrl ? 'ผู้คุมผลัดวันนี้' : '')));
-    return { emp, branch, today, group, position, is_mgr:isMgr,
+    return { emp, branch, today, group, position, is_mgr:isMgr, can_confirm:canConfirm,
              can_teach: !!(isMgr || isAssist || isLead || isCtrl), role };
   }
   // รายชื่อพนักงานใหม่ที่กำลังสอนอยู่ในสาขานี้
@@ -4729,7 +4777,7 @@
         taught_today: ms.some(m=>String(m.taught_on)===today),
         trainer_name:e.trainer_name||'' };
     });
-    return { can_teach:t.can_teach, role:t.role, branch:t.branch, is_mgr:t.is_mgr, rows };
+    return { can_teach:t.can_teach, role:t.role, branch:t.branch, is_mgr:t.is_mgr, can_confirm:t.can_confirm, rows };
   }
   // เปิดใบสอนงาน 1 ใบ — หัวข้อทั้งหมด + ผลที่ติ๊กไว้แล้ว + แผนของวันนี้
   async function ojtTeachGet(empId, enrollId){
@@ -4751,7 +4799,7 @@
     const prow=plan.find(x=>x.day_no===planNo)||null;
     const seqs=prow?(prow.skill_seqs||[]):[];
     return {
-      can_teach:t.can_teach, role:t.role, is_mgr:t.is_mgr, shift:t.group,
+      can_teach:t.can_teach, role:t.role, is_mgr:t.is_mgr, can_confirm:t.can_confirm, shift:t.group,
       en:{ id:en.id, emp_id:en.emp_id, emp_name:en.emp_name||en.emp_id, status:en.status,
            start_date:en.start_date, due_date:en.extend_to||en.due_date, trainer_name:en.trainer_name||'' },
       plan_day:planNo, plan_total:plan.length, plan_title:prow?(prow.title||''):'',
@@ -4801,8 +4849,8 @@
       note:String(note||'').slice(0,500),
       photos:urls,
       attempt,
-      confirmed_by: t.is_mgr ? who : null,
-      confirmed_at: t.is_mgr ? nowIso : null,
+      confirmed_by: (t.can_confirm||t.is_mgr) ? who : null,
+      confirmed_at: (t.can_confirm||t.is_mgr) ? nowIso : null,
       ack_at:null,
       updated_at:nowIso };
     const { error } = await sb.from('ojt_marks').upsert(row, { onConflict:'enroll_id,skill_id' });
@@ -4813,7 +4861,7 @@
     try{ await sb.from('ojt_skip_days').delete().eq('enroll_id', en.id).eq('work_date', t.today); }catch(e){}
     try{ await sb.from('activity_log').insert({ action:'ประเมินสอนงาน OJT (หน้างาน)', emp_id:en.emp_id,
       detail:'ข้อ '+(sk.seq||sk.id)+' ระดับ '+lv+(attempt>1?(' · ครั้งที่ '+attempt):''), actor:who }); }catch(e){}
-    return { ok:true, level:lv, attempt, need_confirm: !t.is_mgr };
+    return { ok:true, level:lv, attempt, need_confirm: !(t.can_confirm||t.is_mgr) };
   }
 
   async function getMyShelves(empId){
