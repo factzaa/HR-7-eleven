@@ -2675,6 +2675,29 @@
     const p=m[String(position||'').trim()];
     return p ? !!p[cap] : false;
   }
+  // ★ 5 ธ.ค. 69 — ตำแหน่งที่ไม่อยู่ในตารางเวร (เจ้าของร้าน/สำนักงาน)
+  //   ยังล็อกอินและทำงานได้ปกติ แค่ไม่ต้องโผล่ในดรอปดาวน์ "เพิ่มคนเข้ากะ"/"มอบงาน" และรายชื่อรอบประเมิน
+  const _OFFR_FALLBACK = ['เจ้าของร้าน'];
+  let _OFFR=null, _OFFR_AT=0;
+  async function _offRosterIds(){
+    const now=Date.now();
+    if(_OFFR && (now-_OFFR_AT)<300000) return _OFFR;
+    let names=null, okTable=false;
+    try{
+      const r=await sb.from('emp_positions').select('name,off_roster').eq('off_roster', true);
+      if(!r.error){ okTable=true; names=(r.data||[]).map(x=>String(x.name||'').trim()).filter(Boolean); }
+    }catch(e){}
+    if(!okTable) names=_OFFR_FALLBACK;
+    const out=new Set();
+    if(names.length){
+      try{
+        const { data } = await sb.from(await _EMPT()).select('emp_id,position').in('position', names);
+        (data||[]).forEach(e=>out.add(String(e.emp_id)));
+      }catch(e){}
+    }
+    _OFFR=out; _OFFR_AT=now; return out;
+  }
+  const _cutOffR=(arr,off)=>(arr||[]).filter(e=>e && !off.has(String(e.emp_id)));
   const _ACTING_MGR_POS = /ผู้ช่วยผู้จัดการ/;
   async function _mgrOnDuty(branch, workDate, group){
     if(!branch || !group) return [];
@@ -2823,7 +2846,10 @@
     //   → ชื่อต้อง resolve ได้ทุกคนแม้พ้นสภาพแล้ว ไม่งั้นงานเก่าจะขึ้นเป็นรหัสแทนชื่อ
     const nameOf = {}; (empsR.data || []).forEach(e => { nameOf[e.emp_id] = e.nickname || e.name; });
     // ส่วนรายชื่อที่ "เลือกได้" ต้องเหลือเฉพาะคนที่ยังเป็นพนักงาน
-    const pickable = {}; empsActive.forEach(e => { pickable[e.emp_id] = true; });
+    //   ★ 5 ธ.ค. 69 — เจ้าของร้าน/สำนักงาน ไม่ขึ้นในดรอปดาวน์ "เพิ่มคนเข้ากะ"/"มอบงาน"
+    //   (ชื่อยัง resolve ได้ทาง nameOf จึงไม่กระทบงานเก่าที่เคยส่งแทนไว้)
+    const _offRb = await _offRosterIds();
+    const pickable = {}; _cutOffR(empsActive, _offRb).forEach(e => { pickable[e.emp_id] = true; });
     const grpOf = {}; (shR.data || []).forEach(s => { grpOf[s.shift_id] = s.main_shift || s.shift_id; });
     // คนในกะ = จากตารางเวร แต่ตัดคนที่พ้นสภาพแล้วออก (ปิดใช้งาน หรือเลยวันสิ้นสุดการทำงานไปแล้ว)
     // ★ คนในกะ = ตารางเวรจริง + คนที่หัวหน้าผลัดกดเพิ่มเข้ามาช่วย (ช่วยงานได้ แต่ไม่ใช่เวร)
@@ -5237,6 +5263,8 @@
     let dilCfg = { enabled: true, require_no_absent: true, allow_late_count: 0 };
     try { const drow = (pcfgR.data || []).find(x => x.key === 'diligence'); if (drow && drow.value && typeof drow.value === 'object') dilCfg = Object.assign(dilCfg, drow.value); } catch (_e) {}
     const brName = {}; (brR.data || []).forEach(b => brName[b.branch_id] = b.name);
+    const _offRv = await _offRosterIds();   // ★ 5 ธ.ค. 69 — เจ้าของร้าน/สำนักงาน ไม่เข้ารอบประเมิน/เงินเดือน
+    if (empR && empR.data) empR.data = _cutOffR(empR.data, _offRv);
     const dv = {}; (shR.data || []).forEach(s => dv[s.shift_id] = s.day_value != null ? Number(s.day_value) : 1);
     // ปัด OT เป็นชั่วโมงเต็มไหม (ตั้งค่าเดียวกับที่ระบบเงินเดือนใช้)
     const _st = await _loadSettings(); const otWhole = (_st['ot_whole_day'] === '1' || _st['ot_whole_day'] === 'true');
