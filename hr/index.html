@@ -2859,6 +2859,7 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
             <button class="shsub-b on" type="button" data-cb="who" aria-pressed="true">ผู้รับผิดชอบ</button>
             <button class="shsub-b" type="button" data-cb="none" aria-pressed="false">ยังไม่มีคนดูแล</button>
             <button class="shsub-b" type="button" data-cb="chk" aria-pressed="false">ตรวจวันนี้</button>
+            <button class="shsub-b" type="button" data-cb="prog" aria-pressed="false">เคยทำ / ยังไม่เคยทำ</button>
           </div>
           <span id="sm_size" style="font-size:11.5px;color:var(--muted)"></span>
         </div>
@@ -23246,6 +23247,11 @@ function smFill(s){
   if(SM.mode==='edit') return ['var(--line2)',0];
   if(SM.colorby==='who') return s.who.length?[smHueOf(s.who[0]),1]:['var(--line2)',0];
   if(SM.colorby==='none') return s.who.length?['var(--line2)',0]:['var(--red)',1];
+  // ★ 5 ธ.ค. 69 — แถบความคืบหน้า: ทำวันนี้ → ทำแล้วเดือนนี้ → เคยทำ (เดือนก่อน) → ยังไม่เคยถูกทำเลย
+  if(SM.colorby==='prog'){
+    const B={ today:['var(--ok-d)',1], month:['#86c06a',1], old:['var(--orange)',1], never:['var(--red)',1] };
+    return B[s.band]||['var(--line2)',0];
+  }
   const M={ done:['var(--ok-d)',1], wait:['var(--orange)',1], back:['var(--red)',1], none:['var(--line2)',0] };
   return M[s.chk]||['var(--line2)',0];
 }
@@ -23541,6 +23547,20 @@ function smLegendHTML(){
     const n0=pl.filter(s=>!s.who.length).length;
     lg='<div class="sm-lg">'+sw('var(--red)')+'<span class="n">ยังไม่มีคนดูแล</span><span class="v">'+n0+'</span></div>'
       +'<div class="sm-lg"><span class="sm-sw"></span><span class="n">มอบหมายแล้ว</span><span class="v">'+(pl.length-n0)+'</span></div>';
+  } else if(SM.colorby==='prog'){
+    // ★ 5 ธ.ค. 69 — เชลฟ์ไหนมีการดำเนินการไปแล้ว และเชลฟ์ไหนยังไม่เคยถูกทำเลย
+    const c=k=>pl.filter(s=>s.band===k).length;
+    const nev=pl.filter(s=>s.band==='never');
+    lg='<div class="sm-lg">'+sw('var(--ok-d)')+'<span class="n">ทำแล้ววันนี้</span><span class="v">'+c('today')+'</span></div>'
+      +'<div class="sm-lg">'+sw('#86c06a')+'<span class="n">ทำแล้วเดือนนี้</span><span class="v">'+c('month')+'</span></div>'
+      +'<div class="sm-lg">'+sw('var(--orange)')+'<span class="n">เคยทำ แต่ไม่ใช่เดือนนี้</span><span class="v">'+c('old')+'</span></div>'
+      +'<div class="sm-lg">'+sw('var(--red)')+'<span class="n">ยังไม่เคยถูกทำเลย</span><span class="v">'+c('never')+'</span></div>';
+    const touched=pl.length-c('never');
+    lg+='<div class="sm-d"></div><div class="sm-h">ความคืบหน้า</div>'
+      +'<div class="sm-kv"><span class="k">เคยถูกทำแล้ว</span><span class="v">'+touched+' / '+pl.length+' เชลฟ์</span></div>'
+      +'<div class="sm-kv"><span class="k">ทำแล้วในเดือนนี้</span><span class="v">'+(c('today')+c('month'))+' เชลฟ์</span></div>';
+    if(nev.length) lg+='<div class="sm-hint" style="margin-top:6px"><b>ยังไม่เคยถูกทำเลย:</b> '
+      +nev.slice(0,14).map(s=>esc(s.code||s.name)).join(' · ')+(nev.length>14?(' … อีก '+(nev.length-14)):'')+'</div>';
   } else {
     const c=k=>pl.filter(s=>s.chk===k).length;
     lg='<div class="sm-lg">'+sw('var(--ok-d)')+'<span class="n">ตรวจผ่านแล้ว</span><span class="v">'+c('done')+'</span></div>'
@@ -23564,6 +23584,14 @@ function smDetailHTML(s){
     +'<div style="font-size:16px;font-weight:600;margin-bottom:9px">'+esc(s.name)+'</div>'
     +'<div class="sm-kv"><span class="k">ผู้รับผิดชอบ</span><span class="v">'+(s.who.length?s.who.map(w=>esc(smNick(w))).join(', '):'<span class="pill bad">ยังไม่มี</span>')+'</span></div>'
     +'<div class="sm-kv"><span class="k">ตรวจวันนี้</span><span class="v"><span class="pill '+CH[1]+'">'+CH[0]+'</span></span></div>'
+    /* ★ 5 ธ.ค. 69 — เคยถูกทำครั้งล่าสุดเมื่อไร (ตอบว่า "เชลฟ์นี้ถูกทิ้งไว้นานแค่ไหน") */
+    +'<div class="sm-kv"><span class="k">ทำล่าสุด</span><span class="v">'
+      +(s.last_done
+        ? (esc(beDate(s.last_done))+(s.days_ago===0?' <span class="pill ok">วันนี้</span>'
+            :(s.days_ago!=null?(' <span class="pill '+(s.days_ago>30?'bad':'warn')+'">'+s.days_ago+' วันก่อน</span>'):'')))
+        : '<span class="pill bad">ยังไม่เคยถูกทำเลย</span>')
+      +'</span></div>'
+    +'<div class="sm-kv"><span class="k">ทำไปแล้ว</span><span class="v">เดือนนี้ '+(s.done_days||0)+' วัน · ทั้งหมด '+(s.done_all||0)+' วัน</span></div>'
     +'<div class="sm-kv"><span class="k">ตำแหน่ง</span><span class="v">'+(s.x+1)+','+(s.y+1)+' · '+s.w+'×'+s.h+'</span></div>'
     +'<div class="sm-d"></div><div class="sm-hint">แตะบล็อกอื่นเพิ่มเพื่อมอบหมายหลายเชลฟ์พร้อมกัน</div>';
 }
