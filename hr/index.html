@@ -3925,6 +3925,28 @@ function mrNav(d){
     </div>
   </div>
 
+  <!-- ★ 5 ธ.ค. 69 — ตำแหน่งพนักงาน + สิทธิ์รายตำแหน่ง (ตาราง emp_positions) -->
+  <div class="card" style="margin-top:16px">
+    <div class="card-h"><h3><svg class="ei" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg> ตำแหน่งพนักงาน (สิทธิ์ที่ตำแหน่งนั้นทำได้)</h3></div>
+    <div class="card-b">
+      <div id="ep_warn"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <input id="ep_new" type="text" placeholder="ชื่อตำแหน่งใหม่ เช่น แคชเชียร์" style="flex:1;min-width:170px;padding:8px 11px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
+        <button class="btn btn-pri btn-sm" id="ep_add">+ เพิ่มตำแหน่ง</button>
+      </div>
+      <div id="ep_list"></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.75">
+        <b>สิทธิ์ 4 ข้อ</b><br>
+        · <b>รับงาน ผจก.</b> — วันที่ ผจก. ไม่เข้าเวร ระบบจะมอบงานที่ติ๊ก "ผจก. รับผิดชอบ" ให้ตำแหน่งนี้ทำแทน<br>
+        · <b>ตรวจงาน</b> — ตรวจ/ผ่าน/ตีกลับงานของผลัดก่อนหน้าได้ แม้ไม่ใช่หัวหน้าผลัดของวันนั้น<br>
+        · <b>สอนงาน</b> — ติ๊กผลสอนงานพนักงานใหม่ได้จากหน้ารับส่งผลัด (ผลขึ้นว่า "รอ ผจก. ยืนยัน")<br>
+        · <b>ยืนยันผลสอน</b> — ยืนยันผลสอนงานได้เอง ไม่ต้องรอ ผจก.<br>
+        ตำแหน่งที่ "ปิด" จะไม่ขึ้นให้เลือกในหน้าข้อมูลพนักงาน แต่คนที่อยู่ตำแหน่งนั้นแล้วไม่ถูกแตะ<br>
+        <b>ไม่กระทบเงินเดือน</b> — การนับวันทำงาน เบี้ยขยัน คะแนนวินัย และ PIN เข้าหน้า ผจก. ยังผูกกับช่อง "เป็น ผจก." เหมือนเดิม
+      </div>
+    </div>
+  </div>
+
   <div class="card" style="margin-top:16px">
     <div class="card-h"><h3><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> ตำแหน่งงาน (ตัวเลือกในหน้าสมัครงาน)</h3></div>
     <div class="card-b">
@@ -4260,8 +4282,9 @@ function mrNav(d){
           <div class="field"><label>ชื่อเล่น</label><input id="f_nickname" type="text"></div>
           <div class="field"><label>สาขา<span class="req">*</span></label><select id="f_branch_id"></select></div>
           <div class="field"><label>ตำแหน่ง</label>
-            <input id="f_position" type="text" list="f_position_list" placeholder="พนักงานร้าน">
-            <datalist id="f_position_list"><option value="ผู้จัดการร้าน"><option value="ผู้ช่วยผู้จัดการร้าน"><option value="หัวหน้าผลัด"><option value="พนักงานอาวุโส"><option value="พนักงานร้าน"><option value="พนักงานพาร์ทไทม์"><option value="พนักงานส่งสินค้า"></datalist>
+            <select id="f_position"><option value="">— ยังไม่ระบุ —</option></select>
+            <input id="f_position_other" type="text" placeholder="พิมพ์ชื่อตำแหน่งใหม่" style="display:none;margin-top:6px">
+            <div class="hint" id="f_position_hint" style="display:none">ตำแหน่งใหม่จะถูกเพิ่มเข้ารายการให้เอง — ไปติ๊กสิทธิ์ได้ที่ ตั้งค่ากะ → ตำแหน่งพนักงาน</div>
           </div>
           <div class="field span2"><label>วันหยุดประจำสัปดาห์ (คั่นด้วยลูกน้ำ เช่น Sun หรือ Sat,Sun)</label><input id="f_weekly_off" type="text" placeholder="ว่าง = ทำงานทุกวัน"></div>
         </div>
@@ -4925,13 +4948,55 @@ function showTab(name){
 
 // ★ 24 ก.ย. 69 — รายการตำแหน่งในฟอร์มพนักงาน
 //   ตำแหน่งมาตรฐาน + ตำแหน่งที่เคยพิมพ์ไว้กับพนักงานคนอื่น → พิมพ์ครั้งเดียว ครั้งต่อไปเลือกได้เลย
-const POS_DEFAULT=['ผู้จัดการร้าน','ผู้ช่วยผู้จัดการร้าน','หัวหน้าผลัด','พนักงานอาวุโส','พนักงานร้าน','พนักงานพาร์ทไทม์','พนักงานส่งสินค้า'];
-function fillPositionList(){
-  const dl=$('f_position_list'); if(!dl) return;
-  const used=[...new Set((DATA&&DATA.rows?DATA.rows:[]).map(r=>String(r.position||'').trim()).filter(Boolean))];
-  const all=[...new Set(POS_DEFAULT.concat(used))];
-  dl.innerHTML=all.map(x=>'<option value="'+esc(x)+'">').join('');
+const POS_DEFAULT=['ผู้จัดการ','รักษาการผู้จัดการ','ผู้ช่วยผู้จัดการ','ผู้ช่วยฝึกหัด','หัวหน้าผลัด','พนักงานร้าน'];
+// ★ 5 ธ.ค. 69 — ช่องตำแหน่งเป็นดรอปดาวน์ · รายการมาจากตาราง emp_positions (ตั้งค่ากะ → ตำแหน่งพนักงาน)
+//   ยังไม่รัน emp_positions.sql → ใช้รายการมาตรฐาน + ตำแหน่งที่เคยกรอกไว้ ไม่ให้ช่องว่างเปล่า
+let EMPPOS=null;              // [{name,sort,active,mgr_task,...}] จากฐานข้อมูล
+const POS_OTHER='__other__';
+function posNames(){
+  const rows=EMPPOS||[];
+  const off={}; rows.forEach(p=>{ if(p.active===false) off[String(p.name||'').trim()]=1; });
+  const fromDb=rows.filter(p=>p.active!==false).map(p=>String(p.name||'').trim()).filter(Boolean);
+  // ตำแหน่งที่เคยกรอกไว้แต่ยังไม่ลงทะเบียน ก็ให้เลือกได้ · แต่ตัวที่ "ปิด" ไว้แล้วไม่ต้องขึ้น
+  const used=[...new Set((DATA&&DATA.rows?DATA.rows:[]).map(r=>String(r.position||'').trim()).filter(Boolean))]
+    .filter(x=>!off[x]);
+  return [...new Set((fromDb.length?fromDb:POS_DEFAULT).concat(used))];
 }
+function fillPositionList(keep){
+  const sel=$('f_position'); if(!sel) return;
+  const cur = keep!=null ? String(keep) : (sel.value===POS_OTHER?'':sel.value);
+  const all=posNames();
+  if(cur && !all.includes(cur)) all.push(cur);          // ตำแหน่งเดิมของคนนี้ต้องไม่หายไปจากช่อง
+  sel.innerHTML='<option value="">— ยังไม่ระบุ —</option>'
+    + all.map(x=>'<option value="'+esc(x)+'"'+(x===cur?' selected':'')+'>'+esc(x)+'</option>').join('')
+    + '<option value="'+POS_OTHER+'">+ ตำแหน่งอื่น (พิมพ์เอง)…</option>';
+  sel.value = cur || '';
+  posOtherToggle();
+}
+function posOtherToggle(){
+  const sel=$('f_position'), box=$('f_position_other'), hint=$('f_position_hint');
+  if(!sel||!box) return;
+  const on = sel.value===POS_OTHER;
+  box.style.display = on?'block':'none';
+  if(hint) hint.style.display = on?'block':'none';
+  if(on) setTimeout(()=>box.focus(),30); else box.value='';
+}
+// ค่าตำแหน่งที่จะบันทึก (รวมกรณีพิมพ์เอง)
+function posValue(){
+  const sel=$('f_position'); if(!sel) return '';
+  if(sel.value===POS_OTHER) return String(($('f_position_other')||{}).value||'').trim().slice(0,60);
+  return String(sel.value||'').trim();
+}
+async function loadEmpPositions(){
+  try{
+    const r=await post({ action:'hr_emp_positions', password:pwd });
+    EMPPOS = (r&&r.ok) ? (r.rows||[]) : null;
+    EMPPOS_ORPHANS = (r&&r.orphans)||[];
+    EMPPOS_MISSING = !!(r&&r.not_installed);
+  }catch(e){ EMPPOS=null; EMPPOS_MISSING=false; }
+  fillPositionList();
+}
+let EMPPOS_ORPHANS=[], EMPPOS_MISSING=false;
 
 // ---------- LOAD ALL (พนักงาน + meta) ----------
 async function loadAll(){
@@ -4939,7 +5004,8 @@ async function loadAll(){
   if(!r.ok){ toast('err', r.error||'โหลดไม่สำเร็จ'); return; }
   DATA = { headers:r.headers, rows:r.rows, branches:r.branches, shifts:r.shifts };
   fillSelect($('f_branch_id'), DATA.branches.map(b=>[b.branch_id, b.name]));
-  fillPositionList();   // ★ ตัวเลือกตำแหน่ง = ตำแหน่งมาตรฐาน + ตำแหน่งที่เคยพิมพ์ไว้เองในฐานข้อมูล
+  fillPositionList();   // ★ ตัวเลือกตำแหน่ง = รายการจาก emp_positions (+ ที่เคยกรอกไว้)
+  loadEmpPositions();   // ★ 5 ธ.ค. 69 — ดึงรายการตำแหน่งจริงมาเติมดรอปดาวน์ (ไม่บล็อกหน้าจอ)
   fillSelect($('r_emp'), DATA.rows.filter(e=>e.active!==false).map(e=>[e.emp_id, e.emp_id+' · '+e.name]), '— ทั้งหมด —');
   fillSelect($('r_branch'), DATA.branches.map(b=>[b.branch_id, b.name]), '— ทั้งหมด —');
   fillSelect($('r_shift'), DATA.shifts.map(s=>[s.shift_id, s.name]), '— ทั้งหมด —');
@@ -5624,7 +5690,7 @@ function openNew(){
   FIELDS.forEach(k=>{ const el=$('f_'+k); if(el) el.value=''; });
   $('f_emp_id').readOnly = false; $('f_active').checked = true; $('faceHint').textContent='';
   $('f_is_manager').checked = false; $('f_manager_pin').value=''; $('f_pin_wrap').style.display='none'; $('f_pin_hint').textContent='ตั้ง PIN 6 หลัก';
-  $('f_position') && ($('f_position').value='');
+  fillPositionList('');
   if($('f_is_rider')) $('f_is_rider').checked = false;
   if($('f_changeId')) $('f_changeId').style.display='none';
   photoState = { url:'', newBase64:'' }; setPhotoPreview();
@@ -5639,7 +5705,7 @@ function openEdit(empId){
   $('f_emp_id').readOnly = true;
   if($('f_changeId')) $('f_changeId').style.display='inline-block';
   $('f_active').checked = isActive(r.active);
-  $('f_position') && ($('f_position').value = r.position||'');
+  fillPositionList(r.position||'');
   $('f_is_manager').checked = !!r.is_manager; $('f_manager_pin').value='';
   if($('f_is_rider')) $('f_is_rider').checked = !!r.is_rider;
   $('f_pin_wrap').style.display = r.is_manager ? 'block' : 'none';
@@ -5670,7 +5736,7 @@ $('saveBtn').onclick = async ()=>{
   const data = {}; FIELDS.forEach(k=>{ data[k] = $('f_'+k).value.trim(); });
   data.active = $('f_active').checked;
   data.is_manager = $('f_is_manager').checked;
-  data.position = ($('f_position')?$('f_position').value:'').trim();
+  data.position = posValue();
   data.is_rider = $('f_is_rider') ? $('f_is_rider').checked : false;
   const pinVal = $('f_manager_pin').value.trim();
   data.manager_pin = pinVal;
@@ -5689,9 +5755,19 @@ $('saveBtn').onclick = async ()=>{
   $('saveBtn').innerHTML='<span class="spin"></span>';
   const r = await post({ action:'hr_save', password:pwd, data });
   $('saveBtn').textContent='บันทึก';
-  if(r.ok){ toast('ok', r.action==='created'?'เพิ่มแล้ว':'บันทึกแล้ว'); closeForm(); await loadAll(); renderEmployees(); }
+  if(r.ok){
+    // ★ 5 ธ.ค. 69 — พิมพ์ตำแหน่งใหม่เอง → ลงทะเบียนเข้ารายการให้ด้วย (ยังไม่ให้สิทธิ์อะไร)
+    if(data.position && !posNames().includes(data.position)){
+      try{ await post({ action:'hr_emp_position_save', password:pwd,
+        data:{ name:data.position, sort:50, active:true, note:'เพิ่มจากหน้าข้อมูลพนักงาน' } }); }catch(e){}
+      try{ await loadEmpPositions(); }catch(e){}
+    }
+    toast('ok', r.action==='created'?'เพิ่มแล้ว':'บันทึกแล้ว'); closeForm(); await loadAll(); renderEmployees();
+  }
   else toast('err', r.error||'บันทึกไม่สำเร็จ');
 };
+// สลับช่องพิมพ์เองเมื่อเลือก "ตำแหน่งอื่น"
+$('f_position') && ($('f_position').onchange = posOtherToggle);
 
 // View modal
 function openView(empId){
@@ -5703,7 +5779,9 @@ function openView(empId){
   $('v_name').textContent = r.name || '—';
   const sub = [];
   if(r.nickname) sub.push('"'+r.nickname+'"');
-  sub.push('รหัส '+r.emp_id); sub.push(shiftName(r.default_shift)); sub.push(branchName(r.branch_id));
+  sub.push('รหัส '+r.emp_id);
+  if(String(r.position||'').trim()) sub.push(String(r.position).trim());   // ★ 5 ธ.ค. 69
+  sub.push(shiftName(r.default_shift)); sub.push(branchName(r.branch_id));
   $('v_sub').innerHTML = sub.map(esc).join(' <span class="sep">·</span> ');
   $('v_pills').innerHTML = (act?'<span class="pill ok">ทำงานอยู่</span>':'<span class="pill bad">ปิดใช้งาน</span>')
     + (face?'<span class="pill ok">มีใบหน้า</span>':'<span class="pill muted">ยังไม่มีใบหน้า</span>');
@@ -12282,6 +12360,95 @@ async function knLoadList(){
   const rows=(r.rows||[]).filter(x=>x.source && x.source!=='สนทนา');
   box.innerHTML=rows.length ? ('<div style="font-size:12px;color:var(--muted);margin-bottom:4px">ในคลังความรู้จากเอกสาร '+rows.length+' รายการ</div>'+rows.slice(0,25).map(x=>'<div style="font-size:12.5px;padding:3px 0;border-top:1px solid var(--line)">'+esc(x.title)+' <span style="color:var(--muted)">· '+esc(x.source||'')+'</span></div>').join('')) : '';
 }
+// ★ 5 ธ.ค. 69 — ตำแหน่งพนักงาน + สิทธิ์รายตำแหน่ง
+const EP_CAPS=[['mgr_task','รับงาน ผจก.'],['review_task','ตรวจงาน'],['teach_ojt','สอนงาน'],['confirm_ojt','ยืนยันผลสอน']];
+let EP_ROWS=[];
+async function loadEpPositions(){
+  const box=$('ep_list'); if(!box) return;
+  if($('ep_add') && !$('ep_add').dataset.wired){
+    $('ep_add').dataset.wired='1';
+    $('ep_add').onclick=async()=>{
+      const name=$('ep_new').value.trim();
+      if(!name){ toast('err','กรอกชื่อตำแหน่ง'); return; }
+      if(EP_ROWS.some(p=>String(p.name).trim()===name)){ toast('err','มีตำแหน่งนี้อยู่แล้ว'); return; }
+      const r=await post({ action:'hr_emp_position_save', password:pwd, data:{ name, sort:50, active:true } });
+      if(r.ok){ toast('ok','เพิ่มแล้ว'); $('ep_new').value=''; await loadEpPositions(); try{ await loadEmpPositions(); }catch(e){} }
+      else toast('err', r.error||'ไม่สำเร็จ');
+    };
+  }
+  box.innerHTML='<div class="empty" style="padding:10px">กำลังโหลด…</div>';
+  const r=await post({ action:'hr_emp_positions', password:pwd });
+  const warn=$('ep_warn');
+  if(r && r.not_installed){
+    EP_ROWS=[];
+    if(warn) warn.innerHTML='<div class="card" style="background:#fffbeb;border-color:#fde68a;color:#7c2d12;font-size:13px;line-height:1.7;padding:11px;margin-bottom:10px">'
+      +'<b>ยังไม่ได้ติดตั้งตารางตำแหน่ง</b><div>เปิด Supabase → SQL Editor → วางไฟล์ <b>supabase/emp_positions.sql</b> ทั้งไฟล์ → Run</div>'
+      +'<div style="margin-top:4px">ระหว่างนี้ระบบยังทำงานแบบเดิมทุกอย่าง (จับคำว่า "ผู้ช่วยผู้จัดการ" เหมือนก่อนหน้านี้)</div></div>';
+    box.innerHTML=''; return;
+  }
+  if(!r || !r.ok){ box.innerHTML='<div class="empty">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>'; return; }
+  if(warn) warn.innerHTML='';
+  EP_ROWS=r.rows||[];
+  if((r.orphans||[]).length && warn) warn.innerHTML='<div class="card" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;font-size:12.5px;padding:10px;margin-bottom:10px">'
+    +'ตำแหน่งที่มีพนักงานใช้อยู่แต่ยังไม่อยู่ในรายการนี้: '
+    +r.orphans.map(o=>esc(o.name)+' ('+o.used_active+' คน)').join(' · ')
+    +'<div style="margin-top:3px">เพิ่มเข้ารายการแล้วจะติ๊กสิทธิ์ให้ได้</div></div>';
+  if(!EP_ROWS.length){ box.innerHTML='<div class="empty" style="padding:10px">ยังไม่มีตำแหน่ง</div>'; return; }
+  const chk=(p,k)=>'<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap">'
+    +'<input type="checkbox" data-epcap="'+esc(p.name)+'" data-epk="'+k[0]+'"'+(p[k[0]]===true?' checked':'')+'>'+k[1]+'</label>';
+  box.innerHTML=EP_ROWS.map(p=>{
+    const off=p.active===false;
+    return '<div style="padding:9px 0;border-bottom:1px solid var(--line)">'
+      +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+        +'<span style="flex:1;min-width:130px;font-size:14px;font-weight:600'+(off?';color:var(--muted);text-decoration:line-through':'')+'">'+esc(p.name)+'</span>'
+        +'<span style="font-size:11.5px;color:var(--muted);white-space:nowrap">'+(p.used_active||0)+' คน</span>'
+        +'<button class="btn btn-sec btn-sm" data-eprn="'+esc(p.name)+'">แก้ชื่อ</button>'
+        +'<button class="btn btn-sec btn-sm" data-eptog="'+esc(p.name)+'">'+(off?'เปิด':'ปิด')+'</button>'
+        +'<button class="btn btn-danger btn-sm" data-epdel="'+esc(p.name)+'">ลบ</button>'
+      +'</div>'
+      +'<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:5px">'+EP_CAPS.map(k=>chk(p,k)).join('')+'</div>'
+      +(p.note?('<div style="font-size:11.5px;color:var(--muted);margin-top:3px">'+esc(p.note)+'</div>'):'')
+      +'</div>';
+  }).join('');
+  const saveRow=async(p, patch)=>{
+    const data=Object.assign({ name:p.name, sort:p.sort, active:p.active, note:p.note }, patch);
+    EP_CAPS.forEach(k=>{ if(!(k[0] in data)) data[k[0]]=p[k[0]]===true; });
+    const r2=await post({ action:'hr_emp_position_save', password:pwd, data });
+    if(!r2.ok){ toast('err', r2.error||'ไม่สำเร็จ'); return false; }
+    try{ await loadEmpPositions(); }catch(e){}
+    return true;
+  };
+  box.querySelectorAll('[data-epcap]').forEach(cb=>cb.onchange=async()=>{
+    const p=EP_ROWS.find(x=>String(x.name)===cb.dataset.epcap); if(!p) return;
+    const patch={}; patch[cb.dataset.epk]=cb.checked;
+    const okk=await saveRow(p, patch);
+    if(okk){ p[cb.dataset.epk]=cb.checked; toast('ok','บันทึกสิทธิ์แล้ว'); } else cb.checked=!cb.checked;
+  });
+  box.querySelectorAll('[data-eptog]').forEach(b=>b.onclick=async()=>{
+    const p=EP_ROWS.find(x=>String(x.name)===b.dataset.eptog); if(!p) return;
+    if(await saveRow(p, { active:(p.active===false) })) loadEpPositions();
+  });
+  box.querySelectorAll('[data-eprn]').forEach(b=>b.onclick=async()=>{
+    const p=EP_ROWS.find(x=>String(x.name)===b.dataset.eprn); if(!p) return;
+    const nv=prompt('แก้ชื่อตำแหน่ง "'+p.name+'" เป็น:\n(พนักงาน '+(p.used_all||0)+' คนที่อยู่ตำแหน่งนี้จะถูกย้ายชื่อตามให้อัตโนมัติ)', p.name);
+    if(nv===null) return;
+    const name=String(nv).trim(); if(!name || name===p.name) return;
+    const r2=await post({ action:'hr_emp_position_save', password:pwd,
+      data:{ name, rename_from:p.name, sort:p.sort, active:p.active, note:p.note,
+             mgr_task:p.mgr_task===true, review_task:p.review_task===true,
+             teach_ojt:p.teach_ojt===true, confirm_ojt:p.confirm_ojt===true } });
+    if(r2.ok){ toast('ok','แก้ชื่อแล้ว'); await loadEpPositions(); try{ await loadEmpPositions(); await loadAll(); renderEmployees(); }catch(e){} }
+    else toast('err', r2.error||'ไม่สำเร็จ');
+  });
+  box.querySelectorAll('[data-epdel]').forEach(b=>b.onclick=async()=>{
+    const nm=b.dataset.epdel;
+    if(!confirm('ลบตำแหน่ง "'+nm+'" ออกจากรายการ?\n(ลบได้เฉพาะตำแหน่งที่ไม่มีพนักงานอยู่)')) return;
+    const r2=await post({ action:'hr_emp_position_del', password:pwd, name:nm });
+    if(r2.ok){ toast('ok','ลบแล้ว'); await loadEpPositions(); try{ await loadEmpPositions(); }catch(e){} }
+    else toast('err', r2.error||'ไม่สำเร็จ');
+  });
+}
+
 async function loadPositions(){
   const box=$('pos_list'); if(!box) return;
   if($('pos_add') && !$('pos_add').dataset.wired){
@@ -15784,7 +15951,7 @@ showTab = function(name){
   else if(name==='branches') loadBranches();
   else if(name==='goods') loadGoodsTab();
   else if(name==='poster') loadPosterTab();
-  else if(name==='settings'){ loadShifts(); loadLeaveTypes(); loadDiscRules(); loadScoreSettings(); loadRuleStatus(); loadCheckoutGrace(); loadPositions(); loadMdailyDefs(); }
+  else if(name==='settings'){ loadShifts(); loadLeaveTypes(); loadDiscRules(); loadScoreSettings(); loadRuleStatus(); loadCheckoutGrace(); loadEpPositions(); loadPositions(); loadMdailyDefs(); }
   else if(name==='mgrtaskset') loadMgrTaskSet();
   else if(name==='mgrdash') loadMgrDash();
   else if(name==='submissions') loadSubmissions();
