@@ -551,6 +551,9 @@
         case 'hr_applicant_restore': return await hrApplicantRestore(p.id, p);
         case 'hr_applicant_purge':   return await hrApplicantPurge(p.id, p);
         case 'hr_positions_list':    return await hrPositionsList();
+        case 'hr_emp_positions':     return await hrEmpPositionsList();
+        case 'hr_emp_position_save': return await hrEmpPositionSave(p.data, p);
+        case 'hr_emp_position_del':  return await hrEmpPositionDelete(p.name);
         case 'hr_iv_bank':           return await hrIvBank(p.data, p);
         case 'hr_iv_open':           return await hrIvOpen(p.data, p);
         case 'hr_iv_save':           return await hrIvSave(p.data, p);
@@ -12238,6 +12241,79 @@
       if (error) return await _goalMissing(error);
     } catch (e) { return await _goalMissing(e); }
     await logAct('บันทึกค่าตั้งต้นเป้าหมายรายเดือน', null, Object.keys(clean).length + ' ช่อง');
+    return { ok: true };
+  }
+
+  // ============================================================
+  // ★ 5 ธ.ค. 69 — ตำแหน่งพนักงาน (emp_positions) + สิทธิ์รายตำแหน่ง
+  //   คนละตารางกับ positions ที่เป็นตัวเลือกในหน้าสมัครงาน
+  //   ยังไม่รัน supabase/emp_positions.sql → ตอบ not_installed ให้หน้าเว็บขึ้นข้อความบอก ไม่ใช่หน้าพัง
+  // ============================================================
+  const EMPPOS_CAPS = ['mgr_task', 'review_task', 'teach_ojt', 'confirm_ojt'];
+  async function hrEmpPositionsList() {
+    try {
+      const { data, error } = await sb().from('emp_positions').select('*').order('sort').order('name');
+      if (error) return { ok: true, rows: [], not_installed: true, error_detail: error.message || '' };
+      const used = {};
+      try {
+        const { data: emps } = await sb().from('employees').select('position,active');
+        (emps || []).forEach(e => { const p = String(e.position || '').trim(); if (!p) return;
+          used[p] = used[p] || { all: 0, active: 0 }; used[p].all++; if (e.active !== false) used[p].active++; });
+      } catch (e) {}
+      const rows = (data || []).map(r => Object.assign({}, r, {
+        used_all: (used[String(r.name || '').trim()] || {}).all || 0,
+        used_active: (used[String(r.name || '').trim()] || {}).active || 0 }));
+      // ตำแหน่งที่มีคนใช้อยู่แต่ยังไม่อยู่ในรายการ — บอกให้รู้ว่าต้องเพิ่ม
+      const have = {}; rows.forEach(r => { have[String(r.name || '').trim()] = 1; });
+      const orphans = Object.keys(used).filter(p => !have[p]).map(p => ({ name: p, used_all: used[p].all, used_active: used[p].active }));
+      return { ok: true, rows, orphans, caps: EMPPOS_CAPS };
+    } catch (e) { return { ok: true, rows: [], not_installed: true, error_detail: e.message || '' }; }
+  }
+  async function hrEmpPositionSave(d, auth) {
+    d = d || {};
+    const name = String(d.name || '').trim();
+    if (!name) return { ok: false, error: 'กรอกชื่อตำแหน่ง' };
+    if (name.length > 60) return { ok: false, error: 'ชื่อตำแหน่งยาวเกินไป (ไม่เกิน 60 ตัวอักษร)' };
+    const row = { name, sort: Number(d.sort) || 0, active: d.active !== false,
+      note: (String(d.note || '').trim() || null),
+      updated_at: new Date().toISOString(),
+      updated_by: (function(a){ if(!a) return 'สำนักงาน (HR)';
+        const x=a.actor; const nm=(x && typeof x==='object') ? (x.name||'') : (x||'');
+        return String(nm).trim().slice(0,120) || 'สำนักงาน (HR)'; })(auth) };
+    EMPPOS_CAPS.forEach(c => { row[c] = d[c] === true; });
+    const old = String(d.rename_from || '').trim();
+    try {
+      if (old && old !== name) {
+        // เปลี่ยนชื่อตำแหน่ง → ย้ายชื่อในทะเบียนพนักงานตามให้ด้วย ไม่ให้มีคนค้างอยู่กับชื่อที่หายไป
+        const { error: e1 } = await sb().from('emp_positions').insert(row);
+        if (e1) throw e1;
+        const { error: e2 } = await sb().from('employees').update({ position: name }).eq('position', old);
+        if (e2) throw e2;
+        await sb().from('emp_positions').delete().eq('name', old);
+        await logAct('เปลี่ยนชื่อตำแหน่งพนักงาน', null, old + ' → ' + name);
+        return { ok: true, renamed: true };
+      }
+      const { error } = await sb().from('emp_positions').upsert(row, { onConflict: 'name' });
+      if (error) throw error;
+    } catch (e) {
+      if (/emp_positions/.test(e.message || '')) return { ok: false, error: 'ยังไม่ได้ติดตั้งตารางตำแหน่ง — รัน supabase/emp_positions.sql ก่อน' };
+      throw e;
+    }
+    await logAct('บันทึกตำแหน่งพนักงาน', null, name + ' · ' + EMPPOS_CAPS.filter(c => row[c]).join(',') );
+    return { ok: true };
+  }
+  async function hrEmpPositionDelete(name) {
+    const nm = String(name || '').trim();
+    if (!nm) return { ok: false, error: 'ไม่ระบุตำแหน่ง' };
+    let used = 0;
+    try {
+      const { data } = await sb().from('employees').select('emp_id').eq('position', nm);
+      used = (data || []).length;
+    } catch (e) {}
+    if (used) return { ok: false, error: 'ลบไม่ได้ — ยังมีพนักงาน ' + used + ' คนอยู่ในตำแหน่งนี้ (ย้ายตำแหน่งให้เขาก่อน หรือกด "ปิด" แทนการลบ)' };
+    const { error } = await sb().from('emp_positions').delete().eq('name', nm);
+    if (error) throw error;
+    await logAct('ลบตำแหน่งพนักงาน', null, nm);
     return { ok: true };
   }
 
