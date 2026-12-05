@@ -1461,7 +1461,7 @@ async function openM2(){
   // ★ 4 ธ.ค. 69 — วันที่ ผจก. ไม่เข้าเวร งานของ ผจก. ตกมาอยู่กับผู้ช่วย — บอกให้รู้เหตุ ไม่งงว่างานโผล่มาจากไหน
   if(r.acting_mgr) html+='<div class="card" style="background:#eef2ff;border:1.5px solid #c7d2fe;color:#3730a3;line-height:1.6">'
     +'<div style="font-weight:700;font-size:13.5px">วันนี้ผู้จัดการไม่เข้าเวร — งานของ ผจก. มาอยู่กับคุณ</div>'
-    +'<div style="font-size:12.5px;margin-top:2px">คุณเป็น'+esc(r.acting_mgr.position||'ผู้ช่วยผู้จัดการร้าน')+' ระบบจึงมอบงานของ ผจก. ให้ทำแทนเฉพาะวันนี้ '
+    +'<div style="font-size:12.5px;margin-top:2px">คุณเป็น'+esc(r.acting_mgr.role_as||r.acting_mgr.position||'ผู้ช่วยผู้จัดการร้าน')+' ระบบจึงมอบงานของ ผจก. ให้ทำแทนเฉพาะวันนี้ '
     +'ถ้าทำไม่ได้จริง ให้หัวหน้าผลัดปิดงานพร้อมระบุเหตุผล หรือแจ้งสำนักงานให้กด "ทำแทน" ให้</div></div>';
   if(!r.mine.length) html+='<div class="card muted">ยังไม่มีงานที่มอบหมายให้คุณ</div>';
   else { const _mineCard=(a)=>{
@@ -2453,7 +2453,7 @@ async function renderOjtBoard(){
   $('oj_body').innerHTML='<div class="card muted">กำลังโหลด…</div>';
   let r=null; try{ r=await window.HR.ojtTeachBoard(EMP.emp_id); }catch(e){ $('oj_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
   OJB=r;
-  if(!r.can_teach){ $('oj_body').innerHTML='<div class="card muted">ติ๊กผลสอนงานได้เฉพาะผู้จัดการร้าน ผู้ช่วยผู้จัดการร้าน และหัวหน้าผลัดของวันนั้น</div>'; return; }
+  if(!r.can_teach){ $('oj_body').innerHTML='<div class="card muted">ติ๊กผลสอนงานได้เฉพาะผู้จัดการร้าน ผู้ช่วยผู้จัดการร้าน หัวหน้าผลัด และผู้คุมผลัดของวันนั้น</div>'; return; }
   if(!r.rows.length){ $('oj_body').innerHTML='<div class="card muted">สาขานี้ยังไม่มีพนักงานใหม่ที่กำลังสอนอยู่</div>'; return; }
   let h='';
   if(!r.is_mgr) h+='<div class="card" style="background:#fffbeb;border-color:#fde68a;color:#7c2d12;font-size:12.5px;line-height:1.6">'
