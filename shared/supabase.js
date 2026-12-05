@@ -2670,10 +2670,24 @@
       // ★ 20 ก.ย. 69 — ตัด ผจก. ที่พ้นสภาพแล้วออกด้วย (active อย่างเดียวไม่พอ — หลายคนลาออกแล้วแต่ active ยัง true)
       const onJob = (emps||[]).filter(e => (!e.start_date || String(e.start_date) <= workDate)
                                         && (!e.end_date   || String(e.end_date)   >= workDate));
-      const real={}, acting={};
+      // ★ 5 ธ.ค. 69 — ชั้นสำรองที่ 3: หัวหน้าผลัด / ผู้คุมผลัดของวันนั้น
+      //   สาขาที่ไม่มีใครเป็น "ผู้ช่วยผู้จัดการร้าน" (เช่น 10775 ตั้งเป็นผู้ช่วยฝึกหัด)
+      //   งาน ผจก. จะค้างทุกวันที่ ผจก. หยุด — คนที่คุมหน้าร้านอยู่จริงคือหัวหน้าผลัด จึงให้รับไปก่อน
+      //   is_manager ของเขายังเป็น false เหมือนเดิม — ไม่กระทบการนับวันทำงาน เงินเดือน คะแนนวินัย หรือด่านสแกนออกงาน
+      const leadAs={};
+      try{
+        const [ldR, ctlR] = await Promise.all([
+          sb.from('shift_leads').select('emp_id,shift_id').eq('branch_id',branch).eq('work_date',workDate),
+          sb.from('shift_controllers').select('emp_id').eq('branch_id',branch).eq('work_date',workDate),
+        ]);
+        (((ctlR&&ctlR.data)||[])).forEach(r=>{ if(r && r.emp_id) leadAs[r.emp_id]='ผู้คุมผลัดวันนี้'; });
+        (((ldR&&ldR.data)||[])).forEach(r=>{ if(r && r.emp_id) leadAs[r.emp_id]='หัวหน้าผลัดวันนี้'; });
+      }catch(e){}
+      const real={}, acting={}, lead={};
       onJob.forEach(e=>{
         if(e.is_manager===true) real[e.emp_id]=e;
         else if(_ACTING_MGR_POS.test(String(e.position||''))) acting[e.emp_id]=e;
+        else if(leadAs[e.emp_id]) lead[e.emp_id]=e;
       });
       const pickFrom=(pool,isReal)=>{
         const out=[], seen={};
@@ -2681,15 +2695,21 @@
           const e=pool[r.emp_id]; if(!e || seen[r.emp_id]) return;
           if(!_overlap(gSpan, _span(shById[r.shift_id]))) return;
           seen[r.emp_id]=1;
+          const _asst=_ACTING_MGR_POS.test(String(e.position||''));
           out.push({ emp_id:e.emp_id, name:(e.nickname||e.name), is_mgr:isReal, shift_id:r.shift_id,
-                     acting:!isReal, position:e.position||'' });
+                     acting:!isReal, position:e.position||'',
+                     role_as: isReal ? '' : (_asst ? (e.position||'ผู้ช่วยผู้จัดการร้าน')
+                                                    : (leadAs[e.emp_id] || e.position || '')) });
         });
         return out;
       };
       const mgrs=pickFrom(real,true);
       if(mgrs.length) return mgrs;
-      // วันนี้ไม่มี ผจก. ตัวจริงเข้าเวร → ให้ผู้ช่วยรับไปก่อน งานจะได้ไม่ค้างจนกันส่งผลัด
-      return pickFrom(acting,false);
+      // วันนี้ไม่มี ผจก. ตัวจริงเข้าเวร → ให้ผู้ช่วยผู้จัดการรับไปก่อน งานจะได้ไม่ค้างจนกันส่งผลัด
+      const asst=pickFrom(acting,false);
+      if(asst.length) return asst;
+      // ไม่มีผู้ช่วยผู้จัดการด้วย → หัวหน้าผลัด/ผู้คุมผลัดของวันนั้นรับไป
+      return pickFrom(lead,false);
     }catch(e){ return []; }
   }
   // ★ ผลัดหลัก (เช้า/บ่าย/ดึก) ที่ช่วงเวลาทับกับกะของพนักงานคนนี้
@@ -2708,6 +2728,7 @@
   const _LAST_MGR_PICK={};   // คนที่ระบบเลือกให้รับงาน ผจก. ของแต่ละ สาขา|วัน|กะ
   // งานที่ติ๊ก "ผจก. รับผิดชอบ" → มอบให้ ผจก. ของสาขานั้นอัตโนมัติ (ถ้ายังไม่มีคนถือ)
   //   ★ 4 ธ.ค. 69 — วันที่ ผจก. ไม่เข้าเวร ผู้ช่วยผู้จัดการรับไปแทน (ดู _mgrOnDuty)
+  //   ★ 5 ธ.ค. 69 — ไม่มีผู้ช่วยผู้จัดการ → หัวหน้าผลัด/ผู้คุมผลัดของวันนั้นรับไป
   async function _autoAssignMgr(defs, branch, workDate, group){
     try{
       const owned=(defs||[]).filter(d=>d && d.mgr_owner);
@@ -3180,7 +3201,7 @@
     try{
       const _pick=_LAST_MGR_PICK[(branch||'')+'|'+today+'|'+shift];
       if(_pick && _pick.acting && String(_pick.emp_id)===String(emp.emp_id))
-        actingMgr={ position:_pick.position||'', shift_id:shift };
+        actingMgr={ position:_pick.position||'', role_as:_pick.role_as||'', shift_id:shift };
     }catch(e){}
     let myShelves=[];
     if(defs.some(d=>String(d.link_kind||'')==='Shelf')){
@@ -4658,11 +4679,23 @@
         isLead = !!(data && String(data.emp_id)===String(emp.emp_id));
       }catch(e){}
     }
+    // ★ 5 ธ.ค. 69 — ผู้คุมผลัดประจำวัน (shift_controllers) ก็สอนงานหน้าร้านจริง → ติ๊กผลได้ด้วย
+    let isCtrl=false;
+    if(branch){
+      try{
+        const { data } = await sb.from('shift_controllers').select('emp_id')
+          .eq('work_date',today).eq('branch_id',branch).maybeSingle();
+        isCtrl = !!(data && String(data.emp_id)===String(emp.emp_id));
+      }catch(e){}
+    }
     const isMgr = emp.is_manager===true;
     const isAssist = _OJT_ASSIST_POS.test(String(position||''));
-    const role = isMgr ? 'ผู้จัดการร้าน' : (isAssist ? (position||'ผู้ช่วยผู้จัดการร้าน') : (isLead ? 'หัวหน้าผลัดวันนี้' : ''));
+    const role = isMgr ? 'ผู้จัดการร้าน'
+      : (isAssist ? (position||'ผู้ช่วยผู้จัดการร้าน')
+      : (isLead ? 'หัวหน้าผลัดวันนี้'
+      : (isCtrl ? 'ผู้คุมผลัดวันนี้' : '')));
     return { emp, branch, today, group, position, is_mgr:isMgr,
-             can_teach: !!(isMgr || isAssist || isLead), role };
+             can_teach: !!(isMgr || isAssist || isLead || isCtrl), role };
   }
   // รายชื่อพนักงานใหม่ที่กำลังสอนอยู่ในสาขานี้
   async function ojtTeachBoard(empId){
@@ -4740,7 +4773,7 @@
   // ติ๊กผลสอนงาน 1 ข้อ
   async function ojtTeachMark({ empId, enroll_id, skill_id, level, note, photos }){
     const t = await _ojtTeacher(empId);
-    if(!t.can_teach) throw new Error('ติ๊กผลสอนงานได้เฉพาะผู้จัดการร้าน ผู้ช่วยผู้จัดการร้าน และหัวหน้าผลัดของวันนั้น');
+    if(!t.can_teach) throw new Error('ติ๊กผลสอนงานได้เฉพาะผู้จัดการร้าน ผู้ช่วยผู้จัดการร้าน หัวหน้าผลัด และผู้คุมผลัดของวันนั้น');
     const lv=Number(level);
     if(![1,2,3].includes(lv)) throw new Error('เลือกระดับความสามารถ 1 / 2 / 3 ก่อน');
     const { data:en } = await sb.from('ojt_enrollments').select('*').eq('id', Number(enroll_id)).maybeSingle();
