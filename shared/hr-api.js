@@ -11376,7 +11376,24 @@
     if (!p.applicant_id) return { ok: false, error: 'ไม่ระบุผู้สมัคร' };
     const g = await _apGate(auth); if (g.err) return { ok: false, error: g.err };
     const bad = await _apAssertOwn(g.actor, p.applicant_id); if (bad) return { ok: false, error: bad };
-    const bank = await hrIvBank({ position: p.position }, auth);
+    // ★ 5 ธ.ค. 69 — เกณฑ์ผ่านแยกรายตำแหน่ง (iv_config) เคยไม่ทำงาน
+    //   เพราะหน้าเว็บส่งมาแค่ applicant_id ไม่ได้ส่ง position มาด้วย
+    //   ทำให้ตกไปใช้ค่ากลางเสมอ ทั้งตอนแสดงเกณฑ์และตอนตัดสินผ่าน/ไม่ผ่าน
+    //   → หาตำแหน่งเองจากรอบที่เปิดไว้ก่อน ถ้ายังไม่มีค่อยอ่านจากใบสมัคร
+    let _pos = String(p.position || '');
+    if (!_pos) {
+      try {
+        const { data: s0 } = await sb().from('iv_session').select('position').eq('applicant_id', p.applicant_id).maybeSingle();
+        if (s0 && s0.position) _pos = String(s0.position);
+      } catch (e) {}
+    }
+    if (!_pos) {
+      try {
+        const { data: a0 } = await sb().from('applicants').select('position').eq('id', p.applicant_id).maybeSingle();
+        if (a0 && a0.position) _pos = String(a0.position);
+      } catch (e) {}
+    }
+    const bank = await hrIvBank({ position: _pos }, auth);
     if (!bank.ok) return bank;
 
     let sess = null;
