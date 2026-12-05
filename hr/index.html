@@ -2187,13 +2187,13 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
 
   <div class="shpan" id="hvpan_daylog" style="display:none">
   <div class="toolbar" style="flex-wrap:wrap;gap:8px"><h3 style="flex:1;font-size:15px;font-weight:600">ไล่ตามวัน — ใครทำอะไรไปแล้วบ้าง</h3>
-    <select id="dl_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></select>
-    <select id="dl_days" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"><option value="7">7 วัน</option><option value="14" selected>14 วัน</option><option value="30">30 วัน</option></select>
-    <input id="dl_end" type="date" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
-    <button class="btn btn-pri btn-sm" id="dl_go">ดู</button>
+    <select id="dlg_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"></select>
+    <select id="dlg_days" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"><option value="7">7 วัน</option><option value="14" selected>14 วัน</option><option value="30">30 วัน</option></select>
+    <input id="dlg_end" type="date" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
+    <button class="btn btn-pri btn-sm" id="dlg_go">ดู</button>
   </div>
-  <div id="dl_sum" style="margin:0 4px 10px"></div>
-  <div id="dl_body"><div class="empty">กำลังโหลด…</div></div>
+  <div id="dlg_sum" style="margin:0 4px 10px"></div>
+  <div id="dlg_body"><div class="empty">กำลังโหลด…</div></div>
   </div><!-- /hvpan_daylog -->
 
   <div class="shpan" id="hvpan_log" style="display:none">
@@ -5029,7 +5029,7 @@ function dashList(key){
     still_open: { t:'ลืมกดออก (เลยเวลาเลิกกะแล้ว)', icon:'<svg class="ei" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h8"/><path d="M14 3v18M10 12h.01M14 12h7M18 9l3 3-3 3"/></svg>' },
   })[key] || { t:'รายละเอียด', icon:'' };
   const rows = DASH.lists[key] || [];
-  $('dl_title').textContent = meta.icon+' '+meta.t+' ('+rows.length+')';
+  $('dl_title').innerHTML = meta.icon+' '+esc(meta.t)+' ('+rows.length+')';   // ★ ไอคอนเป็น SVG ต้องใช้ innerHTML
   $('dl_body').innerHTML = rows.length ? rows.map(p=>{
     let right;
     if(key==='late') right = '<span class="pill bad">สาย '+p.late_min+' น. · '+esc(p.check_in)+'</span>';
@@ -24389,7 +24389,7 @@ function boardList(key){
   else if(key==='absent'){ rows=ppl.filter(p=>p.status==='absent'); title='<svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg> ยังไม่มา'; }
   else if(key==='leave'){ rows=ppl.filter(p=>p.status==='leave'); title=' ลา/หยุด'; }
   else { rows=ppl; title='รายชื่อ'; }
-  $('dl_title').textContent = title+' ('+rows.length+')';
+  $('dl_title').innerHTML = title+' ('+rows.length+')';   // ★ title มีไอคอน SVG อยู่ด้วย
   $('dl_body').innerHTML = rows.length ? rows.map(p=>{
     let right;
     const _ac = p.auto_closed ? ' ' + '<span class="pill" style="background:#fef3c7;color:#92400e">🔒 ระบบปิดให้</span>' : '';
@@ -25479,14 +25479,14 @@ function handoverTab(name){
 // ============================================================
 let DL=null;
 function dlInit(){
-  if(!$('dl_end').value) $('dl_end').value=bkkTodayStr();
-  if($('dl_body').dataset.wired!=='1'){
-    $('dl_body').dataset.wired='1';
-    $('dl_go').onclick=loadDayLog;
-    $('dl_end').onchange=loadDayLog;
-    $('dl_days').onchange=loadDayLog;
-    $('dl_branch').onchange=loadDayLog;
-    const b=$('dl_branch');
+  if(!$('dlg_end').value) $('dlg_end').value=bkkTodayStr();
+  if($('dlg_body').dataset.wired!=='1'){
+    $('dlg_body').dataset.wired='1';
+    $('dlg_go').onclick=loadDayLog;
+    $('dlg_end').onchange=loadDayLog;
+    $('dlg_days').onchange=loadDayLog;
+    $('dlg_branch').onchange=loadDayLog;
+    const b=$('dlg_branch');
     if(MGR_MODE) b.style.display='none';
     else b.innerHTML='<option value="">ทุกสาขา</option>'
       +(DATA.branches||[]).map(x=>'<option value="'+esc(x.branch_id)+'">'+esc(x.name)+'</option>').join('');
@@ -25494,11 +25494,11 @@ function dlInit(){
   loadDayLog();
 }
 async function loadDayLog(){
-  $('dl_body').innerHTML='<div class="empty">กำลังโหลด…</div>'; $('dl_sum').innerHTML='';
+  $('dlg_body').innerHTML='<div class="empty">กำลังโหลด…</div>'; $('dlg_sum').innerHTML='';
   const r=await post(Object.assign({ action:'hr_shift_daylog',
-    end:$('dl_end').value||bkkTodayStr(), days:Number($('dl_days').value||14),
-    branch:(MGR_MODE?MGR_BRANCH:(($('dl_branch')||{}).value||'')) }, authBody()));
-  if(!r||!r.ok){ $('dl_body').innerHTML='<div class="empty">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>'; return; }
+    end:$('dlg_end').value||bkkTodayStr(), days:Number($('dlg_days').value||14),
+    branch:(MGR_MODE?MGR_BRANCH:(($('dlg_branch')||{}).value||'')) }, authBody()));
+  if(!r||!r.ok){ $('dlg_body').innerHTML='<div class="empty">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>'; return; }
   DL=r; renderDayLog();
 }
 function dlTime(t){ if(!t) return ''; try{ return new Date(t).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น.'; }catch(e){ return ''; } }
@@ -25520,9 +25520,9 @@ function renderDayLog(){
   if((r.no_submit||[]).length) sum+='<div class="card" style="padding:9px 12px;margin-top:9px;border-left:3px solid #dc2626;font-size:12.5px;line-height:1.7">'
     +'<b style="color:#b91c1c">วันที่ไม่มีกะไหนกดส่งผลัดเลย ('+r.no_submit.length+' วัน)</b><div style="color:var(--muted)">'
     +r.no_submit.map(d=>esc(beDate(d))).join(' · ')+'</div></div>';
-  $('dl_sum').innerHTML=sum;
+  $('dlg_sum').innerHTML=sum;
 
-  if(!(r.rows||[]).length){ $('dl_body').innerHTML='<div class="empty">ช่วงวันที่เลือกยังไม่มีงานในกะ</div>'; return; }
+  if(!(r.rows||[]).length){ $('dlg_body').innerHTML='<div class="empty">ช่วงวันที่เลือกยังไม่มีงานในกะ</div>'; return; }
   // ---- ไล่ตามวัน ----
   const pill=(txt,bg,fg)=>'<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:'+bg+';color:'+fg+'">'+txt+'</span>';
   const byDay={}; r.rows.forEach(x=>{ (byDay[x.work_date]=byDay[x.work_date]||[]).push(x); });
@@ -25571,7 +25571,7 @@ function renderDayLog(){
       return c+'</div>';
     }).join('');
   });
-  $('dl_body').innerHTML=h;
+  $('dlg_body').innerHTML=h;
 }
 // ============================================================
 // ข้อความฝากถึงผลัดถัดไป                               ★ 14 พ.ย. 69
