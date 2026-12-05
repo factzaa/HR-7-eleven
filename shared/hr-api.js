@@ -1729,6 +1729,36 @@
     return { ok: true };
   }
 
+  // ============================================================
+  // ★ 5 ธ.ค. 69 — ตำแหน่งที่ "ไม่อยู่ในตารางเวร" (เจ้าของร้าน / สำนักงาน)
+  //   คนกลุ่มนี้เป็นพนักงานเต็มตัว เข้าหน้างานผลัดและรับงานได้เหมือนเดิม
+  //   แต่ไม่ต้องโผล่ในตารางจัดจ็อบ บอร์ดลงเวลา บอร์ดวินัย ยอดนับพนักงาน หรือรายการโอนเงิน
+  //   ตั้งค่าได้ที่ ตั้งค่ากะ → ตำแหน่งพนักงาน (คอลัมน์ off_roster ในตาราง emp_positions)
+  //   ยังไม่รัน emp_positions.sql → ใช้ค่าสำรองคือตำแหน่ง "เจ้าของร้าน" เท่านั้น
+  // ============================================================
+  const OFFR_FALLBACK = ['เจ้าของร้าน'];
+  let _OFFR = null, _OFFR_AT = 0;
+  async function _offRosterIds() {
+    const now = Date.now();
+    if (_OFFR && (now - _OFFR_AT) < 300000) return _OFFR;
+    let names = null, okTable = false;
+    try {
+      const r = await sb().from('emp_positions').select('name,off_roster').eq('off_roster', true);
+      if (!r.error) { okTable = true; names = (r.data || []).map(x => String(x.name || '').trim()).filter(Boolean); }
+    } catch (e) {}
+    if (!okTable) names = OFFR_FALLBACK;      // ไม่มีตาราง/คอลัมน์ → ใช้ค่าสำรอง
+    const out = new Set();
+    if (names.length) {
+      try {
+        const { data } = await sb().from('employees').select('emp_id,position').in('position', names);
+        (data || []).forEach(e => out.add(String(e.emp_id)));
+      } catch (e) {}
+    }
+    _OFFR = out; _OFFR_AT = now; return out;
+  }
+  // ตัดคนกลุ่มนั้นออกจาก array ของพนักงาน
+  const _cutOffR = (arr, off) => (arr || []).filter(e => e && !off.has(String(e.emp_id)));
+
   async function hrDashboard(branch, date) {
     const today = bkkToday();
     const d = date || today;                 // วันที่ของ "ภาพรวมรายวัน" (ค่าเริ่มต้น = วันนี้)
@@ -1751,7 +1781,8 @@
       sb().from('leaves').select('emp_id,type,start_date,end_date,status').eq('status', 'approved').gte('end_date', today).lte('start_date', addDays(today, 14)),  // ลาที่จะถึงใน 14 วัน
     ]);
     if (empsR.error) throw empsR.error;
-    const emps = (empsR.data || []).filter(e => !(e.end_date && String(e.end_date) < d)), todayA = todayR.data || [];   // ตัดคนที่สิ้นสุดการทำงานแล้วออกจากภาพรวม/นับกะ
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69 — เจ้าของร้าน/สำนักงาน ไม่อยู่ในบอร์ดลงเวลา
+    const emps = _cutOffR(empsR.data, _offR).filter(e => !(e.end_date && String(e.end_date) < d)), todayA = todayR.data || [];   // ตัดคนที่สิ้นสุดการทำงานแล้วออกจากภาพรวม/นับกะ
     const empSet = new Set(emps.map(e => e.emp_id));
     const empName = {}, empPhoto = {}, brName = {};
     emps.forEach(e => { empName[e.emp_id] = e.name; empPhoto[e.emp_id] = e.photo_url; });
@@ -2460,7 +2491,8 @@
     _schOkD.forEach(s => { if (s.shift_id) { (schByEmp[s.emp_id] || (schByEmp[s.emp_id] = {}))[s.work_date] = s.shift_id; } });
     const _schOkByEmpD = groupByEmp(_schOkD), _hrMapD = shiftHoursMap(shDVR.data);
 
-    const employees = (empsR.data || []).map(e => {
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69 — เจ้าของร้าน/สำนักงาน ไม่อยู่ในบอร์ดวินัย
+    const employees = _cutOffR(empsR.data, _offR).map(e => {
       const myAtt = att.filter(a => a.emp_id === e.emp_id);
       const workedSet = new Set(myAtt.filter(a => a.check_in).map(a => a.work_date));
       // ★ 21 ก.ย. 69 — นับสายเฉพาะแถวที่สแกนเข้าจริง (ให้ตรงกับหน้าคะแนน/เงินเดือน)
@@ -3181,9 +3213,10 @@
     const { data, error } = await sb().from('branches').select('*').order('branch_id');
     if (error) throw error;
     // นับพนักงานประจำแต่ละสาขา
-    const { data: emps } = await sb().from('employees').select('branch_id').eq('active', true);
+    const { data: emps } = await sb().from('employees').select('emp_id,branch_id').eq('active', true);
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69 — ไม่นับเจ้าของร้าน/สำนักงานเป็นพนักงานประจำสาขา
     const cnt = {};
-    (emps || []).forEach(e => { if (e.branch_id) cnt[e.branch_id] = (cnt[e.branch_id] || 0) + 1; });
+    _cutOffR(emps, _offR).forEach(e => { if (e.branch_id) cnt[e.branch_id] = (cnt[e.branch_id] || 0) + 1; });
     const rows = (data || []).map(b => ({ ...b, emp_count: cnt[b.branch_id] || 0 }));
     return { ok: true, rows };
   }
@@ -3251,7 +3284,8 @@
       sb().from('schedules').select('emp_id,shift_id,branch_id').eq('work_date', date),
       sb().from('attendance').select('*').eq('work_date', date),
     ]);
-    const empBy = {}; (empsR.data || []).forEach(e => empBy[e.emp_id] = e);
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69
+    const empBy = {}; _cutOffR(empsR.data, _offR).forEach(e => empBy[e.emp_id] = e);
     const attBy = {}; (attR.data || []).forEach(a => attBy[a.emp_id] = a);
     const seen = new Set(); const rows = [];
     // จากตารางเวรของวันนั้น (กรองสาขา)
@@ -3441,6 +3475,9 @@
     });
     // ★ ผจก. เห็นเฉพาะพนักงานประจำสาขาตัวเอง (กรองที่ server ไม่ใช่แค่ที่หน้าเว็บ)
     let emps = empsR.data || [];
+    // ★ 5 ธ.ค. 69 — เจ้าของร้าน/สำนักงาน ไม่ต้องโผล่เป็นแถวในตารางจัดจ็อบ (ไม่มีเวรอยู่แล้ว)
+    const _offR = await _offRosterIds();
+    emps = _cutOffR(emps, _offR);
     if (actor.role === 'mgr') emps = emps.filter(e => String(e.branch_id || '') === actor.branch_id);
     return {
       ok: true,
@@ -4042,8 +4079,10 @@
       sb().from('profile_submissions').select('id,emp_id,name,submitted_at').eq('status', 'pending').order('submitted_at', { ascending: false }),
       sb().from('shifts').select('shift_id,name,start_time,end_time'),
     ]);
-    const empName = {}, empBranch = {}; (empR.data || []).forEach(e => { empName[e.emp_id] = e.name; empBranch[e.emp_id] = e.branch_id; });
-    const activeSet = new Set((empR.data || []).filter(e => !(e.end_date && String(e.end_date) < d)).map(e => e.emp_id));   // active และยังไม่สิ้นสุดการทำงาน
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69
+    const _empRows = _cutOffR(empR.data, _offR);
+    const empName = {}, empBranch = {}; _empRows.forEach(e => { empName[e.emp_id] = e.name; empBranch[e.emp_id] = e.branch_id; });
+    const activeSet = new Set(_empRows.filter(e => !(e.end_date && String(e.end_date) < d)).map(e => e.emp_id));   // active และยังไม่สิ้นสุดการทำงาน
     const att = (todayR.data || []).filter(a => !branch || a.branch_id === branch);
     const schRows = (schR.data || []).filter(s => (!branch || s.branch_id === branch) && activeSet.has(s.emp_id));   // ตัดกะของพนักงานที่ปิดใช้งานออก
     const checkedIn = new Set(att.filter(a => a.check_in).map(a => a.emp_id));
@@ -4278,7 +4317,8 @@
   async function _activeEmployees() {
     const today = bkkToday();
     const { data } = await sb().from('employees').select('emp_id,name,nickname,branch_id,active,end_date').eq('active', true);
-    return (data || []).filter(e => !e.end_date || String(e.end_date) >= today);
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69 — ไม่เอาเจ้าของร้าน/สำนักงานมาเป็นตัวหารของ %
+    return _cutOffR(data, _offR).filter(e => !e.end_date || String(e.end_date) >= today);
   }
 
   // ภาพรวมประกาศทั้งหมด + % รับทราบ
@@ -4417,7 +4457,8 @@
     if (empsR.error) throw empsR.error;
     const ack = {};
     (ackR.data || []).forEach(a => { if (!ack[a.emp_id]) ack[a.emp_id] = a.accepted_at; });
-    const rows = (empsR.data || []).map(e => ({ emp_id: e.emp_id, name: e.name, nickname: e.nickname, branch_id: e.branch_id, accepted_at: ack[e.emp_id] || null }));
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69
+    const rows = _cutOffR(empsR.data, _offR).map(e => ({ emp_id: e.emp_id, name: e.name, nickname: e.nickname, branch_id: e.branch_id, accepted_at: ack[e.emp_id] || null }));
     const accepted = rows.filter(r => r.accepted_at).length;
     return { ok: true, version, rows, counts: { accepted, pending: rows.length - accepted } };
   }
@@ -6442,7 +6483,8 @@
     // ★ ถ้ายังไม่มีเกณฑ์ในตาราง (HR ยังไม่เคยตั้งค่า) → ใช้เกณฑ์เริ่มต้น เพื่อให้หน้าพิจารณาเลิกจ้างทำงานได้ทันที
     let rules = rulesR.data || [];
     if (!rules.length) rules = DEFAULT_TERM_RULES.filter(r => r.enabled !== false);
-    const empById = {}; (empR.data || []).forEach(e => { empById[e.emp_id] = e; });
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69
+    const empById = {}; _cutOffR(empR.data, _offR).forEach(e => { empById[e.emp_id] = e; });
     const openCase = {}; (caseR.data || []).forEach(c => { if (!openCase[c.emp_id]) openCase[c.emp_id] = c; });   // เอาเคสล่าสุดของแต่ละคน
 
     // ใบเตือนในกรอบเวลาที่กำหนดของแต่ละเกณฑ์
@@ -14710,7 +14752,8 @@
     ]);
     const pm = {}; (pr.data || []).forEach(p => { pm[p.emp_id] = p; });
     const brName = {}; (br.data || []).forEach(b => { brName[b.branch_id] = b.name; });
-    const rows = (emp.data || []).map(e => {
+    const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69 — เจ้าของร้าน/สำนักงาน ไม่เข้ารายการโอนเงิน
+    const rows = _cutOffR(emp.data, _offR).map(e => {
       const p = pm[e.emp_id] || {};
       return {
         emp_id: e.emp_id, name: e.name, nickname: e.nickname || '', branch_id: e.branch_id || '', branch_name: brName[e.branch_id] || '', email: e.email || '',
