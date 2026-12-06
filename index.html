@@ -171,6 +171,8 @@
       <h2>ขอลา</h2>
       <p style="color:#6b7280;font-size:13px;margin-bottom:6px">ส่งให้ผู้จัดการอนุมัติ — กรอกรหัสพนักงานของคุณ</p>
       <label>รหัสพนักงาน</label><input id="lvEmp" type="text" inputmode="numeric" placeholder="เช่น 001">
+      <!-- ★ 7 ธ.ค. 69 — วันที่ถูกจัดเวรแต่ไม่มีบันทึกเข้างาน · ขึ้นเองหลังผ่าน PIN -->
+      <div id="lvAbsWrap" style="display:none;margin-top:10px"></div>
       <label>ประเภทการลา</label>
       <select id="lvType"><option>ลาป่วย</option><option>แจ้งขอหยุดฉุกเฉิน</option><option>แจ้งขอหยุด</option></select>
       <div id="lvRule" style="font-size:12px;margin-top:4px"></div>
@@ -423,7 +425,7 @@ function updateRule(){
   const t=$('lvType').value; const r=(LRULES||[]).find(x=>x.type===t);
   if(!r){ $('lvRule').innerHTML=''; return; }
   const parts=[];
-  if(r.allow_backdate) parts.push('ลาย้อนหลังได้');
+  if(r.allow_backdate) parts.push(r.backdate_days!=null ? ('ลาย้อนหลังได้ไม่เกิน '+r.backdate_days+' วัน') : 'ลาย้อนหลังได้');
   else if(r.advance_days>0) parts.push('ต้องลาล่วงหน้า ≥ '+r.advance_days+' วัน');
   if(r.quota_per_year!=null){ const used=LUSAGE[t]||0; parts.push('โควตา '+r.quota_per_year+' วัน/รอบ (รอบนี้เหลือ '+Math.max(0,r.quota_per_year-used)+')'); }
   if(r.require_doc) parts.push('ต้องแนบเอกสาร');
@@ -462,13 +464,46 @@ ovl.addEventListener('click',e=>{ if(e.target===ovl) ovl.classList.remove('show'
 $('lvEmp').addEventListener('change', myLeaves);   // myLeaves มีด่าน PIN อยู่ข้างในแล้ว
 $('lvType').addEventListener('change', updateRule);
 function lvEsc(s){ return String(s==null?'':s).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])); }
+// ============================================================
+// ★ 7 ธ.ค. 69 — แถบเตือน "วันที่ถูกจัดเวรแต่ไม่มีบันทึกเข้างาน"
+//   ขึ้นเองหลังผ่าน PIN ไม่ต้องรอผู้จัดการบันทึกอะไร
+//   กดปุ่มแล้วเติมวันที่ลงฟอร์มให้เลย เหลือแค่แนบใบรับรองแพทย์กับกดส่ง
+// ============================================================
+async function absNotice(id){
+  const w=$('lvAbsWrap'); if(!w) return;
+  w.style.display='none'; w.innerHTML='';
+  let r=null; try{ r=await HR.myAbsenceNotices(id); }catch(e){ return; }
+  if(!r || !r.days || !r.days.length) return;
+  const row=d=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px dotted #fca5a5">'
+    +'<div><b>'+lvEsc(beDate(d.date))+'</b>'
+    +(d.can_backfile
+      ? '<div style="color:#b45309;font-size:11.5px">ยื่นย้อนหลังได้อีก '+d.days_left+' วัน</div>'
+      : '<div style="color:#9ca3af;font-size:11.5px">พ้นกำหนดยื่นย้อนหลังแล้ว</div>')
+    +'</div>'
+    +(d.can_backfile?('<button class="mbtn" style="width:auto;margin:0;padding:6px 11px;font-size:12.5px" data-abs="'+lvEsc(d.date)+'">ยื่นลาป่วยวันนี้</button>'):'')
+    +'</div>';
+  w.innerHTML='<div style="border:1.5px solid #fca5a5;background:#fef2f2;border-radius:12px;padding:11px 13px">'
+    +'<div style="font-weight:600;color:#b91c1c">มีวันที่ถูกจัดเวรแต่ไม่มีบันทึกเข้างาน '+r.days.length+' วัน</div>'
+    +'<div style="color:#7f1d1d;font-size:12px;margin-top:3px">คะแนนวินัยถูกหักไปแล้ววันละ '+r.deduct_per_day+' คะแนน — ถ้าวันนั้นป่วยจริง ยื่นลาป่วยย้อนหลังได้ภายใน '+r.backfile_days+' วัน พร้อมแนบใบรับรองแพทย์ คะแนนจะคืนให้เมื่อผู้จัดการอนุมัติ</div>'
+    +'<div style="margin-top:4px">'+r.days.map(row).join('')+'</div></div>';
+  w.style.display='block';
+  w.querySelectorAll('[data-abs]').forEach(b=>{ b.onclick=()=>{
+    const d=b.getAttribute('data-abs');
+    $('lvType').value='ลาป่วย'; updateRule();
+    $('lvStart').value=d; $('lvEnd').value=d;
+    if(!$('lvReason').value.trim()) $('lvReason').value='ป่วย ไม่สามารถมาทำงานได้';
+    toast('ok','เติมวันที่ '+beDate(d)+' ให้แล้ว — แนบใบรับรองแพทย์แล้วกดส่งคำขอลา');
+    try{ $('lvDoc').scrollIntoView({block:'center',behavior:'smooth'}); }catch(e){}
+  };});
+}
 async function myLeaves(){
-  const id=$('lvEmp').value.trim(); if(!id){ $('lvMine').innerHTML=''; LUSAGE={}; updateRule(); return; }
+  const id=$('lvEmp').value.trim(); if(!id){ $('lvMine').innerHTML=''; $('lvAbsWrap').style.display='none'; LUSAGE={}; updateRule(); return; }
   // ★ ด่าน PIN — ไม่ผ่านห้ามเห็นข้อมูลคนอื่น
-  if(!(await pinAllow(id))){ $('lvEmp').value=''; $('lvMine').innerHTML=''; LUSAGE={}; updateRule(); return; }
+  if(!(await pinAllow(id))){ $('lvEmp').value=''; $('lvMine').innerHTML=''; $('lvAbsWrap').style.display='none'; LUSAGE={}; updateRule(); return; }
   try{ if(window.HRSession) HRSession.setEmp(id); }catch(e){}   // จำรหัสข้ามหน้า
   try{ LUSAGE = await HR.getLeaveUsage(id); }catch(e){ LUSAGE={}; }
   updateRule();
+  absNotice(id);
   // แถบเตือน "ข้อเสนอแนะเพิ่มเติมจาก HR" ที่รอตอบ (บนสุด — กันไม่เห็น)
   let propHtml='';
   try{
