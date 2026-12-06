@@ -382,6 +382,8 @@
         case 'hr_disc_rules_get': return await hrDiscRulesGet();
         case 'hr_disc_rules_save':return await hrDiscRulesSave(p.data);
         case 'hr_disc_action_add':return await hrDiscActionAdd(p.data);
+        case 'hr_disc_draft':     return await hrDiscDraft(p);
+        case 'hr_disc_bulk_act':  return await hrDiscBulkAct(p.data || p, p);
         case 'hr_disc_doc_complete': return await hrDiscDocComplete(p.data);
         case 'hr_disc_sign':      return await hrDiscSign(p.data, p);
         case 'hr_disc_timeline':  return await hrDiscTimeline(p.emp_id);
@@ -2927,6 +2929,114 @@
   }
 
   // ไทม์ไลน์เคสวินัยรายบุคคล (การดำเนินการ + ใบเตือน รวมกัน เรียงตามเวลา)
+  // ============================================================
+  // ★ 7 ธ.ค. 69 — ร่างเอกสาร + บทพูด ให้อัตโนมัติ
+  // ------------------------------------------------------------
+  //   จากข้อมูลจริง: ใบบันทึกวินัย 71 ใบ สำนักงานทำเอง 65 ใบ ผู้จัดการทุกสาขารวมกัน 6 ใบ
+  //   สามเดือนหลังสุด ผจก. ทำ 1 ใบจาก 37 ใบ — ไม่ใช่ "น้อย" แต่คือไม่ได้ทำเลย
+  //   สาเหตุไม่ใช่แค่งานเยอะ แต่ต้องเริ่มเอง เลือกข้อหาเอง ร่างเอกสารเอง
+  //   และต้องหาคำพูดเรียกลูกน้องมาคุยเรื่องที่ไม่สบายใจ
+  //
+  //   ฟังก์ชันนี้จึงร่างให้ครบ: สาเหตุ · รายละเอียดพร้อมวันที่ทุกครั้ง · ขั้นที่ควรได้
+  //   · ขั้นถัดไปถ้าทำผิดซ้ำ · และ "บทพูด" สั้น ๆ ที่หยิบไปใช้เรียกคุยได้จริง
+  //   งานของ ผจก. จึงเหลือแค่อ่าน แก้ถ้าไม่ตรง แล้วกดยืนยัน
+  //
+  //   อ่านอย่างเดียว ไม่เขียนอะไร — ปลอดภัยต่อการกดดูซ้ำ
+  // ============================================================
+  function _thDate(s) {
+    const M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+    const p = String(s || '').slice(0, 10).split('-');
+    if (p.length !== 3) return String(s || '');
+    return Number(p[2]) + ' ' + (M[Number(p[1]) - 1] || p[1]) + ' ' + (Number(p[0]) + 543 - 2500);
+  }
+  function _discDraftFor(x) {
+    const ACT_LABEL = { verbal: 'ตักเตือนด้วยวาจา', written: 'ตักเตือนลายลักษณ์อักษร', warning: 'ออกใบเตือน' };
+    const NEXT = { verbal: 'written', written: 'warning', warning: 'warning' };
+    const need = x.action_needed || null;
+    const lateDs = (x.roll_late_dates || []).map(_thDate);
+    const absDs = (x.roll_absent_dates || []).map(_thDate);
+    const parts = [];
+    if (x.roll_late_count > 0) parts.push('มาสาย ' + x.roll_late_count + ' ครั้งใน ' + (x.rule_late_window_days || 30) + ' วัน (' + lateDs.join(' · ') + ')');
+    if (x.roll_absent_count > 0) parts.push('ขาดงานโดยไม่ยื่นลา ' + x.roll_absent_count + ' วัน (' + absDs.join(' · ') + ')');
+    if (!parts.length && x.breach_why) parts.push(x.breach_why);
+    const reason = parts.join(' และ ') || 'เข้าเกณฑ์ดำเนินการทางวินัย';
+    const lines = [];
+    lines.push('ขั้นที่ควรได้: ' + (need ? ACT_LABEL[need] || need : '—'));
+    if (x.roll_late_count > 0) lines.push('• มาสาย ' + x.roll_late_count + ' ครั้ง รวม ' + (x.late_total || 0) + ' นาที — ' + lateDs.join(', '));
+    if (x.roll_absent_count > 0) lines.push('• ขาดงานไม่ยื่นลา ' + x.roll_absent_count + ' วัน — ' + absDs.join(', '));
+    if (x.severe_run) lines.push('• ★ ขาดงานติดต่อกัน ' + x.absent_run + ' วัน ตั้งแต่ ' + _thDate(x.absent_run_from) + ' — เข้าข่ายละทิ้งหน้าที่');
+    if (x.case_age_days != null) lines.push('• เข้าเงื่อนไขตั้งแต่ ' + _thDate(x.breach_since) + ' (ค้างมา ' + x.case_age_days + ' วัน)');
+    if (need && NEXT[need] && NEXT[need] !== need) lines.push('• ถ้าทำผิดซ้ำในเรื่องเดิม ขั้นถัดไปคือ ' + (ACT_LABEL[NEXT[need]] || NEXT[need]));
+    if (x.window_months) lines.push('• ขั้นวินัยนับย้อนหลัง ' + x.window_months + ' เดือน ไม่รีเซ็ตรายรอบ');
+    const detail = lines.join('\n');
+    const who = x.nickname || x.emp_name || '';
+    const s = [];
+    s.push('เรียกคุยส่วนตัว 2–3 นาที ไม่ต่อหน้าเพื่อนร่วมงาน');
+    if (x.roll_absent_count > 0 && x.roll_late_count > 0)
+      s.push('"' + who + ' ช่วง ' + (x.rule_late_window_days || 30) + ' วันนี้สาย ' + x.roll_late_count + ' ครั้ง และมีวันที่ไม่มาโดยไม่ยื่นลา ' + x.roll_absent_count + ' วัน ผมต้องบันทึกเป็น' + (ACT_LABEL[need] || 'การตักเตือน') + '"');
+    else if (x.roll_absent_count > 0)
+      s.push('"' + who + ' วันที่ ' + absDs.join(' และ ') + ' ไม่มีบันทึกเข้างานและไม่มีใบลา ผมต้องบันทึกเป็น' + (ACT_LABEL[need] || 'การตักเตือน') + '"');
+    else
+      s.push('"' + who + ' ช่วง ' + (x.rule_late_window_days || 30) + ' วันนี้สาย ' + x.roll_late_count + ' ครั้ง รวม ' + (x.late_total || 0) + ' นาที ผมต้องบันทึกเป็น' + (ACT_LABEL[need] || 'การตักเตือน') + '"');
+    if (need && NEXT[need] && NEXT[need] !== need)
+      s.push('"ถ้าครั้งต่อไปยังเกิดเรื่องเดิม จะเป็น' + (ACT_LABEL[NEXT[need]] || '') + ' ซึ่งเข้าแฟ้มประวัติ"');
+    s.push('"มีอะไรที่ผมช่วยได้ไหม เรื่องเวลาเดินทาง กะ หรือเรื่องที่บ้าน"');
+    s.push('ปิดท้าย: ให้พนักงานกดรับทราบในแอป แล้วกดปิดเอกสารในระบบ');
+    return { action_type: need, action_label: need ? (ACT_LABEL[need] || need) : '', reason, detail, script: s, next_step: need ? (ACT_LABEL[NEXT[need]] || '') : '' };
+  }
+  async function hrDiscDraft(p) {
+    p = p || {};
+    if (!p.emp_id) return { ok: false, error: 'ไม่ระบุพนักงาน' };
+    const r = await hrDiscipline(p.cycle || 'current', p.range);
+    const x = (r.employees || []).find(e => String(e.emp_id) === String(p.emp_id));
+    if (!x) return { ok: false, error: 'ไม่พบพนักงานในบอร์ดวินัยรอบนี้' };
+    const d = _discDraftFor(x);
+    return {
+      ok: true, emp_id: x.emp_id, emp_name: x.emp_name, nickname: x.nickname, branch_id: x.branch_id,
+      draft: d, breach: !!x.breach_this_cycle, action_status: x.action_status,
+      case_age_days: x.case_age_days, case_overdue: !!x.case_overdue, severe_run: !!x.severe_run,
+      cycle: r.cycle || null,
+      stats: { late_count: x.late_count, late_total: x.late_total, absent: x.absent,
+               roll_late_count: x.roll_late_count, roll_absent_count: x.roll_absent_count, score: x.score, band_label: x.band_label },
+    };
+  }
+  // ---------- สำนักงานดำเนินการแทน (กดรวบ) ----------
+  //   เฉพาะสำนักงาน · ทำได้กับเคสที่ระบบชี้ขั้นไว้แล้วเท่านั้น (action_needed ไม่ว่าง)
+  //   ไม่ข้ามบันไดวินัย เพราะยังเรียก hrDiscActionAdd ตัวเดิมที่บังคับลำดับอยู่
+  async function hrDiscBulkAct(p, auth) {
+    p = p || {};
+    // ★ สิทธิ์มาจากการล็อกอินจริง ไม่เชื่อค่าที่หน้าจอส่งมา (แบบเดียวกับ hrDiscSign)
+    const me = await _scActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
+    if (me.role === 'mgr') return { ok: false, error: 'ปุ่มนี้เฉพาะสำนักงาน — ผู้จัดการให้กดยืนยันรายคนจากการ์ดแทน' };
+    const ids = Array.isArray(p.emp_ids) ? p.emp_ids.map(String).filter(Boolean) : [];
+    if (!ids.length) return { ok: false, error: 'ไม่ได้เลือกพนักงาน' };
+    if (ids.length > 30) return { ok: false, error: 'เลือกได้ไม่เกิน 30 คนต่อครั้ง' };
+    const r = await hrDiscipline(p.cycle || 'current', p.range);
+    const byId = {}; (r.employees || []).forEach(e => { byId[String(e.emp_id)] = e; });
+    const done = [], skipped = [];
+    for (const id of ids) {
+      const x = byId[id];
+      if (!x) { skipped.push({ emp_id: id, why: 'ไม่พบในบอร์ดวินัยรอบนี้' }); continue; }
+      if (x.waived) { skipped.push({ emp_id: id, name: x.emp_name, why: 'อนุโลมรอบนี้ไว้แล้ว' }); continue; }
+      if (!x.action_needed) { skipped.push({ emp_id: id, name: x.emp_name, why: 'ระบบยังไม่ได้ชี้ขั้นให้ทำ' }); continue; }
+      const d = _discDraftFor(x);
+      const res = await hrDiscActionAdd({
+        emp_id: x.emp_id, action_type: d.action_type,
+        reason: d.reason,
+        detail: d.detail + '\n\n[สำนักงานดำเนินการแทน ' + _thDate(bkkToday()) + ' — วาระค้างเกินกำหนด ' + (x.case_due_days || 7) + ' วัน]',
+        level: x.level, level_name: d.action_label,
+        score: x.score, band_label: x.band_label,
+        cycle_start: (r.cycle || {}).start || null, cycle_end: (r.cycle || {}).end || null,
+        late_count: x.late_count, late_total: x.late_total, absent_count: x.absent,
+        performed_by: me.name || p.by || 'สำนักงาน (HR)', performed_role: 'hr', need_ack: true,
+      });
+      if (res && res.ok) done.push({ emp_id: x.emp_id, name: x.emp_name, action: d.action_label });
+      else skipped.push({ emp_id: x.emp_id, name: x.emp_name, why: (res && res.error) || 'บันทึกไม่สำเร็จ' });
+    }
+    return { ok: true, done, skipped, done_count: done.length, skipped_count: skipped.length };
+  }
+
   async function hrDiscDocComplete(d) {
     if (!d || d.id == null) return { ok: false, error: 'ไม่ระบุรายการ' };
     if (!d.doc_image) return { ok: false, error: 'ต้องแนบรูปเอกสารที่เซ็นแล้วก่อน (บังคับ)' };
