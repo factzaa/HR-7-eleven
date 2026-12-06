@@ -6179,7 +6179,7 @@ function renderDiscipline(){
       ${todo.length?`<div style="flex:1;min-width:190px;background:#fff7ed;border:1.5px solid #fed7aa;border-radius:12px;padding:10px 13px">
         <div style="font-size:11.5px;color:#9a3412;font-weight:700"><svg class="ei" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3c0 4 5 5 5 9s-5 5-5 9M17 3c0 4-5 5-5 9s5 5 5 9"/></svg> ค้างดำเนินการ</div>
         <div style="font-size:20px;font-weight:800;color:#c2410c">${todo.length} <span style="font-size:13px;font-weight:500">คน</span></div>
-        <div style="font-size:11.5px;color:var(--muted)">${esc(todo.slice(0,4).map(x=>x.emp_name).join(', '))}${todo.length>4?' …':''}</div>${over.length?`<div style="font-size:11.5px;color:#b91c1c;font-weight:700;margin-top:4px">เกินกำหนด ${over.length} คน — ${esc(over.slice(0,3).map(x=>x.emp_name).join(', '))}${over.length>3?' …':''}</div>`:''}${svr.length?`<div style="font-size:11.5px;color:#7f1d1d;font-weight:700;margin-top:2px">ขาดติดกันถึงเกณฑ์ ${svr.length} คน</div>`:''}</div>`:''}
+        <div style="font-size:11.5px;color:var(--muted)">${esc(todo.slice(0,4).map(x=>x.emp_name).join(', '))}${todo.length>4?' …':''}</div>${over.length?`<div style="font-size:11.5px;color:#b91c1c;font-weight:700;margin-top:4px">เกินกำหนด ${over.length} คน — ${esc(over.slice(0,3).map(x=>x.emp_name).join(', '))}${over.length>3?' …':''}</div>${!MGR_MODE?`<button class="btn btn-sec btn-sm" id="d_bulk" style="margin-top:6px;color:#b91c1c;border-color:#fecaca">สำนักงานดำเนินการแทน (${over.length})</button>`:''}`:''}${svr.length?`<div style="font-size:11.5px;color:#7f1d1d;font-weight:700;margin-top:2px">ขาดติดกันถึงเกณฑ์ ${svr.length} คน</div>`:''}</div>`:''}
       ${wait.length?`<div style="flex:1;min-width:190px;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:10px 13px">
         <div style="font-size:11.5px;color:#1e40af;font-weight:700"><svg class="ei" viewBox="0 0 24 24"><path d="M4 20h4L18 10l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> รอพนักงานกดรับทราบ</div>
         <div style="font-size:20px;font-weight:800;color:#1d4ed8">${wait.length} <span style="font-size:13px;font-weight:500">คน</span></div>
@@ -6265,6 +6265,37 @@ function renderDiscipline(){
   $('d_body').insertAdjacentHTML('beforeend', '<div class="only-mobile">'+e.map(_dcard).join('')+'</div>');
   document.querySelectorAll('[data-warn]').forEach(b=>b.onclick=()=>openIssueWarning(b.dataset.warn));
   document.querySelectorAll('[data-dact]').forEach(b=>b.onclick=()=>openDiscAction(b.dataset.dact));
+  // ★ 7 ธ.ค. 69 — สำนักงานดำเนินการแทน (กดรวบ) สำหรับวาระที่ค้างเกินกำหนด
+  //   เดิมต้องเปิดการ์ดทีละคน กรอกทีละคน · ของค้าง 40 ใบจึงไม่มีใครตามไหว
+  if($('d_bulk')) $('d_bulk').onclick=()=>{
+    const list=over.map(x=>({ id:x.emp_id, nm:x.emp_name, act:x.action_needed_label||'—', age:x.case_age_days, br:x.branch_id }));
+    const rows=list.map(r=>'<label style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dotted var(--line)">'
+      +'<input type="checkbox" class="dbk" value="'+esc(r.id)+'" checked>'
+      +'<span style="flex:1"><b>'+esc(r.nm)+'</b> <span class="muted" style="font-size:12px">· '+esc(r.br)+' · ค้าง '+r.age+' วัน</span>'
+      +'<div style="font-size:12px;color:#b45309">จะบันทึกเป็น: '+esc(r.act)+'</div></span></label>').join('');
+    openModal('สำนักงานดำเนินการแทน',
+      '<div style="font-size:13px;color:var(--muted);margin-bottom:10px">วาระเหล่านี้ค้างเกินกำหนดที่ตั้งไว้ '
+      +'ระบบจะบันทึกขั้นที่ควรได้ให้ พร้อมสาเหตุและรายละเอียดที่ร่างไว้ และแจ้งพนักงานให้กดรับทราบ '
+      +'<b>ไม่ข้ามบันไดวินัย</b> — ใครที่ยังขาดขั้นก่อนหน้าจะถูกข้ามและบอกเหตุผล</div>'
+      +'<div style="max-height:46vh;overflow:auto">'+rows+'</div>'
+      +'<button class="btn btn-pri" id="dbk_go" style="width:100%;padding:12px;margin-top:12px">ยืนยันบันทึกให้คนที่เลือก</button>');
+    $('dbk_go').onclick=async()=>{
+      const ids=[...document.querySelectorAll('.dbk')].filter(c=>c.checked).map(c=>c.value);
+      if(!ids.length){ toast('err','ยังไม่ได้เลือกใคร'); return; }
+      $('dbk_go').disabled=true; $('dbk_go').textContent='กำลังบันทึก…';
+      let r=null;
+      try{ r=await post({ action:'hr_disc_bulk_act', password:pwd, ...authBody(), data:{ emp_ids:ids } }); }
+      catch(e){ r={ ok:false, error:'ส่งไม่สำเร็จ' }; }
+      if(!r || !r.ok){ toast('err',(r&&r.error)||'บันทึกไม่สำเร็จ'); $('dbk_go').disabled=false; $('dbk_go').textContent='ยืนยันบันทึกให้คนที่เลือก'; return; }
+      const skip=(r.skipped||[]).map(s=>'<div style="font-size:12.5px;color:#b45309">• '+esc(s.name||s.emp_id)+' — '+esc(s.why||'')+'</div>').join('');
+      openModal('ผลการดำเนินการแทน',
+        '<div style="font-size:14px;font-weight:700;color:#15803d">บันทึกแล้ว '+r.done_count+' คน</div>'
+        +(r.done||[]).map(d=>'<div style="font-size:12.5px">• '+esc(d.name||d.emp_id)+' — '+esc(d.action||'')+'</div>').join('')
+        +(skip?('<div style="font-weight:700;margin-top:10px">ข้าม '+r.skipped_count+' คน</div>'+skip):'')
+        +'<div style="font-size:12.5px;color:var(--muted);margin-top:10px">ขั้นต่อไป: พนักงานกดรับทราบในแอป แล้วเปิดเอกสารให้เซ็นและกดปิดเอกสาร</div>');
+      try{ await loadDiscipline(); }catch(e){}
+    };
+  };
   document.querySelectorAll('[data-dtl]').forEach(b=>b.onclick=()=>openDiscTimeline(b.dataset.dtl));
   document.querySelectorAll('[data-dsign]').forEach(b=>b.onclick=()=>discSignFromCard(b.dataset.dsign, b.dataset.dsemp));
   document.querySelectorAll('[data-waive]').forEach(b=>b.onclick=()=>discWaive(b.dataset.waive));
@@ -6315,6 +6346,7 @@ function openDiscAction(empId){
     <div style="font-weight:800;font-size:16px;margin-bottom:2px">${esc(x.emp_name)} <span class="muted" style="font-size:13px;font-weight:500">· รหัส ${esc(x.emp_id)}</span></div>
     <div class="muted" style="font-size:12.5px;margin-bottom:12px">คะแนน ${x.score!=null?x.score:'—'} · ${esc(x.band_label||'')} · สาย ${x.late_count} ครั้ง (${x.late_total} นาที) · ขาด ${x.absent} วัน</div>
     ${x.action_needed?`<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:9px 11px;font-size:13px;color:#9a3412;margin-bottom:12px">ตามคะแนน ควรดำเนินการ: <b>${esc(x.action_needed_label)}</b>${x.cap_note?`<div style="font-size:12px;margin-top:5px;opacity:.9">↳ ${esc(x.cap_note)}</div>`:''}</div>`:''}
+    <div id="da_draft" style="margin-bottom:12px"></div>
     <div class="field-mini" style="margin-bottom:10px"><label>ประเภทการดำเนินการ</label>
       <select id="da_type" style="width:100%">
         <option value="verbal"${suggest==='verbal'?' selected':''}><svg class="ei" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-4 4z"/></svg> ตักเตือนด้วยวาจา</option>
@@ -6338,6 +6370,34 @@ function openDiscAction(empId){
     </div>
     <button class="btn btn-pri" id="da_save" style="width:100%;padding:12px">บันทึกการดำเนินการ</button>`;
   openModal('บันทึกการดำเนินการทางวินัย', html);
+  // ★ 7 ธ.ค. 69 — ดึงร่างเอกสาร + บทพูดจากระบบมาเติมให้เลย
+  //   จากข้อมูลจริง ผจก. แทบไม่เคยบันทึกวินัยเอง (6 ใบจาก 71) — เหตุหนึ่งคือต้องร่างเอกสารเอง
+  //   และต้องคิดคำพูดเรียกลูกน้องมาคุยเอง · ตรงนี้จึงเตรียมให้ครบ เหลือแค่อ่าน แก้ แล้วกดบันทึก
+  (async()=>{
+    const box=$('da_draft'); if(!box) return;
+    box.innerHTML='<div class="muted" style="font-size:12.5px">กำลังร่างเอกสารและบทพูด…</div>';
+    let d=null;
+    try{ d=await post({ action:'hr_disc_draft', password:pwd, ...authBody(), emp_id:empId }); }catch(e){}
+    if(!d || !d.ok || !d.draft){ box.innerHTML=''; return; }
+    const F=d.draft;
+    if($('da_reason') && !$('da_reason').value.trim()) $('da_reason').value=F.reason||'';
+    if($('da_detail') && !$('da_detail').value.trim()) $('da_detail').value=F.detail||'';
+    if(F.action_type && $('da_type')) $('da_type').value=F.action_type;
+    const script=(F.script||[]).map(s=>'<div style="margin-top:3px">• '+esc(s)+'</div>').join('');
+    box.innerHTML='<div style="background:#ecfdf5;border:1.5px solid #a7f3d0;border-radius:10px;padding:10px 12px">'
+      +'<div style="font-weight:800;color:#065f46;font-size:13px">ระบบร่างให้แล้ว — ตรวจแล้วแก้ได้ ไม่ต้องพิมพ์ใหม่</div>'
+      +(F.action_label?('<div style="font-size:12.5px;color:#047857;margin-top:2px">ขั้นที่ควรได้: <b>'+esc(F.action_label)+'</b>'+(F.next_step?(' · ถ้าซ้ำอีกจะเป็น '+esc(F.next_step)):'')+'</div>'):'')
+      +'<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #a7f3d0">'
+      +'<div style="font-weight:700;font-size:12.5px;color:#065f46">บทพูดสำหรับเรียกคุย</div>'
+      +'<div style="font-size:12.5px;line-height:1.7;color:#134e4a">'+script+'</div>'
+      +'<button class="btn btn-sec btn-sm" id="da_copy" style="margin-top:7px">คัดลอกบทพูด</button>'
+      +'</div></div>';
+    if($('da_copy')) $('da_copy').onclick=async()=>{
+      const txt=(F.script||[]).join('\n');
+      try{ await navigator.clipboard.writeText(txt); toast('ok','คัดลอกบทพูดแล้ว'); }
+      catch(e){ toast('err','คัดลอกไม่ได้ — กดค้างเพื่อเลือกข้อความแทน'); }
+    };
+  })();
   if($('da_file')) $('da_file').addEventListener('change', async e=>{
     for(const f of [...(e.target.files||[])]){ try{ const d=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(f); }); DA_PHOTOS.push(d); }catch(_e){} }
     e.target.value='';
