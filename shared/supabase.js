@@ -1890,6 +1890,71 @@
     return used;
   }
 
+  // ============================================================
+  // ★ 7 ธ.ค. 69 — วันขาดงานที่ยังไม่ยื่นลา (เตือนพนักงานเอง ไม่ต้องรอผู้จัดการ)
+  // ------------------------------------------------------------
+  //   ปัญหาเดิม: พนักงานขาดงานเพราะป่วยแต่ไม่ยื่นลา คะแนนหายไปวันละ 30 ทันที
+  //   และไม่มีอะไรบอกเขาเลย — จากข้อมูลจริง 66 จาก 67 วันขาดไม่มีใบลาสักใบ
+  //   ขณะที่คนที่ยื่น ยื่นครบ (ใบลาป่วย 27 ใบ แนบใบรับรองแพทย์ 25 ใบ)
+  //
+  //   ฟังก์ชันนี้คืนวัน "มีเวร · ไม่มีบันทึกเข้างาน · ไม่มีใบลา" พร้อมเวลาที่เหลือให้ยื่นย้อนหลัง
+  //   นับเฉพาะวันตั้งแต่ app_settings.disc_count_from เป็นต้นไป (วันเริ่มใช้กติกาใหม่)
+  //   ถ้ายังไม่ตั้งคีย์นั้น = ยังไม่เปิดกลไกนี้ คืนรายการว่าง
+  //
+  //   ★ ไม่นับวันนี้ เพราะกะยังไม่จบ — วันล่าสุดที่นับคือเมื่อวาน
+  //   ★ ใบลาที่ยื่นแล้วแต่ยังรออนุมัติ ถือว่า "ยื่นแล้ว" จะไม่เตือนซ้ำ
+  // ============================================================
+  async function myAbsenceNotices(empId) {
+    const out = { days: [], backfile_days: 3, count_from: null, deduct_per_day: 30 };
+    if (!empId) return out;
+    try {
+      const today = bangkokDate();
+      let countFrom = null, backDays = 3;
+      try {
+        const { data: st } = await sb.from('app_settings').select('key,value')
+          .in('key', ['disc_count_from', 'disc_sick_backfile_days']);
+        (st || []).forEach(r => {
+          if (r.key === 'disc_count_from' && r.value) countFrom = String(r.value).slice(0, 10);
+          if (r.key === 'disc_sick_backfile_days' && r.value) { const n = parseInt(r.value); if (n > 0) backDays = n; }
+        });
+      } catch (_e) { }
+      if (!countFrom) return out;                       // ยังไม่ตั้งวันเริ่มนับ = ยังไม่เปิดใช้
+      out.count_from = countFrom; out.backfile_days = backDays;
+      const emp = await lookupEmployee(empId);
+      if (!emp || emp.active === false) return out;
+      let from = countFrom;
+      if (emp.start_date && String(emp.start_date).slice(0, 10) > from) from = String(emp.start_date).slice(0, 10);
+      // ★ ต้องอ่านเป็น UTC ('...Z') แล้วถอย 1 วัน — ถ้าอ่านเป็นเวลาท้องถิ่น toISOString จะเลื่อนไปอีกวัน
+      const yday = new Date(new Date(today + 'T00:00:00Z').getTime() - 86400000).toISOString().slice(0, 10);
+      if (yday < from) return out;
+      const [schR, attR, lvR, ruleR] = await Promise.all([
+        sb.from('schedules').select('work_date,shift_id').eq('emp_id', String(empId)).gte('work_date', from).lte('work_date', yday),
+        sb.from('attendance').select('work_date').eq('emp_id', String(empId)).gte('work_date', from).lte('work_date', yday),
+        sb.from('leaves').select('start_date,end_date,type,status').eq('emp_id', String(empId)).lte('start_date', yday).gte('end_date', from),
+        sb.from('score_rules').select('points').eq('kind', 'auto_absent_no_notify').eq('enabled', true).maybeSingle(),
+      ]);
+      if (ruleR && ruleR.data && ruleR.data.points != null) out.deduct_per_day = Math.abs(Number(ruleR.data.points));
+      const worked = new Set(((attR && attR.data) || []).map(r => r.work_date));
+      const filed = {};
+      (((lvR && lvR.data) || [])).filter(l => l && l.status !== 'rejected').forEach(l => {
+        // ★ อ่านเป็น UTC เหมือนกัน — ถ้าอ่านเป็นเวลาท้องถิ่น วันที่ในแมปจะเลื่อนไป 1 วัน
+        //   แล้ววันที่ยื่นใบลาไว้แล้วจะถูกเตือนซ้ำ
+        let d = new Date(l.start_date + 'T00:00:00Z'), e = new Date((l.end_date || l.start_date) + 'T00:00:00Z');
+        for (let i = 0; i < 180 && d <= e; i++) { filed[d.toISOString().slice(0, 10)] = l.status || 'pending'; d = new Date(d.getTime() + 86400000); }
+      });
+      const endD = emp.end_date ? String(emp.end_date).slice(0, 10) : null;
+      ((schR && schR.data) || []).forEach(s => {
+        if (!s || !s.shift_id) return;                  // ไม่มีกะ = วันหยุด ไม่นับ
+        if (endD && s.work_date > endD) return;          // พ้นสภาพแล้ว
+        if (worked.has(s.work_date) || filed[s.work_date]) return;
+        const left = backDays - _diffDays(s.work_date, today);
+        out.days.push({ date: s.work_date, days_left: left, can_backfile: left >= 0 });
+      });
+      out.days.sort((a, b) => (a.date < b.date ? 1 : -1));
+    } catch (e) { console.error('absence notices', e); }
+    return out;
+  }
+
   // ---------- พนักงานส่งคำขอลา (รออนุมัติ) ----------
   async function requestLeave({ empId, start_date, end_date, type, reason, doc }) {
     if (!empId || !start_date) throw new Error('ต้องระบุรหัสพนักงานและวันที่');
@@ -1906,6 +1971,14 @@
     if (rule) {
       if (!rule.allow_backdate && start_date < today)
         throw new Error('ประเภท "' + type + '" ลาย้อนหลังไม่ได้');
+      // ★ 7 ธ.ค. 69 — เพดานการยื่นย้อนหลัง (leave_types.backdate_days · ว่าง = ไม่จำกัดเหมือนเดิม)
+      //   เดิม allow_backdate = true แปลว่าย้อนได้ไม่จำกัด วันขาดงานเมื่อสามเดือนก่อนก็ยื่นลบทิ้งได้
+      if (rule.allow_backdate && rule.backdate_days != null && start_date < today) {
+        const _back = _diffDays(start_date, today);
+        if (_back > Number(rule.backdate_days))
+          throw new Error('ประเภท "' + type + '" ยื่นย้อนหลังได้ไม่เกิน ' + rule.backdate_days
+            + ' วัน — วันที่เลือกย้อนไป ' + _back + ' วันแล้ว กรุณาติดต่อผู้จัดการหรือสำนักงาน');
+      }
       if (!rule.allow_backdate && rule.advance_days > 0 && _diffDays(today, start_date) < rule.advance_days)
         throw new Error('ประเภท "' + type + '" ต้องลาล่วงหน้าอย่างน้อย ' + rule.advance_days + ' วัน');
       if (rule.quota_per_year != null) {   // quota_per_year = โควตาต่อรอบเงินเดือน (คงชื่อคอลัมน์เดิม)
@@ -6092,7 +6165,7 @@
   window.HR = { sb, loadConfig, uploadPhoto, hardRefresh,
     reviewCheckPassword, reviewSetPassword, reviewCycleRange, reviewLoad, reviewSave, reviewSetDil, reviewShiftDetail, reviewShiftControllers, reviewMarkDay, reviewSetDayOT, installmentList, installmentCreate, installmentCancel, installmentDiscount,
     riderIsRider, riderMyVehicles, riderItems, riderEligibility, riderSubmitClaim, riderMyClaims, riderDistanceYear, riderTodayOdometer, riderLogOdometer,
-    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
+    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
