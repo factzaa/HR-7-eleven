@@ -745,6 +745,8 @@
     return (v === undefined || v === null || v === '' || isNaN(Number(v))) ? def : Number(v);
   }
   async function getSettingBool(key) { const s = await loadAppSettings(); return String(s[key] || '') === '1'; }
+  // ★ 7 ธ.ค. 69 — ค่าตั้งที่เป็นข้อความ (เช่น disc_count_from = วันเริ่มนับกติกาวินัยใหม่)
+  async function getSettingStr(key, def) { const s = await loadAppSettings(); const v = s[key]; return (v === undefined || v === null || v === '') ? (def || '') : String(v); }
   // ปรับ OT ตามเงื่อนไข: ถ้าตั้ง "ปัดชั่วโมงเต็มต่อวัน" → ปัดลงเป็นจำนวนเต็ม (เศษนาทีไม่นับ) · ใช้ต่อรายการลงเวลา (ต่อวัน) ก่อนนำไปรวม
   function otAdj(h, whole) { h = Number(h) || 0; return whole ? Math.floor(h + 1e-9) : h; }
   function _isOvernight(st, en) { if (!st || !en) return false; return String(en).slice(0, 5) <= String(st).slice(0, 5); }
@@ -2560,6 +2562,71 @@
     const absentMinD  = await getSettingNum('disc_absent_min', 1);          // ขาดกี่วัน → ตักเตือนด้วยวาจา
     const capOn = (await getSettingNum('disc_cap_enabled', 1)) !== 0;
     const capN  = Math.max(1, await getSettingNum('disc_cap_repeat_n', 2));
+    // ============================================================
+    // ★ 7 ธ.ค. 69 — กติกาใหม่: นับ "ครั้ง" ในหน้าต่างหมุน ไม่ใช่ "นาทีรวมต่อรอบ"
+    // ------------------------------------------------------------
+    //   เดิม: สายรวม 260 นาทีต่อรอบ → ตักเตือน · ปัญหาคือรีเซ็ตทุกรอบ คนสาย 8 ครั้งปลายรอบ
+    //         กับ 8 ครั้งต้นรอบถัดไป ไม่เคยเข้าเกณฑ์เลยทั้งที่สาย 16 ครั้งติดกัน
+    //   ใหม่: สาย disc_late_count ครั้ง ภายใน disc_late_window_days วัน (ค่าตั้ง 3 ครั้งใน 30 วัน)
+    //         ขาดงานไม่ยื่นลา disc_absent_count วัน (ค่าตั้ง 1 วัน) → เปิดวาระทันที
+    //         ขาดติดกัน disc_absent_run_severe วัน (ค่าตั้ง 3) → เคสร้ายแรงแยก
+    //   ★ นับเฉพาะเหตุที่เกิดตั้งแต่ disc_count_from (วันเริ่มใช้กติกาใหม่) เท่านั้น
+    //     ถ้ายังไม่ตั้งคีย์นั้น = ยังไม่เปิดกติกาใหม่ ถอยไปใช้เกณฑ์นาทีรวมแบบเดิมทั้งหมด
+    // ============================================================
+    const countFrom = await getSettingStr('disc_count_from', '');
+    const lateCntRule = await getSettingNum('disc_late_count', 0);
+    const lateWinDays = Math.max(1, await getSettingNum('disc_late_window_days', 30));
+    const absCntRule  = Math.max(1, await getSettingNum('disc_absent_count', 1));
+    const absRunSevere = Math.max(2, await getSettingNum('disc_absent_run_severe', 3));
+    const caseDueDays = Math.max(1, await getSettingNum('disc_case_due_days', 7));
+    const NEWRULE = !!(countFrom && lateCntRule > 0);     // เปิดกติกาใหม่เมื่อมีทั้งวันเริ่มนับและเกณฑ์ครั้ง
+    // ---- เหตุในหน้าต่างหมุน (ไม่ผูกกับรอบวินัย) ----
+    const rollFrom = (() => {
+      const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - (lateWinDays - 1));
+      const s = d.toISOString().slice(0, 10);
+      return (countFrom && countFrom > s) ? countFrom : s;
+    })();
+    const rollLate = {}, rollAbs = {};
+    if (NEWRULE) {
+      try {
+        const [rAtt, rSch, rLv] = await Promise.all([
+          fetchPaged(() => sb().from('attendance').select('emp_id,work_date,check_in,late_min').gte('work_date', rollFrom).lte('work_date', today).order('id')),
+          fetchPaged(() => sb().from('schedules').select('emp_id,work_date,shift_id,note').gte('work_date', rollFrom).lte('work_date', today).order('id')),
+          sb().from('leaves').select('emp_id,start_date,end_date,status').neq('status', 'rejected').lte('start_date', today).gte('end_date', rollFrom).then(r => r.data || []),
+        ]);
+        const workedK = new Set(), lvK = new Set();
+        (rAtt || []).forEach(a => { if (a.check_in) workedK.add(a.emp_id + '|' + a.work_date); });
+        (rLv || []).forEach(l => {
+          let d = new Date(l.start_date + 'T00:00:00Z'), z = new Date((l.end_date || l.start_date) + 'T00:00:00Z');
+          for (let i = 0; i < 200 && d <= z; i++) { lvK.add(l.emp_id + '|' + d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 86400000); }
+        });
+        (rAtt || []).forEach(a => {
+          if (!a.check_in || !(a.late_min > 0)) return;
+          (rollLate[a.emp_id] || (rollLate[a.emp_id] = [])).push(a.work_date);
+        });
+        (rSch || []).forEach(s => {
+          if (!s.shift_id || !(s.work_date < today)) return;              // วันนี้กะยังไม่จบ
+          if (String(s.note || '') === ADHOC_SCHED_NOTE) return;           // เวรเฉพาะกิจ ไม่นับ
+          const k = s.emp_id + '|' + s.work_date;
+          if (workedK.has(k) || lvK.has(k)) return;
+          (rollAbs[s.emp_id] || (rollAbs[s.emp_id] = [])).push(s.work_date);
+        });
+        Object.keys(rollLate).forEach(k => rollLate[k].sort());
+        Object.keys(rollAbs).forEach(k => rollAbs[k].sort());
+      } catch (_e) { console.error('rolling window', _e); }
+    }
+    // จำนวนวันที่ผ่านไประหว่างสองวัน (ไม่นับรวมวันเริ่ม) — อ่านเป็น UTC กันวันเลื่อน
+    const _diffD = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000);
+    // ขาดติดกันยาวสุดในหน้าต่าง → เคสร้ายแรง (ละทิ้งหน้าที่)
+    const _maxRun = ds => {
+      if (!ds || !ds.length) return { n: 0, at: null };
+      let best = 1, cur = 1, at = ds[0], bestAt = ds[0];
+      for (let i = 1; i < ds.length; i++) {
+        const gap = (new Date(ds[i] + 'T00:00:00Z') - new Date(ds[i - 1] + 'T00:00:00Z')) / 86400000;
+        if (gap === 1) { cur++; if (cur > best) { best = cur; bestAt = ds[i - cur + 1]; } } else { cur = 1; }
+      }
+      return { n: best, at: bestAt };
+    };
     const _wStart = new Date(bkkToday() + 'T00:00:00'); _wStart.setMonth(_wStart.getMonth() - (winMonths > 0 ? winMonths : 6));
     const winStart = _wStart.toISOString().slice(0, 10);
     const [{ data: actsRaw }, { data: wAll }, { data: winActsRaw }] = await Promise.all([
@@ -2596,9 +2663,25 @@
       //   แบนด์คะแนนรอบนี้ = ตัวจับว่า "รอบนี้ทำผิดถึงเกณฑ์" (breach) · ประวัติสะสมใน window = ขั้นที่เคยทำ
       //   ขั้นต่อไป = ขั้นเหนือจากที่เคยทำ (วาจา→ลายลักษณ์→ใบเตือน 1→2→3) · เตือนเฉพาะรอบที่ breach เท่านั้น
       // ★ ค่า 0 = ปิดเกณฑ์นั้น (หน้าตั้งค่าบอกไว้แบบนี้) — ไม่งั้น 0 >= 0 จะตีธงทุกคน
-      const _hitLate = lateMinTotal > 0 && (e.late_total || 0) >= lateMinTotal;
-      const _hitAbsent = absentMinD > 0 && (e.absent || 0) >= absentMinD;
-      const breach = _hitLate || _hitAbsent;                           // คะแนนรอบนี้ตกถึงเกณฑ์ต้องดำเนินการ (แบนด์ใดก็ตามที่มี action)
+      // ★ 7 ธ.ค. 69 — กติกาใหม่นับ "ครั้ง" ในหน้าต่างหมุน · กติกาเดิมนับ "นาทีรวมต่อรอบ"
+      const _rl = (NEWRULE ? (rollLate[e.emp_id] || []) : []);
+      const _ra = (NEWRULE ? (rollAbs[e.emp_id] || []) : []);
+      const _run = NEWRULE ? _maxRun(_ra) : { n: 0, at: null };
+      const _hitLate   = NEWRULE ? (_rl.length >= lateCntRule)
+                                 : (lateMinTotal > 0 && (e.late_total || 0) >= lateMinTotal);
+      const _hitAbsent = NEWRULE ? (_ra.length >= absCntRule)
+                                 : (absentMinD > 0 && (e.absent || 0) >= absentMinD);
+      const breach = _hitLate || _hitAbsent;                           // เข้าเกณฑ์ต้องดำเนินการ
+      // ★ ขาดติดกันถึงเกณฑ์ = ละทิ้งหน้าที่ · เคสร้ายแรงแยก ไม่ไหลไปกับการขาดงานทั่วไป
+      const _severeRun = NEWRULE && _run.n >= absRunSevere;
+      // ★ วันที่ "เข้าเงื่อนไข" — ใช้คิดอายุของวาระ ว่าค้างมากี่วันแล้ว
+      const _breachSince = (() => {
+        if (!NEWRULE || !breach) return null;
+        const c = [];
+        if (_hitLate && _rl.length >= lateCntRule) c.push(_rl[lateCntRule - 1]);   // วันที่สายครั้งที่ N
+        if (_hitAbsent && _ra.length >= absCntRule) c.push(_ra[absCntRule - 1]);
+        return c.length ? c.sort()[0] : null;
+      })();
       const winMine = winMap[e.emp_id] || [];
       const verbalDone = winMine.some(a => a.action_type === 'verbal');
       const writtenDone = winMine.some(a => a.action_type === 'written');
@@ -2660,9 +2743,26 @@
         bonus_band_color: s.band_color || '#475569',
         // เหตุที่เข้าเกณฑ์ — บอกให้ชัดว่าติดเพราะอะไร ไม่ต้องเดา
         breach_late: _hitLate, breach_absent: _hitAbsent,
-        breach_why: [ _hitLate ? ('สายรวม ' + (e.late_total||0) + ' นาที (เกณฑ์ ' + lateMinTotal + ')') : '',
-                      _hitAbsent ? ('ขาดงาน ' + (e.absent||0) + ' วัน (เกณฑ์ ' + absentMinD + ')') : '' ].filter(Boolean).join(' · '),
+        breach_why: NEWRULE
+          ? [ _hitLate ? ('มาสาย ' + _rl.length + ' ครั้งใน ' + lateWinDays + ' วัน (เกณฑ์ ' + lateCntRule + ')') : '',
+              _hitAbsent ? ('ขาดงานไม่ยื่นลา ' + _ra.length + ' วัน (เกณฑ์ ' + absCntRule + ')') : '',
+              _severeRun ? ('★ ขาดติดกัน ' + _run.n + ' วัน ตั้งแต่ ' + _run.at + ' — เข้าข่ายละทิ้งหน้าที่') : '' ].filter(Boolean).join(' · ')
+          : [ _hitLate ? ('สายรวม ' + (e.late_total||0) + ' นาที (เกณฑ์ ' + lateMinTotal + ')') : '',
+              _hitAbsent ? ('ขาดงาน ' + (e.absent||0) + ' วัน (เกณฑ์ ' + absentMinD + ')') : '' ].filter(Boolean).join(' · '),
         rule_late_min_total: lateMinTotal, rule_absent_min: absentMinD,
+        // ★ 7 ธ.ค. 69 — ตัวเลขของกติกาใหม่ + อายุของวาระ (ไว้เรียงลำดับความเร่งด่วนและเด้งขึ้นสำนักงาน)
+        rule_mode: NEWRULE ? 'count' : 'minutes',
+        rule_count_from: countFrom || null,
+        rule_late_count: lateCntRule, rule_late_window_days: lateWinDays,
+        rule_absent_count: absCntRule, rule_absent_run_severe: absRunSevere,
+        roll_late_count: _rl.length, roll_late_dates: _rl,
+        roll_absent_count: _ra.length, roll_absent_dates: _ra,
+        absent_run: _run.n, absent_run_from: _run.at, severe_run: _severeRun,
+        breach_since: _breachSince,
+        case_age_days: _breachSince ? _diffD(_breachSince, today) : null,
+        case_due_days: caseDueDays,
+        case_due_in: _breachSince ? (caseDueDays - _diffD(_breachSince, today)) : null,
+        case_overdue: !!(_breachSince && !_waiver && (_diffD(_breachSince, today) >= caseDueDays)),
         bonus: s.bonus || 0,
         // ★ ระดับมาจากบันไดสะสมล้วน ๆ — ไม่อ่านจากแบนด์คะแนนอีกแล้ว
         level: _waiver ? 0 : (need === 'verbal' ? 1 : (need === 'written' ? 2 : (need === 'warning' ? 3 : 0))),
@@ -2916,8 +3016,12 @@
     const ACT_LABEL = { verbal: 'ตักเตือนด้วยวาจา', written: 'ตักเตือนลายลักษณ์อักษร', warning: 'ออกใบเตือน', coaching: 'คุยปรับพฤติกรรม', note: 'บันทึกเพิ่มเติม' };
     // ★ ใบเตือนที่ถูกลบ/ยกเลิก → แถวการดำเนินการที่ผูกกับใบนั้นต้องไม่โผล่ในไทม์ไลน์
     const liveWarn = new Set((wrs || []).filter(w => w.status !== 'cancelled').map(w => String(w.warning_id)));
+    // ★ 7 ธ.ค. 69 — แยก "ยกเลิก" ออกจาก "ปิดแล้วแต่เก็บประวัติ"
+    //   การเคลียร์ย้อนหลังใช้ status='cancelled' เพื่อให้เลิกนับเป็นขั้นวินัย (โค้ดชุดนี้ตัดด้วยเงื่อนไขนั้นทางเดียว)
+    //   แต่แถวพวกนั้นมี closed_reason เขียนไว้ และต้องยังเห็นในไทม์ไลน์ เพราะมติคือ "ปิดแต่เก็บประวัติไว้"
+    //   แถวที่ยกเลิกจริง (ไม่มี closed_reason) ยังซ่อนเหมือนเดิม
     const actsLive = (acts || [])
-      .filter(a => a.status !== 'cancelled')
+      .filter(a => a.status !== 'cancelled' || a.closed_reason)
       .filter(a => !a.warning_id || liveWarn.has(String(a.warning_id)));
     const linked = new Set(actsLive.map(a => a.warning_id).filter(Boolean));
     const items = actsLive.map(a => ({
@@ -2928,6 +3032,11 @@
       warning_id: a.warning_id, need_ack: a.need_ack, ack_at: a.ack_at, ack_note: a.ack_note,
       status: a.status, photos: a.photos || [],
       doc_url: a.doc_url || null, doc_at: a.doc_at || null, doc_by: a.doc_by || null,
+      // ★ 7 ธ.ค. 69 — เหตุที่ปิดเอกสาร + ยังนับเป็นขั้นวินัยอยู่ไหม
+      closed_reason: a.closed_reason || null,
+      counts_in_ladder: a.status !== 'cancelled',
+      status_label: (a.status === 'cancelled' && a.closed_reason) ? 'ปิดแล้ว · ไม่นับขั้นวินัย'
+                  : (a.status === 'cancelled' ? 'ยกเลิก' : ''),
       // ★ 21 ก.ย. 69 — ลายเซ็นที่เซ็นบนจอ · ใช้ || null เผื่อดีพลอยที่ยังไม่ได้รัน SQL เพิ่มคอลัมน์
       ack_signature: a.ack_signature || null, ack_typed_name: a.ack_typed_name || null,
       ack_agree: (a.ack_agree === undefined ? null : a.ack_agree), ack_disagree_reason: a.ack_disagree_reason || null,
