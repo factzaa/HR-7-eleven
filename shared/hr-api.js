@@ -9728,22 +9728,33 @@
 
       // ---- ประตูขั้นต่ำ: ไม่ผ่านข้อใดข้อหนึ่ง = ไม่เข้าชิง (ไม่ใช่แค่คะแนนน้อย) ----
       const block = [];
-      if (thin) block.push('ทำงานในรอบนี้เพียง ' + shifts + ' กะ (ต้องอย่างน้อย ' + CARD_MIN_SHIFTS + ')');
+      // ★ 7 ธ.ค. 69 — เก็บเหตุที่ตกแบบมีโครงสร้างด้วย เพื่อให้ ผจก. เอาไปคุยกับพนักงานได้ว่าต้องแก้อะไร
+      //   kind: now = แก้ได้ทันทีในรอบนี้ · wait = ต้องรอให้ครบเอง · next = รอบนี้แก้ไม่ได้แล้ว ไปเริ่มรอบหน้า
+      //   block_reasons (ข้อความล้วน) ยังอยู่เหมือนเดิม หน้าจอรุ่นเก่าจึงไม่พัง
+      const blockItems = [];
+      const bk = (code, text, fix, kind) => { block.push(text); blockItems.push({ code, text, fix, kind }); };
+      if (thin) bk('cycle_shifts', 'ทำงานในรอบนี้เพียง ' + shifts + ' กะ (ต้องอย่างน้อย ' + CARD_MIN_SHIFTS + ')',
+        'จัดเวรให้อีก ' + Math.max(1, CARD_MIN_SHIFTS - Math.floor(shifts)) + ' กะในรอบนี้ก็ถึงเกณฑ์', 'wait');
       // ★ 9 พ.ย. 69 — ต้องมีวันทำงานสะสมมาแล้ว 26 วัน (ทั้งหมดที่เคยทำ ไม่ใช่เฉพาะรอบนี้)
-      if (everN < STAR_MIN_SHIFTS) block.push('เพิ่งเริ่มงาน · ทำงานมาแล้วรวม ' + everN + ' วัน (เกณฑ์ ' + STAR_MIN_SHIFTS + ' วัน)');
-      if (absN > 0) block.push('ขาดงาน ' + absN + ' วัน');
+      if (everN < STAR_MIN_SHIFTS) bk('days_ever', 'เพิ่งเริ่มงาน · ทำงานมาแล้วรวม ' + everN + ' วัน (เกณฑ์ ' + STAR_MIN_SHIFTS + ' วัน)',
+        'อีก ' + (STAR_MIN_SHIFTS - everN) + ' วันทำงานก็เข้าชิงได้ ไม่ต้องแก้อะไร แค่ทำงานต่อไป', 'wait');
+      if (absN > 0) bk('absent', 'ขาดงาน ' + absN + ' วัน',
+        'ถ้าวันที่ขาดเป็นเพราะป่วย ให้ยื่นใบลาย้อนหลังพร้อมใบรับรองแพทย์ตามกำหนด วันนั้นจะไม่ถูกนับเป็นขาดอีก', 'now');
       // ★ 9 พ.ย. 69 — ผ่อนจาก "ห้ามสายเลย" เป็น "สายได้ไม่เกิน 1 ครั้งต่อรอบ"
       //   ของเดิมเขียนเป็น 2% ของกะ ซึ่งอ่านแล้วเหมือนผ่อนให้ แต่รอบหนึ่ง 15-25 กะ
       //   2% = 0.3-0.5 กะ แปลว่าสายครั้งเดียวก็ตกทันที คนจึงผ่านเกณฑ์น้อยมาก
       //   หมายเหตุ: ครั้งที่ยอมให้ยังหักคะแนนด้าน "ตรงเวลา" อยู่ คนไม่สายเลยจึงยังนำอยู่ดี
-      if (!thin && lateN > STAR_MAX_LATE) block.push('สาย ' + lateN + ' ครั้ง (ยอมให้ไม่เกิน ' + STAR_MAX_LATE + ')');
+      if (!thin && lateN > STAR_MAX_LATE) bk('late', 'สาย ' + lateN + ' ครั้ง (ยอมให้ไม่เกิน ' + STAR_MAX_LATE + ')',
+        'รอบนี้แก้ไม่ได้แล้ว รอบหน้าถ้าสายไม่เกิน ' + STAR_MAX_LATE + ' ครั้งก็กลับมาเข้าชิงได้', 'next');
       // ★ 9 พ.ย. 69 — ของเดิมบังคับ "ต้องไม่เคยถูกตีกลับเลย" ซึ่งลงโทษคนรับงานเยอะ
       //   คนทำ 411 ใบ ตีกลับใบเดียว (0.24%) โดนตัดสิทธิ์ ทั้งที่คะแนนคุณภาพด้านนั้นได้ 99.8
       //   เปลี่ยนเป็นสัดส่วน: ยอมให้ 1 ใบ หรือ 1% ของงานที่ทำ แล้วแต่ว่าอันไหนมากกว่า
       //   แต่ "ใบที่ยังค้างแก้" ยังตัดสิทธิ์เสมอ — นั่นคือปัญหาที่ยังไม่จบ ไม่ใช่ความผิดพลาดที่แก้แล้ว
       const backAllow = Math.max(STAR_MAX_BACK, Math.floor(t.total * STAR_BACK_RATIO));
-      if (t.open > 0) block.push('ยังมีงานค้างแก้ ' + t.open + ' ใบ');
-      else if (t.back > backAllow) block.push('งานในกะถูกตีกลับ ' + t.back + '/' + t.total + ' ใบ (ยอมให้ไม่เกิน ' + backAllow + ')');
+      if (t.open > 0) bk('open_tasks', 'ยังมีงานค้างแก้ ' + t.open + ' ใบ',
+        'แก้งานที่ถูกตีกลับให้ครบแล้วส่งใหม่ ข้อนี้หลุดทันทีในรอบนี้', 'now');
+      else if (t.back > backAllow) bk('back', 'งานในกะถูกตีกลับ ' + t.back + '/' + t.total + ' ใบ (ยอมให้ไม่เกิน ' + backAllow + ')',
+        'รอบนี้แก้ไม่ได้แล้ว รอบหน้าให้ตรวจงานก่อนส่งทุกครั้ง', 'next');
       // ★ 7 ธ.ค. 69 — ประตูวินัยเดิมบังคับ "เต็มไม่มีหัก" ซึ่งลบล้างข้อผ่อนผัน STAR_MAX_LATE ทิ้งทั้งข้อ
       //   สาย 1 ครั้งมักหักคะแนนอยู่แล้ว → ไม่เต็ม → ตกที่ประตูนี้ ข้อผ่อนผันจึงไม่เคยมีผลจริงสักรอบ
       //   วัดกับของจริงรอบ 21 พ.ย.–20 ธ.ค. 69 (47 คน): ลดเพดานเป็น 95 เพิ่มผู้เข้าชิง 1 คน
@@ -9751,7 +9762,11 @@
       //   จึงไม่ได้เปิดกว้างเกิน แค่ทำให้ข้อผ่อนผันที่เขียนไว้ทำงานได้จริง
       //   ปรับได้ที่ app_settings key='star_min_score' (ใส่ 100 = กลับไปบังคับเต็มเหมือนเดิม)
       const _discGate = Math.min(full, starMinScore > 0 ? starMinScore : full);
-      if (sc == null || sc < _discGate) block.push('คะแนนวินัยต่ำกว่าเกณฑ์ (' + (sc == null ? '—' : sc) + '/' + _discGate + ')');
+      if (sc == null || sc < _discGate) bk('score', 'คะแนนวินัยต่ำกว่าเกณฑ์ (' + (sc == null ? '—' : sc) + '/' + _discGate + ')',
+        (sc != null && absN > 0)
+          ? ('ขาด ' + _discGate + ' ลบ ' + sc + ' = ' + Math.round((_discGate - sc) * 10) / 10 + ' คะแนน · ถ้ายื่นใบลาย้อนหลังสำหรับวันที่ป่วย คะแนนที่ถูกหักจะคืนให้')
+          : ('ขาดอีก ' + (sc == null ? '—' : Math.round((_discGate - sc) * 10) / 10) + ' คะแนนถึงเกณฑ์ · คะแนนที่หักไปแล้วในรอบนี้คืนไม่ได้ นอกจากกรณียื่นใบลาย้อนหลัง'),
+        (absN > 0 ? 'now' : 'next'));
 
       return {
         emp_id: e.emp_id, name: e.name || e.emp_id, nickname: e.nickname || '',
@@ -9766,7 +9781,7 @@
         tasks_total: t.total, tasks_back: t.back,
         medals, star: medals.length >= 3, tone, foot, thin,
         help_count: help, assist_count: assist, exam_total: myEx.length, exam_pass_all: exFirstAll,
-        rank_score, rank_axes, eligible: block.length === 0, block_reasons: block,
+        rank_score, rank_axes, eligible: block.length === 0, block_reasons: block, block_items: blockItems,
         // ★ 24 พ.ย. 69 — ตัวเลขยอดขายดิบ+ถ่วง ติดไปกับการ์ด เพื่อให้แผง "ที่มาของคะแนน"
         //   ชี้แจงได้ว่าด้านยอดขายคิดจากกี่กะ เทียบกับอะไร เชื่อได้แค่ไหน และอะไรที่เขาคุมได้เอง
         //   ไม่ต้องยิง API เพิ่มอีกรอบตอนกดดู (ข้อมูลชุดนี้คำนวณไปแล้วอยู่ดี)
@@ -9798,11 +9813,23 @@
       const won = rows.filter(r => r.branch_id === b.branch_id && r.star_award);
       const cand = rows.filter(r => r.branch_id === b.branch_id && r.eligible && !r.star_award)
                        .sort((x, y) => (y.rank_score || 0) - (x.rank_score || 0));
+      // ★ 7 ธ.ค. 69 — "ใกล้เข้าชิง": คนที่ยังไม่ผ่านประตู แต่ติดน้อยข้อที่สุด พร้อมบอกว่าต้องแก้อะไร
+      //   มีไว้ให้ ผจก. เอาไปคุยกับพนักงานได้ตรงจุด ไม่ใช่รู้แค่ว่าไม่ผ่าน
+      //   ตัดคนที่ทำงานในรอบน้อยเกินไป (thin) ออก เพราะยังประเมินอะไรไม่ได้จริง
+      const near = rows.filter(r => r.branch_id === b.branch_id && !r.eligible && !r.star_award && !r.thin)
+        .sort((x, y) => (((x.block_items || []).length) - ((y.block_items || []).length))
+                     || ((y.rank_score || 0) - (x.rank_score || 0)))
+        .slice(0, 4)
+        .map(r => ({ emp_id: r.emp_id, name: r.name, nickname: r.nickname, photo_url: r.photo_url,
+                     position: r.position, rank_score: r.rank_score, shifts: r.shifts, days_ever: r.days_ever,
+                     late_count: r.late_count, absent_count: r.absent_count, score: r.score,
+                     blocks: r.block_items || [] }));
       return {
         branch_id: b.branch_id, name: b.name,
         awarded: won.map(r => ({ emp_id: r.emp_id, name: r.name, nickname: r.nickname, photo_url: r.photo_url, position: r.position, shifts: r.shifts, days_ever: r.days_ever, assist_count: r.assist_count, medals: r.medals, amount: r.star_award.amount, rank_score: r.rank_score, rank_axes: r.rank_axes })),
         slots_left: Math.max(0, STAR_PER_BRANCH - won.length),
         candidates: cand.slice(0, 5).map(r => ({ emp_id: r.emp_id, name: r.name, nickname: r.nickname, photo_url: r.photo_url, position: r.position, shifts: r.shifts, days_ever: r.days_ever, assist_count: r.assist_count, rank_score: r.rank_score, rank_axes: r.rank_axes, medals: r.medals })),
+        near,
         // ★ ไม่มีใครผ่านเกณฑ์เลย = ไม่ต้องฝืนเลือก ขึ้นเตือนให้เห็นแทน
         none: won.length === 0 && cand.length === 0,
       };
@@ -9815,7 +9842,19 @@
       //   ระหว่างรอบ ข้อมูลยังไหลเข้าทุกวัน คนที่นำอยู่วันนี้พรุ่งนี้สายครั้งเดียวก็หลุดได้
       //   ถ้ายืนยันกลางรอบแล้วเขาขาดงานทีหลัง ธงกับเบี้ย 500 จะค้างอยู่ทั้งที่ไม่ผ่านเกณฑ์แล้ว
       star: { per_branch: STAR_PER_BRANCH, by_branch: starByBranch, table_missing: aw.missing, closed: cyc.end < today,
-              min_shifts: STAR_MIN_SHIFTS },
+              min_shifts: STAR_MIN_SHIFTS,
+              // ★ 7 ธ.ค. 69 — ส่งค่าประตูขั้นต่ำทุกข้อไปให้หน้าเว็บแสดง จะได้ไม่ต้องเขียนตัวเลขซ้ำสองที่
+              //   (ของเดิมหน้าเว็บ hard-code ว่า "วินัยเต็ม" ซึ่งเลิกจริงไปแล้วตั้งแต่เปลี่ยนเป็น 95)
+              gates: { cycle_shifts: CARD_MIN_SHIFTS, days_ever: STAR_MIN_SHIFTS, absent: 0,
+                       late: STAR_MAX_LATE, back: STAR_MAX_BACK, back_ratio: STAR_BACK_RATIO,
+                       min_score: Math.min(100, starMinScore > 0 ? starMinScore : 100), tasks_min: CARD_MIN_TASKS },
+              axes: [{ k: 'time', label: 'ตรงต่อเวลา', w: 25, how: '100 ลบ สัดส่วนกะที่มาสาย คูณ 300' },
+                     { k: 'attend', label: 'มาครบตามเวร', w: 25, how: '100 ลบ จำนวนวันที่ขาด คูณ 50' },
+                     { k: 'quality', label: 'คุณภาพงานในกะ', w: 20, how: 'สัดส่วนงานที่ไม่ถูกตีกลับ (ต้องมีงานอย่างน้อย ' + CARD_MIN_TASKS + ' ใบ)' },
+                     { k: 'disc', label: 'วินัย', w: 20, how: 'คะแนนวินัยในรอบ เทียบกับเต็ม' },
+                     { k: 'know', label: 'ความรู้', w: 10, how: 'สอบผ่านตั้งแต่ครั้งแรกกี่ชุด จากที่สอบทั้งหมด' },
+                     { k: 'assist', label: 'ความรับผิดชอบเสริม', w: 10, how: 'หัวหน้าผลัด · ผู้คุมผลัด · ตรวจเชลฟ์ · QA · รับสินค้า · งานพิเศษ · งานที่ ผจก. มอบ — เต็มที่ 8 ครั้งในรอบ' },
+                     { k: 'sales', label: 'ยอดขายในกะตัวเอง', w: SALES_W, how: 'เทียบค่าเฉลี่ยผลัดเดียวกัน สาขาเดียวกัน ถ่วงจำนวนกะแล้ว · เท่าค่าเฉลี่ยได้ ' + STAR_SALES_MID + ' คะแนน ต่าง 1 จุด = ' + STAR_SALES_SLOPE + ' คะแนน' }] },
       // ★ 24 พ.ย. 69 — กติกาของด้านยอดขาย ส่งไปให้หน้าเว็บอธิบายตรง ๆ ไม่ต้อง hard-code ซ้ำสองที่
       sales_meta: { weight: SALES_W, min_shifts: SALES_MIN_SHIFTS, mid: STAR_SALES_MID, slope: STAR_SALES_SLOPE,
                     shrink_k: salesR ? salesR.shrink_k : null, mu_hit: salesR ? salesR.mu_hit : null },
