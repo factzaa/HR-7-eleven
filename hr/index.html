@@ -19728,7 +19728,10 @@ function ecWhySections(r, D){
   // 2) เข้าชิงรางวัลได้หรือยัง — ประตูขั้นต่ำ คนละเรื่องกับคะแนนมากน้อย
   const s2=r.eligible
     ? '<div style="font-size:12.5px"><span class="pill ok">ผ่านเกณฑ์เข้าชิงครบทุกข้อ</span> '
-      +'<span style="color:var(--muted)">มาครบ · สายไม่เกิน 1 · วินัยเต็ม · ไม่มีงานค้างแก้ · วันทำงานสะสม '+(r.days_ever||0)+' วัน</span></div>'
+      // ★ 7 ธ.ค. 69 — อ่านเกณฑ์จาก star.gates (ของเดิมเขียน "วินัยเต็ม" ไว้ตายตัว ซึ่งเลิกใช้แล้ว)
+      +'<span style="color:var(--muted)">ไม่ขาดงาน · สายไม่เกิน '+(_ecG().late!=null?_ecG().late:1)
+      +' · คะแนนวินัยไม่ต่ำกว่า '+(_ecG().min_score!=null?_ecG().min_score:95)
+      +' · ไม่มีงานค้างแก้ · วันทำงานสะสม '+(r.days_ever||0)+' วัน</span></div>'
     : li((r.block_reasons||['—']).map(x=>'<span style="color:var(--red)">'+esc(x)+'</span>'));
 
   // 3) ด้านยอดขาย — เชื่อถือได้แค่ไหน และทำไมไม่ใช้ "% ของเป้า" มาให้คะแนนแล้ว
@@ -19915,6 +19918,64 @@ function ecApplyFilter(){
 //   HR เป็นคนกดยืนยัน · ผจก. เห็นของสาขาตัวเองแบบอ่านอย่างเดียว
 //   ไม่มีใครผ่านเกณฑ์ = ขึ้นเตือน ไม่ต้องฝืนเลือก
 // ============================================================
+// ★ 7 ธ.ค. 69 — ค่าประตูขั้นต่ำที่ API ส่งมา (ใช้ร่วมกันหลายจุด · ไม่พิมพ์ตัวเลขซ้ำไว้ในหน้าเว็บ)
+function _ecG(){ try{ return (EC_DATA && EC_DATA.star && EC_DATA.star.gates) || {}; }catch(_e){ return {}; } }
+
+// ★ 7 ธ.ค. 69 — กล่อง "เกณฑ์เข้าชิง" ในหน้าพนักงานดีเด่น
+//   ตัวเลขทุกตัวมาจาก API (star.gates / star.axes) ไม่ได้พิมพ์ซ้ำไว้ที่นี่
+//   เปลี่ยนเกณฑ์ที่ฐานข้อมูลหรือที่โค้ดฝั่ง API แล้วหน้านี้เปลี่ยนตามเอง ไม่หลุดกันอีก
+function ecStarRules(st){
+  const g=(st&&st.gates)||{}, ax=(st&&st.axes)||[];
+  if(!g.days_ever && !ax.length) return '';
+  const row=(lb,vl,wy)=>'<div class="sr-row"><span class="sr-lb">'+esc(lb)+'</span>'
+    +'<span class="sr-vl">'+esc(vl)+'</span>'+(wy?('<span class="sr-wy">'+esc(wy)+'</span>'):'')+'</div>';
+  let h='<details class="sp-rules"><summary>เกณฑ์เข้าชิง · ตัดสินอย่างไร</summary><div class="sr-body">'
+    +'<div class="sr-h">ชั้นที่ 1 · ประตูขั้นต่ำ <small>ทุกข้อต้องผ่าน ตกข้อเดียวคือไม่เข้าชิง ไม่มีการถัวกัน</small></div>'
+    +row('ทำงานในรอบนี้','ไม่น้อยกว่า '+(g.cycle_shifts||5)+' กะ','กันตัดสินจากข้อมูลน้อยเกินไป')
+    +row('วันทำงานสะสมตลอดอายุงาน','ไม่น้อยกว่า '+(g.days_ever||26)+' วัน','นับทั้งหมดที่เคยทำ ไม่ใช่เฉพาะรอบนี้ — ไว้กรองคนเข้าใหม่ ไม่ใช่กรองคนที่ตารางจัดให้ทำน้อย')
+    +row('ขาดงาน','ต้องเป็น '+(g.absent||0)+' วัน','ไม่มีผ่อนผัน')
+    +row('มาสาย','ไม่เกิน '+(g.late!=null?g.late:1)+' ครั้ง','ครั้งที่ยอมให้ยังหักคะแนนด้านตรงต่อเวลาอยู่ คนที่ไม่สายเลยจึงยังนำอยู่ดี')
+    +row('งานในกะถูกตีกลับ','ไม่เกิน '+(g.back||1)+' ใบ หรือ '+Math.round((g.back_ratio||0.01)*100)+'%',
+         'แล้วแต่ว่าอันไหนมากกว่า เพื่อไม่ลงโทษคนที่รับงานเยอะ · แต่ถ้ายังมีใบค้างแก้อยู่ ตัดสิทธิ์ทันทีไม่ว่ากี่ใบ')
+    +row('คะแนนวินัย','ไม่ต่ำกว่า '+(g.min_score!=null?g.min_score:95),
+         'ปรับได้ที่ตั้งค่า star_min_score (ใส่ 100 = บังคับเต็มแบบเดิม)')
+    +'<div class="sr-h">ชั้นที่ 2 · คะแนนจัดอันดับ <small>เฉพาะคนที่ผ่านประตูมาแล้ว · ด้านไหนไม่มีข้อมูลจะถูกข้ามแล้วเฉลี่ยจากน้ำหนักที่เหลือ ไม่ใช่ให้ 0</small></div>';
+  ax.forEach(a=>{ h+= a.w ? row(a.label, a.w+' คะแนน', a.how)
+                          : row(a.label, 'ยังไม่คิด', 'ตั้งน้ำหนักเป็น 0 อยู่ จึงไม่ถูกนำมาคิดคะแนน'); });
+  h+='<div class="sr-h">โควตา</div>'
+    +row('เลือกได้','สาขาละไม่เกิน '+(st.per_branch||2)+' คนต่อรอบ','ไม่มีใครผ่านประตู = ไม่ต้องฝืนเลือก ระบบจะขึ้นเตือนแทน');
+  return h+'</div></details>';
+}
+
+// ★ 7 ธ.ค. 69 — "ใกล้เข้าชิง" — บอกว่าแต่ละคนติดอะไร และต้องทำอะไรถึงจะเข้าชิงได้
+//   แยกสีตามว่าแก้ได้ในรอบนี้ไหม ผจก. จะได้รู้ว่าเรื่องไหนคุยแล้วเปลี่ยนได้จริงในเดือนนี้
+const EC_FIXTONE={ now:{bg:'#dcfce7',fg:'#166534',lb:'แก้ได้ในรอบนี้'},
+                   wait:{bg:'#e0f2fe',fg:'#075985',lb:'รอให้ครบเอง'},
+                   next:{bg:'#fee2e2',fg:'#b91c1c',lb:'รอบนี้แก้ไม่ได้แล้ว'} };
+function ecStarNear(b){
+  const list=(b&&b.near)||[]; if(!list.length) return '';
+  const face=c=>'<span class="sp-face" style="width:30px;height:30px;font-size:13px">'
+    +(c.photo_url?('<img src="'+esc(c.photo_url)+'" alt="" loading="lazy" decoding="async">')
+                 :esc(String(c.nickname||c.name||'?').trim().slice(0,1)))+'</span>';
+  let h='<div class="sp-near"><div class="sp-nearhd">ใกล้เข้าชิง — ติดอะไรบ้าง'
+    +'<small>ไว้ให้ ผจก. คุยกับพนักงานได้ตรงจุด · เรียงจากคนที่ติดน้อยข้อที่สุด</small></div>';
+  list.forEach(c=>{
+    const bl=c.blocks||[], nowN=bl.filter(x=>x.kind==='now').length;
+    h+='<div class="sp-nearrow"><div class="sp-nearhead">'+face(c)
+      +'<b>'+esc(c.nickname||c.name)+'</b>'
+      +'<span class="sp-nearsc" title="คะแนนจัดอันดับ">'+esc(String(c.rank_score==null?'—':c.rank_score))+'</span>'
+      +'<span class="sp-nearcnt">ติด '+bl.length+' ข้อ'+(nowN?(' · แก้ได้ทันที '+nowN):'')+'</span>'
+      +'<button type="button" class="sp-why" data-ecwhy="'+esc(c.emp_id)+'">ที่มาคะแนน →</button></div>';
+    bl.forEach(x=>{
+      const t=EC_FIXTONE[x.kind]||EC_FIXTONE.next;
+      h+='<div class="sp-fix"><span class="sp-fixtag" style="background:'+t.bg+';color:'+t.fg+'">'+esc(t.lb)+'</span>'
+        +'<span class="sp-fixtx"><b>'+esc(x.text)+'</b>'+(x.fix?('<br>'+esc(x.fix)):'')+'</span></div>';
+    });
+    h+='</div>';
+  });
+  return h+'</div>';
+}
+
 function ecStarPanel(D){
   const st=D.star; if(!st) return '';
   if(st.table_missing) return '<div class="es-starpanel warn"><b>⚠ ระบบพนักงานดีเด่นยังไม่พร้อม</b> — ต้องรัน <b>supabase/star_awards.sql</b> ก่อน</div>';
@@ -19932,7 +19993,8 @@ function ecStarPanel(D){
                  :esc(String(c.nickname||c.name||'?').trim().slice(0,1)))+'</span>';
 
   let h='<div class="es-starpanel"><div class="sp-head"><h3>🏅 พนักงานดีเด่นประจำเดือน</h3>'
-    +'<span class="sp-cyc">รอบ '+esc(beDate(D.range.start)+' – '+beDate(D.range.end))+'</span></div>';
+    +'<span class="sp-cyc">รอบ '+esc(beDate(D.range.start)+' – '+beDate(D.range.end))+'</span></div>'
+    + ecStarRules(st);
   if(!closed){
     h+='<div class="sp-open">⏳ <b>รอบนี้ยังไม่จบ</b> (ถึง '+esc(beDate(D.range.end))+') — คะแนนยังเปลี่ยนได้ทุกวัน จึงยังยืนยันไม่ได้'
       +'<br>รายชื่อด้านล่างคือ<b>อันดับ ณ ตอนนี้</b> ไว้ดูแนวโน้มเฉย ๆ · พอรอบจบแล้วสลับช่อง “รอบ” ด้านบนเป็น <b>รอบก่อนหน้า</b> ปุ่มยืนยันจะขึ้นมาเอง'
@@ -19948,7 +20010,12 @@ function ecStarPanel(D){
   list.forEach(b=>{
     h+='<div class="sp-br"><div class="sp-brname">สาขา '+esc(b.name)+'</div>';
     if(b.none && !b.awarded.length){
-      h+='<div class="sp-none">⚠ เดือนนี้ไม่มีพนักงานดีเด่นในสาขานี้ — ไม่มีใครผ่านเกณฑ์ขั้นต่ำ (วันทำงานสะสม '+(st.min_shifts||26)+' วัน · มาครบ · สายไม่เกิน 1 ครั้ง · วินัยเต็ม · ไม่มีงานค้างแก้)</div></div>';
+      // ★ 7 ธ.ค. 69 — อ่านค่าจาก star.gates แทนการพิมพ์ตัวเลขซ้ำ (ของเดิมยังเขียนว่า "วินัยเต็ม" ซึ่งเลิกใช้แล้ว)
+      const _g=st.gates||{};
+      h+='<div class="sp-none">⚠ เดือนนี้ไม่มีพนักงานดีเด่นในสาขานี้ — ไม่มีใครผ่านประตูขั้นต่ำ (วันทำงานสะสม '
+        +(_g.days_ever||st.min_shifts||26)+' วัน · ไม่ขาดงาน · สายไม่เกิน '+(_g.late!=null?_g.late:1)
+        +' ครั้ง · คะแนนวินัยไม่ต่ำกว่า '+(_g.min_score!=null?_g.min_score:95)+' · ไม่มีงานค้างแก้) — กดดู “เกณฑ์เข้าชิง” ด้านบนเพื่อดูครบทุกข้อ</div>'
+        +ecStarNear(b)+'</div>';          // ★ 7 ธ.ค. 69 — ถึงไม่มีใครผ่าน ก็ยังบอกได้ว่าใครใกล้ที่สุดและติดอะไร
       return;
     }
     // เรียงคนลงแท่น: ผู้ได้รางวัลก่อน แล้วค่อยผู้นำอันดับถัดไป
@@ -20005,6 +20072,7 @@ function ecStarPanel(D){
           +esc(c.nickname||c.name)+' <b>'+esc(String(c.rank_score==null?'—':c.rank_score))+'</b></span>').join('')
         +'</div>';
     }
+    h+=ecStarNear(b);          // ★ 7 ธ.ค. 69 — ใครใกล้เข้าชิง ติดอะไร ต้องแก้อะไร
     h+='</div>';
   });
   h+='<div class="sp-foot">คัดจากหัวข้อประเมินในหน้าสรุปรายบุคคลเท่านั้น — ตรงเวลา 25 · มาครบตามเวร 25 · คุณภาพงานในกะ 20 · วินัย 20 · ความรู้ 10 · ความรับผิดชอบเสริม 10'
@@ -27338,9 +27406,10 @@ async function loadRiderPending(){
       +(r.maint_count?('<svg class="ei" viewBox="0 0 24 24"><path d="M14 7a4 4 0 0 1 5 5l-8 8-3-3 8-8a4 4 0 0 1-2-2z"/></svg> เบิกซ่อม '+r.maint_count+' ('+Number(r.maint_amount).toLocaleString()+' บาท)'):'')
     +'</div></div><div style="font-size:12px;color:#9a3412;white-space:nowrap">แตะเพื่ออนุมัติ ›</div></div>';
   const items=[];
-  (r.fuel||[]).forEach(x=>items.push('<svg class="ei" viewBox="0 0 24 24"><path d="M5 21V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15"/><path d="M15 9h2.5L20 11.5V17a1.5 1.5 0 0 1-3 0"/><path d="M3 21h14M8 9h6"/></svg> '+(x.nickname||x.emp_name||'')+' '+Number(x.amount).toLocaleString()+' บ.'));
-  (r.maint||[]).forEach(x=>items.push('<svg class="ei" viewBox="0 0 24 24"><path d="M14 7a4 4 0 0 1 5 5l-8 8-3-3 8-8a4 4 0 0 1-2-2z"/></svg> '+(x.nickname||x.emp_name||'')+' '+(x.item_name||'')));
-  if(items.length) h+='<div style="font-size:11.5px;color:#7c2d12;margin-top:6px;padding-left:32px">'+items.slice(0,6).map(esc).join(' · ')+(items.length>6?' …':'')+'</div>';
+  // ★ 7 ธ.ค. 69 — ห้าม esc ทั้งก้อน ไอคอน SVG จะโผล่เป็นโค้ดบนหน้าจอ · escape เฉพาะข้อความ
+  (r.fuel||[]).forEach(x=>items.push('<svg class="ei" viewBox="0 0 24 24"><path d="M5 21V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15"/><path d="M15 9h2.5L20 11.5V17a1.5 1.5 0 0 1-3 0"/><path d="M3 21h14M8 9h6"/></svg> '+esc((x.nickname||x.emp_name||'')+' '+Number(x.amount).toLocaleString()+' บ.')));
+  (r.maint||[]).forEach(x=>items.push('<svg class="ei" viewBox="0 0 24 24"><path d="M14 7a4 4 0 0 1 5 5l-8 8-3-3 8-8a4 4 0 0 1-2-2z"/></svg> '+esc((x.nickname||x.emp_name||'')+' '+(x.item_name||''))));
+  if(items.length) h+='<div style="font-size:11.5px;color:#7c2d12;margin-top:6px;padding-left:32px">'+items.slice(0,6).join(' · ')+(items.length>6?' …':'')+'</div>';
   h+='</div>';
   box.innerHTML=h;
 }
@@ -27835,6 +27904,36 @@ body.mgr-mode #v_mgrIdBtn{display:inline-flex !important}
   padding:9px 12px;line-height:1.7;margin-bottom:4px}
 .sp-x{border:0;background:#fde68a;color:#92400e;width:19px;height:19px;border-radius:50%;cursor:pointer;font-size:14px;line-height:1}
 .sp-none{font-size:12.5px;color:#b45309;background:#fffbeb;border:1px dashed #f59e0b;border-radius:9px;padding:8px 11px;line-height:1.6}
+/* ★ 7 ธ.ค. 69 — กล่องเกณฑ์เข้าชิง พับเก็บได้ ไม่เบียดแท่นลำดับ */
+.sp-rules{border:1px solid #fcd34d;background:#fffdf5;border-radius:10px;margin-bottom:10px;overflow:hidden}
+.sp-rules>summary{cursor:pointer;list-style:none;padding:9px 12px;font-size:12.5px;font-weight:700;color:#92400e;
+  display:flex;align-items:center;gap:7px;user-select:none}
+.sp-rules>summary::-webkit-details-marker{display:none}
+.sp-rules>summary::after{content:'▾';margin-left:auto;font-size:13px;transition:transform .15s}
+.sp-rules[open]>summary::after{transform:rotate(180deg)}
+.sr-body{padding:2px 12px 11px;border-top:1px dashed #fcd34d}
+.sr-h{font-size:11.5px;font-weight:700;color:#b45309;letter-spacing:.02em;margin:10px 0 5px}
+.sr-h small{font-weight:400;color:var(--muted);letter-spacing:0}
+.sr-row{display:flex;gap:9px;align-items:baseline;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid #fef3c7}
+.sr-row:last-child{border-bottom:0}
+.sr-lb{flex:1 1 150px;font-size:12.5px;font-weight:600;color:var(--ink,#1e2430)}
+.sr-vl{flex:0 0 auto;font-size:12.5px;font-weight:800;color:#b45309;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sr-wy{flex:1 1 100%;font-size:11.5px;color:var(--muted);line-height:1.55;margin-top:-1px}
+/* ★ 7 ธ.ค. 69 — แถบ "ใกล้เข้าชิง" ไว้ให้ ผจก. ใช้คุยกับพนักงาน */
+.sp-near{margin-top:10px;border-top:1px dashed #fcd34d;padding-top:9px}
+.sp-nearhd{font-size:12px;font-weight:700;color:#92400e;margin-bottom:7px}
+.sp-nearhd small{display:block;font-weight:400;font-size:11px;color:var(--muted);margin-top:1px}
+.sp-nearrow{background:#fff;border:1px solid #fde68a;border-radius:10px;padding:9px 11px;margin-bottom:7px}
+.sp-nearrow:last-child{margin-bottom:0}
+.sp-nearhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.sp-nearhead b{font-size:13.5px}
+.sp-nearsc{font-weight:800;font-size:13px;color:#b45309;font-variant-numeric:tabular-nums}
+.sp-nearcnt{font-size:11.5px;color:var(--muted)}
+.sp-nearhead .sp-why{margin-left:auto}
+.sp-fix{display:flex;gap:8px;align-items:flex-start;padding:4px 0}
+.sp-fixtag{flex:none;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap;margin-top:1px}
+.sp-fixtx{font-size:12px;line-height:1.55;color:var(--muted)}
+.sp-fixtx b{color:var(--ink,#1e2430);font-weight:600}
 .sp-full{font-size:12px;color:var(--muted)}
 .sp-lbl{font-size:11.5px;color:var(--muted);margin-bottom:5px}
 /* ★ 8 พ.ย. 69 — แท่นลำดับ: มีช่องเท่าจำนวนสิทธิ์ของสาขาพอดี */
