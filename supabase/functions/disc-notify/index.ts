@@ -47,7 +47,8 @@ const APP_URL      = (Deno.env.get("APP_URL") ?? "https://factzaa.github.io/HR-7
 const BOARD_URL    = APP_URL + "/hr/?disc=1";
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+// ★ ต้องมี authorization ด้วย ไม่งั้นเบราว์เซอร์ preflight ไม่ผ่าน (ยิงทดสอบจากหน้าเว็บไม่ได้)
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info, x-cron-secret", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
 const ADHOC_NOTE = "เพิ่มเข้ากะเฉพาะกิจ";
