@@ -12,21 +12,37 @@
 //    { dry:true }     → คิดแล้วคืนผลเป็น JSON ไม่ส่งเข้า LINE (ใช้ดูก่อนเปิดใช้จริง)
 //    { force:true }   → ส่งแม้วันนี้ส่งไปแล้ว
 //    { test:true }    → ส่งข้อความทดสอบสั้น ๆ เข้ากลุ่ม ผจก.
-//    { to:'<groupId>' } → ระบุกลุ่มเอง (ไว้ทดสอบกับกลุ่มทดสอบก่อน)
+//
+//  ★ ด่านความปลอดภัย — อ่านให้ครบก่อนดีพลอย
+//    ฟังก์ชันนี้ "คืนข้อมูลบุคคล" (ชื่อ สาขา เรื่องวินัย วันที่ URL รูป) และ "ส่งข้อความเข้า LINE"
+//    ทั้งสองอย่างต้องไม่เปิดให้ใครยิงก็ได้ และ URL ของฟังก์ชันไม่ใช่ความลับ
+//    เพราะรหัสโปรเจกต์อยู่ใน shared/config.js บนรีโปสาธารณะ
+//
+//    จึงต้องดีพลอย "โดยไม่ใส่ --no-verify-jwt" (ให้ Supabase ตรวจ JWT ให้)
+//        supabase functions deploy disc-notify
+//    แล้ว cron ต้องแนบ Authorization: Bearer <anon key> (ดู disc_notify_cron.sql)
+//
+//    ถ้าตั้ง secret ชื่อ CRON_SECRET ไว้ด้วย ฟังก์ชันจะบังคับให้ทุกการเรียกส่ง
+//    header x-cron-secret ให้ตรง — เป็นด่านที่สองซึ่งแข็งกว่า JWT เพราะ anon key เป็นค่าสาธารณะ
+//    ไม่ตั้ง = ไม่บังคับ (ใช้ JWT ของ Supabase เป็นด่านเดียว)
+//
+//    ★ ไม่มีโหมดระบุกลุ่มปลายทางเอง — ส่งได้แต่กลุ่ม ผจก. ที่ตั้งไว้ใน app_settings เท่านั้น
+//      (เดิมมี { to } ไว้ทดสอบ แต่กลายเป็นช่องให้คนนอกส่งการ์ดวินัยเข้ากลุ่มอื่น)
 //
 //  กลุ่ม ผจก.: app_settings key='mgr_group_id' · ไม่มี → line_groups.label LIKE '%ผจก%' (ไม่ ignored)
 //  เกณฑ์ทั้งหมดอ่านจาก app_settings ชุดเดียวกับหน้า HR (disc_count_from, disc_late_count,
 //  disc_late_window_days, disc_absent_count, disc_absent_run_severe, disc_case_due_days)
 //  ถ้ายังไม่ตั้ง disc_count_from = ยังไม่เปิดกติกาใหม่ → ไม่ส่งอะไรเลย
 //
-//  Deploy: supabase functions deploy disc-notify --no-verify-jwt
-//  Secret: LINE_CHANNEL_TOKEN (มีอยู่แล้ว) · optional APP_URL
+//  Deploy: supabase functions deploy disc-notify        ← ห้ามใส่ --no-verify-jwt
+//  Secret: LINE_CHANNEL_TOKEN (มีอยู่แล้ว) · optional APP_URL · optional CRON_SECRET
 // ============================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const LINE_TOKEN   = Deno.env.get("LINE_CHANNEL_TOKEN") ?? "";
+const CRON_SECRET  = Deno.env.get("CRON_SECRET") ?? "";
 const APP_URL      = (Deno.env.get("APP_URL") ?? "https://factzaa.github.io/HR-7-eleven").replace(/\/+$/, "");
 const BOARD_URL    = APP_URL + "/hr/?disc=1";
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
@@ -287,7 +303,15 @@ Deno.serve(async (req) => {
   let p: any = {};
   try { p = await req.json(); } catch { p = {}; }
 
-  const to = p.to ? String(p.to) : await mgrGroupId();
+  // ★ ด่านที่สอง: ถ้าตั้ง CRON_SECRET ไว้ ทุกการเรียกต้องแนบให้ตรง
+  //   เทียบแบบ constant-time ไม่ได้ใน Deno แบบง่าย ๆ แต่ค่านี้ยาวพอและไม่มี oracle ให้ไล่เดา
+  if (CRON_SECRET) {
+    const got = req.headers.get("x-cron-secret") || String(p.secret || "");
+    if (got !== CRON_SECRET) return json({ ok: false, error: "unauthorized" }, 401);
+  }
+
+  // ★ ส่งได้แต่กลุ่ม ผจก. ที่ตั้งไว้เท่านั้น — ไม่รับกลุ่มปลายทางจากผู้เรียก
+  const to = await mgrGroupId();
 
   if (p.test) {
     if (!to) return json({ ok: false, error: "ไม่พบกลุ่ม ผจก. — ตั้ง app_settings.mgr_group_id ก่อน" }, 400);
