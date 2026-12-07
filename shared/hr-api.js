@@ -9550,6 +9550,8 @@
     if (empR.error) throw empR.error;
 
     const SALES_W = Math.max(0, Math.min(40, +salesW || 0));
+    // ★ 7 ธ.ค. 69 — เพดานคะแนนวินัยขั้นต่ำของผู้เข้าชิงพนักงานดีเด่น (ดูเหตุผลที่ประตูขั้นต่ำด้านล่าง)
+    const starMinScore = await getSettingNum('star_min_score', 95);
     // ★ 24 พ.ย. 69 — เก็บตัวเลขยอดขายรายคนไว้เสมอ แม้น้ำหนักจะเป็น 0
     //   เพราะแผง "ที่มาของคะแนน" ต้องชี้แจงได้ว่าด้านนี้คิดจากกะไหน เทียบกับอะไร
     //   ตั้งน้ำหนัก 0 = ไม่เอามาคิดคะแนน แต่ยังต้องอ่านดูได้
@@ -9742,7 +9744,14 @@
       const backAllow = Math.max(STAR_MAX_BACK, Math.floor(t.total * STAR_BACK_RATIO));
       if (t.open > 0) block.push('ยังมีงานค้างแก้ ' + t.open + ' ใบ');
       else if (t.back > backAllow) block.push('งานในกะถูกตีกลับ ' + t.back + '/' + t.total + ' ใบ (ยอมให้ไม่เกิน ' + backAllow + ')');
-      if (sc == null || sc < full) block.push('คะแนนวินัยไม่เต็ม (' + (sc == null ? '—' : sc) + '/' + full + ')');
+      // ★ 7 ธ.ค. 69 — ประตูวินัยเดิมบังคับ "เต็มไม่มีหัก" ซึ่งลบล้างข้อผ่อนผัน STAR_MAX_LATE ทิ้งทั้งข้อ
+      //   สาย 1 ครั้งมักหักคะแนนอยู่แล้ว → ไม่เต็ม → ตกที่ประตูนี้ ข้อผ่อนผันจึงไม่เคยมีผลจริงสักรอบ
+      //   วัดกับของจริงรอบ 21 พ.ย.–20 ธ.ค. 69 (47 คน): ลดเพดานเป็น 95 เพิ่มผู้เข้าชิง 1 คน
+      //   (ไม่ขาดงาน · งานในกะ 242 ใบไม่เคยถูกตีกลับ · สาย 1 ครั้ง) · ลดต่ำกว่า 95 ไม่เพิ่มใครอีกเลย
+      //   จึงไม่ได้เปิดกว้างเกิน แค่ทำให้ข้อผ่อนผันที่เขียนไว้ทำงานได้จริง
+      //   ปรับได้ที่ app_settings key='star_min_score' (ใส่ 100 = กลับไปบังคับเต็มเหมือนเดิม)
+      const _discGate = Math.min(full, starMinScore > 0 ? starMinScore : full);
+      if (sc == null || sc < _discGate) block.push('คะแนนวินัยต่ำกว่าเกณฑ์ (' + (sc == null ? '—' : sc) + '/' + _discGate + ')');
 
       return {
         emp_id: e.emp_id, name: e.name || e.emp_id, nickname: e.nickname || '',
