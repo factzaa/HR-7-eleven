@@ -1955,6 +1955,113 @@
     return out;
   }
 
+  // ---------- สรุปวินัยของตัวเอง (ใช้ในประกาศ/หน้าพนักงาน) ----------
+  // ★ 7 ธ.ค. 69 — พนักงานต้องเห็นตัวเลขของตัวเองถึงจะเข้าใจว่ากติกาใหม่กระทบตัวเองอย่างไร
+  //   คืนสองชุดที่ "คนละเรื่องกัน" โดยตั้งใจ — เพราะเดิมสองอย่างนี้ใช้ชื่อซ้ำกันจนเข้าใจผิด
+  //     · รอบนี้ (21–20)        → สาย/ขาด/คะแนน  = ใช้ตัดสินเบี้ยวินัยกับโบนัสเท่านั้น
+  //     · นับตามกติกาใหม่        → สาย x/N ใน W วัน · ขาด x/M = ใช้ตัดสินว่าจะเปิดวาระวินัยไหม
+  //   อ่านอย่างเดียวทั้งหมด ไม่เขียนอะไรลงฐานข้อมูล
+  async function myDiscSnapshot(empId) {
+    const out = {
+      ok: false, cycle: null, score: null, band_label: '', band_color: '',
+      cycle_late: 0, cycle_absent: 0,
+      count_from: null, started: false,
+      late_rule: 0, late_window_days: 30, absent_rule: 1, absent_run_severe: 3, backfile_days: 3,
+      roll_late: 0, roll_late_dates: [], roll_absent: 0, roll_absent_dates: [], absent_run: 0,
+      would_open: false, severe: false,
+    };
+    if (!empId) return out;
+    try {
+      const today = bangkokDate();
+      const st = {};
+      try {
+        const { data } = await sb.from('app_settings').select('key,value').in('key',
+          ['disc_count_from', 'disc_late_count', 'disc_late_window_days', 'disc_absent_count',
+           'disc_absent_run_severe', 'disc_sick_backfile_days']);
+        (data || []).forEach(r => { st[r.key] = r.value; });
+      } catch (_e) { }
+      const numOf = (k, d) => { const n = parseInt(st[k]); return n > 0 ? n : d; };
+      out.count_from        = st.disc_count_from ? String(st.disc_count_from).slice(0, 10) : null;
+      out.late_rule         = numOf('disc_late_count', 0);
+      out.late_window_days  = Math.max(1, numOf('disc_late_window_days', 30));
+      out.absent_rule       = Math.max(1, numOf('disc_absent_count', 1));
+      out.absent_run_severe = Math.max(2, numOf('disc_absent_run_severe', 3));
+      out.backfile_days     = numOf('disc_sick_backfile_days', 3);
+      out.started = !!(out.count_from && out.late_rule > 0 && out.count_from <= today);
+
+      const emp = await _empSelf(empId, 'start_date,end_date,is_manager,branch_id,nickname,name');
+      if (!emp) return out;
+
+      // ----- ชุดที่ 1: รอบคะแนนปัจจุบัน (21–20) -----
+      const cyc = cycleRange21();
+      const endEff = cyc.end < today ? cyc.end : today;
+      out.cycle = { start: cyc.start, end: cyc.end };
+      const [attR, shR, scCfgR, scRulesR, scBandsR, scEvR, schR, lvR, _stS] = await Promise.all([
+        sb.from('attendance').select('work_date,check_in,check_out,late_min,day_value,shift_id' + (await _legSel()))
+          .eq('emp_id', String(empId)).gte('work_date', cyc.start).lte('work_date', endEff),
+        sb.from('shifts').select('shift_id,day_value,start_time,end_time'),
+        sb.from('score_config').select('start_score').eq('id', 1).maybeSingle(),
+        sb.from('score_rules').select('*'),
+        sb.from('score_bands').select('*'),
+        sb.from('score_events').select('points').eq('emp_id', String(empId)).gte('event_date', cyc.start).lte('event_date', cyc.end),
+        sb.from('schedules').select('work_date,shift_id,note').eq('emp_id', String(empId)).gte('work_date', cyc.start).lte('work_date', endEff),
+        sb.from('leaves').select('start_date,end_date').eq('emp_id', String(empId)).eq('status', 'approved').lte('start_date', cyc.end).gte('end_date', cyc.start),
+        _loadSettings(),
+      ]);
+      const dvOf = _dvFn(shR.data);
+      const attAll = attR.data || [];
+      const schOk = _dropPhantom(schR.data, attAll, String(empId));
+      const worked = new Set(attAll.filter(a => a.check_in).map(a => a.work_date));
+      const onLv = d => (lvR.data || []).some(l => d >= l.start_date && d <= (l.end_date || l.start_date));
+      const schedMap = _schedMapFor(schOk, emp, today);
+      const daysW = _workDaysFor(attAll, schOk, dvOf, _shiftHoursMap(shR.data), !!emp.is_manager);
+      const sc = _computeScore({ cfg: scCfgR.data, rules: scRulesR.data, bands: scBandsR.data, events: scEvR.data,
+        att: attAll, schedMap, dvOf, worked, onLeave: onLv, daysWorked: daysW,
+        minWD: Number((_stS || {}).min_work_days || 0), minWDpen: Number((_stS || {}).min_work_days_penalty || 0) });
+      if (sc && sc.enabled !== false) {
+        out.score = sc.score; out.band_label = sc.band_label || ''; out.band_color = sc.band_color || '';
+      }
+      out.cycle_late   = attAll.filter(a => a.check_in && a.late_min > 0).length;
+      out.cycle_absent = _absentOf(schedMap, worked, onLv, dvOf);
+
+      // ----- ชุดที่ 2: หน้าต่างกติกาใหม่ -----
+      if (out.started) {
+        // ★ อ่านเป็น UTC ('...Z') ทุกจุด — อ่านเป็นเวลาท้องถิ่นแล้ววันจะเลื่อนไป 1 วัน
+        const d0 = new Date(today + 'T00:00:00Z'); d0.setUTCDate(d0.getUTCDate() - (out.late_window_days - 1));
+        let from = d0.toISOString().slice(0, 10);
+        if (out.count_from > from) from = out.count_from;
+        const [rAtt, rSch, rLv] = await Promise.all([
+          sb.from('attendance').select('work_date,check_in,late_min').eq('emp_id', String(empId)).gte('work_date', from).lte('work_date', today),
+          sb.from('schedules').select('work_date,shift_id,note').eq('emp_id', String(empId)).gte('work_date', from).lte('work_date', today),
+          sb.from('leaves').select('start_date,end_date,status').eq('emp_id', String(empId)).neq('status', 'rejected').lte('start_date', today).gte('end_date', from),
+        ]);
+        const wk = new Set(((rAtt.data) || []).filter(a => a.check_in).map(a => a.work_date));
+        const lv = new Set();
+        ((rLv.data) || []).forEach(l => {
+          let d = new Date(l.start_date + 'T00:00:00Z'), z = new Date((l.end_date || l.start_date) + 'T00:00:00Z');
+          for (let i = 0; i < 200 && d <= z; i++) { lv.add(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 86400000); }
+        });
+        out.roll_late_dates = ((rAtt.data) || []).filter(a => a.check_in && a.late_min > 0).map(a => a.work_date).sort();
+        out.roll_absent_dates = ((rSch.data) || []).filter(s =>
+          s.shift_id && s.work_date < today && String(s.note || '') !== 'เพิ่มเข้ากะเฉพาะกิจ'
+          && !wk.has(s.work_date) && !lv.has(s.work_date)).map(s => s.work_date).sort();
+        out.roll_late = out.roll_late_dates.length;
+        out.roll_absent = out.roll_absent_dates.length;
+        // ขาดติดกันยาวสุด
+        let best = 0, cur = 0, prev = null;
+        out.roll_absent_dates.forEach(d => {
+          const gap = prev ? (new Date(d + 'T00:00:00Z') - new Date(prev + 'T00:00:00Z')) / 86400000 : null;
+          cur = (gap === 1) ? cur + 1 : 1; if (cur > best) best = cur; prev = d;
+        });
+        out.absent_run = best;
+        out.would_open = (out.roll_late >= out.late_rule) || (out.roll_absent >= out.absent_rule);
+        out.severe = best >= out.absent_run_severe;
+      }
+      out.ok = true;
+    } catch (e) { console.error('disc snapshot', e); }
+    return out;
+  }
+
   // ---------- พนักงานส่งคำขอลา (รออนุมัติ) ----------
   async function requestLeave({ empId, start_date, end_date, type, reason, doc }) {
     if (!empId || !start_date) throw new Error('ต้องระบุรหัสพนักงานและวันที่');
@@ -6165,7 +6272,7 @@
   window.HR = { sb, loadConfig, uploadPhoto, hardRefresh,
     reviewCheckPassword, reviewSetPassword, reviewCycleRange, reviewLoad, reviewSave, reviewSetDil, reviewShiftDetail, reviewShiftControllers, reviewMarkDay, reviewSetDayOT, installmentList, installmentCreate, installmentCancel, installmentDiscount,
     riderIsRider, riderMyVehicles, riderItems, riderEligibility, riderSubmitClaim, riderMyClaims, riderDistanceYear, riderTodayOdometer, riderLogOdometer,
-    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
+    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
