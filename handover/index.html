@@ -660,6 +660,7 @@ function ensureAnnOverlay(){
     +'<div id="annBadge" style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;margin-bottom:8px"></div>'
     +'<div id="annTitle" style="font-size:18px;font-weight:800;line-height:1.4;margin-bottom:8px"></div>'
     +'<div id="annMsg" style="font-size:15px;line-height:1.65;white-space:pre-wrap;margin-bottom:14px"></div>'
+    +'<div id="annMine" style="display:none;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:12px;margin-bottom:12px"></div>'
     +'<div id="annQuiz" style="display:none;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px;margin-bottom:12px">'
       +'<div style="font-weight:700;font-size:14px;margin-bottom:8px"><svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .9-1 1.7M12 17h.01"/></svg> คำถามยืนยันความเข้าใจ</div>'
       +'<div id="annQuizQ" style="font-size:14.5px;margin-bottom:10px"></div>'
@@ -673,6 +674,47 @@ function ensureAnnOverlay(){
   document.getElementById('annAckBtn').onclick=annDoAck;
 }
 
+// ★ 7 ธ.ค. 69 — กล่อง "ตัวเลขของฉัน" ในประกาศ
+//   แยกให้ชัดว่า "คะแนน" กับ "ขั้นวินัย" คนละเรื่อง — เดิมใช้คำซ้ำกันจนพนักงานเข้าใจผิด
+let ANN_MINE_SEQ = 0;
+async function annFillMine(annId){
+  const seq = ++ANN_MINE_SEQ;
+  const box = document.getElementById('annMine'); if(!box) return;
+  // ★ EMP ประกาศด้วย let — ไม่ได้อยู่บน window ต้องเช็กด้วย typeof ไม่งั้นกล่องนี้จะไม่ขึ้นเลย
+  if(!window.HR || !window.HR.myDiscSnapshot || typeof EMP==='undefined' || !EMP || !EMP.emp_id){ box.style.display='none'; return; }
+  let s=null; try{ s = await window.HR.myDiscSnapshot(EMP.emp_id); }catch(e){ s=null; }
+  if(seq !== ANN_MINE_SEQ) return;                                  // มีประกาศใบใหม่แทรกเข้ามาแล้ว
+  const cur = ANN_QUEUE[ANN_IDX]; if(!cur || cur.id !== annId) return;
+  if(!s || !s.ok){ box.style.display='none'; box.innerHTML=''; return; }
+  const TM=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const th=d=>{ if(!d) return '-'; const p=String(d).slice(0,10).split('-'); return (+p[2])+' '+TM[(+p[1])-1]+' '+String((+p[0])+543).slice(2); };
+  const row=(l,v,c)=>'<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:3px 0">'
+    +'<span style="color:#475569;font-size:13px">'+esc(l)+'</span>'
+    +'<span style="font-weight:800;font-size:13.5px;color:'+(c||'#0f172a')+'">'+esc(v)+'</span></div>';
+  let h='<div style="font-weight:800;font-size:14px;color:#075985;margin-bottom:8px">ตัวเลขของคุณ'
+    +(EMP.nickname?(' · '+esc(EMP.nickname)):'')+'</div>';
+  h+='<div style="font-size:11.5px;color:#64748b;margin-bottom:2px">คะแนนรอบนี้ ('+th(s.cycle&&s.cycle.start)+' – '+th(s.cycle&&s.cycle.end)+') — ใช้ตัดสินเบี้ยวินัยและโบนัสเท่านั้น</div>';
+  h+=row('มาสายในรอบนี้', s.cycle_late+' ครั้ง', s.cycle_late>0?'#c2410c':'#16a34a');
+  h+=row('ขาดงานในรอบนี้', s.cycle_absent+' วัน', s.cycle_absent>0?'#b91c1c':'#16a34a');
+  if(s.score!=null) h+=row('คะแนนวินัย', s.score+' คะแนน'+(s.band_label?(' · '+s.band_label):''), s.band_color||'#0f172a');
+  h+='<div style="height:1px;background:#bae6fd;margin:9px 0"></div>';
+  if(s.started){
+    h+='<div style="font-size:11.5px;color:#64748b;margin-bottom:2px">นับตามกติกาใหม่ ตั้งแต่ '+th(s.count_from)+' — ใช้ตัดสินว่าจะเปิดวาระวินัยไหม</div>';
+    h+=row('มาสาย (ใน '+s.late_window_days+' วันล่าสุด)', s.roll_late+' / '+s.late_rule+' ครั้ง', s.roll_late>=s.late_rule?'#b91c1c':'#0f172a');
+    h+=row('ขาดงานโดยไม่ยื่นลา', s.roll_absent+' / '+s.absent_rule+' วัน', s.roll_absent>=s.absent_rule?'#b91c1c':'#0f172a');
+    if(s.absent_run>=2) h+=row('ขาดติดกันยาวสุด', s.absent_run+' วัน', s.severe?'#7f1d1d':'#c2410c');
+    const okNow = !s.would_open;
+    h+='<div style="margin-top:9px;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:700;'
+      +(okNow?'background:#dcfce7;color:#166534':'background:#fee2e2;color:#b91c1c')+'">'
+      +(okNow?'ตอนนี้ยังไม่เข้าเกณฑ์เปิดวาระวินัย':'ตอนนี้เข้าเกณฑ์เปิดวาระวินัยแล้ว — ผู้จัดการจะเรียกคุยตามขั้นตอน')+'</div>';
+  } else {
+    h+='<div style="padding:8px 10px;border-radius:9px;background:#dcfce7;color:#166534;font-size:13px;font-weight:700">'
+      +'กติกาใหม่เริ่มนับ '+th(s.count_from)+' — ตัวเลขก่อนหน้านั้นไม่ถูกนำมาลงโทษย้อนหลัง</div>';
+  }
+  if(s.roll_absent>0) h+='<div style="margin-top:7px;font-size:12px;color:#92400e">ถ้าวันที่ขาดเป็นเพราะป่วย ยื่นใบลาย้อนหลังพร้อมใบรับรองแพทย์ได้ภายใน '+s.backfile_days+' วัน แล้วคะแนนจะคืนให้</div>';
+  box.innerHTML=h;
+}
+
 function annRender(){
   const a=ANN_QUEUE[ANN_IDX]; if(!a) return;
   const o=document.getElementById('annOverlay');
@@ -683,7 +725,13 @@ function annRender(){
   bd.style.background = mand ? '#fee2e2' : '#ffedd5';
   bd.style.color      = mand ? '#b91c1c' : '#c2410c';
   document.getElementById('annTitle').textContent = a.title || 'ประกาศจากผู้จัดการ';
-  document.getElementById('annMsg').textContent   = a.message || '';
+  // ★ 7 ธ.ค. 69 — ประกาศที่มีโทเคน {{วินัยของฉัน}} จะแทรกกล่องตัวเลขของคนที่กำลังอ่านอยู่
+  //   เขียนประกาศฉบับเดียวแต่ทุกคนเห็นตัวเลขตัวเอง — ไม่ต้องทำประกาศรายคน
+  const _msg = String(a.message || ''), _TK='{{วินัยของฉัน}}', _mine = _msg.indexOf(_TK) >= 0;
+  document.getElementById('annMsg').textContent = _mine ? _msg.split(_TK).join('').replace(/\n{3,}/g,'\n\n').trim() : _msg;
+  const _mb = document.getElementById('annMine');
+  if (_mine) { _mb.style.display='block'; _mb.innerHTML='<div style="font-size:13px;color:#0369a1">กำลังดึงตัวเลขของคุณ…</div>'; annFillMine(a.id); }
+  else { _mb.style.display='none'; _mb.innerHTML=''; }
   document.getElementById('annErr').style.display='none';
 
   const qz=document.getElementById('annQuiz');
