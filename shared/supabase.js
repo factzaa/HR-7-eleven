@@ -1967,6 +1967,7 @@
       cycle_late: 0, cycle_absent: 0,
       count_from: null, started: false,
       late_rule: 0, late_window_days: 30, absent_rule: 1, absent_run_severe: 3, backfile_days: 3,
+      cycle_absent_dates: [],
       roll_late: 0, roll_late_dates: [], roll_absent: 0, roll_absent_dates: [], absent_run: 0,
       would_open: false, severe: false,
     };
@@ -2022,7 +2023,10 @@
         out.score = sc.score; out.band_label = sc.band_label || ''; out.band_color = sc.band_color || '';
       }
       out.cycle_late   = attAll.filter(a => a.check_in && a.late_min > 0).length;
-      out.cycle_absent = _absentOf(schedMap, worked, onLv, dvOf);
+      // ★ _absentOf คืน { days, weighted } ไม่ใช่ตัวเลข — ถ้าใส่ตรง ๆ หน้าจอจะขึ้น [object Object]
+      const _ab = _absentOf(schedMap, worked, onLv, dvOf);
+      out.cycle_absent = Number((_ab && typeof _ab === 'object') ? (_ab.weighted || 0) : (_ab || 0));
+      out.cycle_absent_dates = (_ab && _ab.days) ? _ab.days : [];
 
       // ----- ชุดที่ 2: หน้าต่างกติกาใหม่ -----
       if (out.started) {
