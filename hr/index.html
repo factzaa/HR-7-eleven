@@ -27366,8 +27366,9 @@ async function loadAdvancePending(){
     +'<div style="flex:1"><div style="font-weight:800;color:#166534;font-size:14.5px">มีคำขอเบิกเงินล่วงหน้ารออนุมัติ '+total+' รายการ'+(r.emergency_count?(' · ฉุกเฉิน '+r.emergency_count):'')+'</div>'
     +'<div style="font-size:12.5px;color:#14532d;margin-top:2px">รวม '+Number(r.amount||0).toLocaleString()+' บาท</div></div>'
     +'<div style="font-size:12px;color:#166534;white-space:nowrap">แตะเพื่ออนุมัติ ›</div></div>';
-  const items=(r.rows||[]).map(x=>(x.kind==='emergency'?'<svg class="ei" viewBox="0 0 24 24"><path d="M6 18v-4a6 6 0 0 1 12 0v4z"/><path d="M4 21h16"/><path d="M12 4V2M5 6L4 5M19 6l1-1"/></svg> ':'')+(x.nickname||x.emp_name||'')+' '+Number(x.amount||0).toLocaleString()+' บ.');
-  if(items.length) h+='<div style="font-size:11.5px;color:#14532d;margin-top:6px;padding-left:32px">'+items.slice(0,6).map(esc).join(' · ')+(items.length>6?' …':'')+'</div>';
+  // ★ 7 ธ.ค. 69 — ห้าม esc ทั้งก้อน ไอคอน SVG จะโผล่เป็นโค้ดบนหน้าจอ · escape เฉพาะข้อความ
+  const items=(r.rows||[]).map(x=>(x.kind==='emergency'?'<svg class="ei" viewBox="0 0 24 24"><path d="M6 18v-4a6 6 0 0 1 12 0v4z"/><path d="M4 21h16"/><path d="M12 4V2M5 6L4 5M19 6l1-1"/></svg> ':'')+esc((x.nickname||x.emp_name||'')+' '+Number(x.amount||0).toLocaleString()+' บ.'));
+  if(items.length) h+='<div style="font-size:11.5px;color:#14532d;margin-top:6px;padding-left:32px">'+items.slice(0,6).join(' · ')+(items.length>6?' …':'')+'</div>';
   h+='</div>';
   box.innerHTML=h;
 }
