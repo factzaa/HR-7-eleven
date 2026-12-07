@@ -32,6 +32,37 @@
 --  รันบน Supabase: SQL Editor → แทนค่าใน << >> → วางทั้งไฟล์ → Run
 -- ============================================================
 
+-- ============================================================
+-- ขั้นที่ 0 — ทดสอบก่อน (ไม่ส่งเข้ากลุ่ม LINE · อ่านข้อมูลเท่านั้น)
+--   รันในหน้า SQL Editor ได้เลย ไม่ต้องใช้ curl
+--   แทน <<ANON_KEY>> ด้วยค่า anonKey ใน shared/config.js
+--   ถ้าตั้ง CRON_SECRET ไว้ ให้เพิ่ม 'x-cron-secret','<<CRON_SECRET>>' ต่อท้าย jsonb_build_object
+-- ============================================================
+-- 0.1 ยิงแบบ dry
+-- select net.http_post(
+--   url     := 'https://vppvctftfgchweonxycb.supabase.co/functions/v1/disc-notify',
+--   headers := jsonb_build_object('Content-Type','application/json',
+--                'Authorization','Bearer <<ANON_KEY>>'),
+--   body    := '{"dry":true}'::jsonb
+-- ) as request_id;
+
+-- 0.2 รอ 3-5 วินาที แล้วรันบล็อกนี้เพื่ออ่านผล
+-- select status_code,
+--        (content::jsonb ->> 'count')   as วาระ,
+--        (content::jsonb ->> 'overdue') as เกินกำหนด,
+--        (content::jsonb ->> 'to')      as กลุ่ม,
+--        (content::jsonb ->> 'error')   as ปัญหา,
+--        (content::jsonb ->  'cases')   as รายชื่อ
+--   from net._http_response
+--  order by id desc limit 1;
+--
+--   อ่านค่าอย่างไร
+--     status_code 200 + วาระ = ตัวเลข  → ใช้ได้ ไปขั้นที่ 1 ต่อ
+--     ปัญหา = unauthorized            → CRON_SECRET ไม่ตรง (หรือยังไม่ได้ใส่ header)
+--     ปัญหา = no manager group        → ยังไม่ได้ตั้ง mgr_group_id (ดูข้อ 4 ด้านบน)
+--     skipped = not_started           → ยังไม่ได้ตั้ง disc_count_from
+--     วาระ = 0                        → ไม่มีวาระค้าง ของจริงจะไม่ส่งเลย
+
 -- ลบตัวตั้งเวลาเดิมถ้ามี (ไม่ error ถ้าไม่มี)
 select cron.unschedule(jobid) from cron.job where jobname in ('disc-notify-daily');
 
