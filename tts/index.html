@@ -83,7 +83,7 @@
 
   <div class="card">
     <h2>3 · สร้างไฟล์ทั้ง 7 ตอน</h2>
-    <p class="hint">สร้างทีละตอนได้ สร้างซ้ำได้ ไฟล์เดิมจะถูกทับ · ตอนที่ยาวที่สุดใช้เวลาประมาณหนึ่งถึงสองนาที</p>
+    <p class="hint">สร้างทีละตอนได้ สร้างซ้ำได้ ไฟล์เดิมจะถูกทับ · ระบบจะซอยเป็นท่อนตามย่อหน้าแล้วต่อให้เอง ตอนหนึ่งใช้เวลาราวหนึ่งถึงสามนาที</p>
     <div id="list"><div class="msg">กำลังโหลดรายการตอน…</div></div>
     <div class="row">
       <button id="btnAll">สร้างทั้งหมดเรียงตามลำดับ</button>
@@ -223,9 +223,17 @@
     var btn = el.querySelector('[data-build]');
     var st = el.querySelector('[data-st]');
     btn.disabled = true; btn.textContent = 'กำลังสร้าง…';
-    st.textContent = 'ส่งให้ Gemini อ่าน อาจใช้เวลาหนึ่งถึงสองนาที…';
+    st.textContent = 'กำลังเตรียม…';
     try {
-      var j = await callFn({ action: 'track', password: pw, track_no: no, voice: $('voice').value, style: $('style').value });
+      // ตอนยาวเกินหนึ่งคำขอ จึงซอยเป็นท่อนตามย่อหน้า สร้างทีละท่อน แล้วค่อยต่อกัน
+      var p = await callFn({ action: 'parts', password: pw, track_no: no });
+      for (var i = 1; i <= p.parts; i++) {
+        st.textContent = 'กำลังสร้างเสียง ท่อนที่ ' + i + ' จาก ' + p.parts + '…';
+        await callFn({ action: 'part', password: pw, track_no: no, part: i,
+          voice: $('voice').value, style: $('style').value });
+      }
+      st.textContent = 'กำลังต่อไฟล์…';
+      var j = await callFn({ action: 'join', password: pw, track_no: no, voice: $('voice').value, style: $('style').value });
       st.textContent = 'สร้างแล้ว · ' + mmss(j.duration_sec) + ' นาที · ' + Math.round(j.bytes / 1048576 * 10) / 10 + ' MB · เสียง ' + j.voice;
       btn.textContent = 'สร้างใหม่';
       if (!el.querySelector('[data-play]')) {
