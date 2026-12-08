@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>สร้างเสียงปฐมนิเทศ · 7-Eleven</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --brand:#00703c; --ink:#1c2430; --dim:#6b7580; --line:#e4e9ee; --bg:#f6f8f9; }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Anuphan,system-ui,sans-serif;background:var(--bg);color:var(--ink);
+       padding-bottom:40px}
+  header{background:var(--brand);color:#fff;padding:18px 16px calc(18px + env(safe-area-inset-top,0px));
+         padding-top:calc(18px + env(safe-area-inset-top,0px))}
+  header h1{margin:0;font-size:19px;font-weight:700}
+  header p{margin:4px 0 0;font-size:12.5px;opacity:.86}
+  .wrap{max-width:720px;margin:0 auto;padding:0 16px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 15px;margin:14px 0}
+  .card h2{margin:0 0 4px;font-size:15px;font-weight:700;color:var(--brand)}
+  .card p.hint{margin:0 0 10px;font-size:12.5px;color:var(--dim);line-height:1.6}
+  label{display:block;font-size:12.5px;font-weight:600;margin:10px 0 4px}
+  input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 11px;
+    font-family:inherit;font-size:14px;background:#fff;color:var(--ink)}
+  textarea{line-height:1.65;resize:vertical}
+  button{border:0;border-radius:10px;padding:11px 14px;font-family:inherit;font-size:14px;
+    font-weight:600;background:var(--brand);color:#fff;cursor:pointer}
+  button.ghost{background:#eef3f0;color:var(--brand)}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  audio{width:100%;margin-top:12px}
+  .msg{font-size:12.5px;margin-top:10px;line-height:1.6}
+  .msg.err{color:#b91c1c} .msg.ok{color:#15803d}
+  .trk{border-top:1px solid var(--line);padding:11px 0;display:flex;gap:10px;align-items:flex-start}
+  .trk:first-of-type{border-top:0}
+  .trk .n{flex:0 0 26px;height:26px;border-radius:50%;background:#eef3f0;color:var(--brand);
+    font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px}
+  .trk .b{flex:1;min-width:0}
+  .trk .t{font-size:14px;font-weight:600;line-height:1.4}
+  .trk .s{font-size:11.5px;color:var(--dim);margin-top:2px}
+  .trk .a{flex:0 0 auto}
+  .trk button{padding:7px 11px;font-size:12.5px}
+  .vnote{font-size:11.5px;color:var(--dim);margin-top:4px;line-height:1.5}
+  .warn{background:#fdf3f2;border:1px solid #efcfca;border-radius:10px;padding:10px 12px;
+    font-size:12.5px;line-height:1.6;margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>สร้างเสียงปฐมนิเทศ</h1>
+    <p>ให้ Gemini อ่านสคริปต์ 7 ตอน แล้วเก็บไฟล์ไว้ให้พนักงานฟัง · สำหรับสำนักงานเท่านั้น</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="card">
+    <h2>1 · เข้าใช้งาน</h2>
+    <p class="hint">ใส่รหัสสำนักงาน รหัสนี้ใช้ส่งไปตรวจกับระบบเท่านั้น ไม่ถูกเก็บไว้ในเครื่องหรือในหน้านี้</p>
+    <label for="pw">รหัสสำนักงาน</label>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="••••••••">
+  </div>
+
+  <div class="card">
+    <h2>2 · เลือกเสียงและโทนการอ่าน</h2>
+    <p class="hint">ฟังตัวอย่างก่อนสร้างทั้งชุด เสียงที่เลือกตรงนี้จะใช้กับทุกตอน</p>
+    <label for="voice">เสียง</label>
+    <select id="voice"></select>
+    <div class="vnote" id="vnote"></div>
+    <label for="style">โทนการอ่าน (สั่งเป็นภาษาไทยได้)</label>
+    <textarea id="style" rows="3"></textarea>
+    <label for="sample">ข้อความทดลอง</label>
+    <textarea id="sample" rows="5"></textarea>
+    <div class="row">
+      <button id="btnSample">ฟังตัวอย่าง</button>
+      <button id="btnReset" class="ghost">คืนค่าเริ่มต้น</button>
+    </div>
+    <audio id="player" controls hidden></audio>
+    <div class="msg" id="m2"></div>
+  </div>
+
+  <div class="card">
+    <h2>3 · สร้างไฟล์ทั้ง 7 ตอน</h2>
+    <p class="hint">สร้างทีละตอนได้ สร้างซ้ำได้ ไฟล์เดิมจะถูกทับ · ตอนที่ยาวที่สุดใช้เวลาประมาณหนึ่งถึงสองนาที</p>
+    <div id="list"><div class="msg">กำลังโหลดรายการตอน…</div></div>
+    <div class="row">
+      <button id="btnAll">สร้างทั้งหมดเรียงตามลำดับ</button>
+      <button id="btnReload" class="ghost">โหลดรายการใหม่</button>
+    </div>
+    <div class="msg" id="m3"></div>
+    <div class="warn">
+      ค่าใช้จ่ายคิดตามความยาวเสียงที่สร้าง ทั้งชุดประมาณ 29 นาที ตกราว 30 บาทต่อการสร้างหนึ่งรอบ
+      สร้างซ้ำหลายรอบจะคิดเงินใหม่ทุกรอบ จึงควรฟังตัวอย่างให้พอใจก่อน
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../shared/config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CFG = window.SUPABASE_CONFIG || {};
+  var sb = window.supabase.createClient(CFG.url, CFG.anonKey);
+  var FN = String(CFG.url || '').replace(/\/$/, '') + '/functions/v1/tts-build';
+
+  var STYLE_DEF = 'อ่านเป็นภาษาไทยด้วยน้ำเสียงสุภาพ เป็นมิตร และช้ากว่าปกติเล็กน้อย ' +
+    'เหมือนรุ่นพี่ที่ร้านกำลังปฐมนิเทศพนักงานใหม่ในวันแรก ' +
+    'เว้นจังหวะทุกครั้งที่ขึ้นย่อหน้าใหม่ ออกเสียงตัวเลขและตัวย่อให้ชัด ไม่ต้องใส่อารมณ์โฆษณา';
+  var SAMPLE_DEF = 'สวัสดีครับ ยินดีต้อนรับสู่ทีมงานร้านเซเว่น อีเลฟเว่น ของเรา\n\n' +
+    'เสียงที่คุณกำลังฟังอยู่นี้ คือการปฐมนิเทศก่อนเริ่มงานวันแรก\n\n' +
+    'ก่อนรับผลัด ต้องร่วมตรวจนับเงินสดในเครื่องขาย พร้อมกับผู้ช่วยผู้จัดการร้านทุกครั้ง ' +
+    'การทำชิฟต์ เซอร์เวย์ ก็เช่นกัน ห้ามนับคนเดียว';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var VOICES = [];
+
+  function say(el, text, cls) {
+    var e = $(el); e.textContent = text || '';
+    e.className = 'msg' + (cls ? ' ' + cls : '');
+  }
+  function mmss(s) {
+    s = Math.max(0, parseInt(s || 0, 10));
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+
+  async function callFn(payload) {
+    var r = await fetch(FN, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'authorization': 'Bearer ' + CFG.anonKey,
+        'apikey': CFG.anonKey
+      },
+      body: JSON.stringify(payload)
+    });
+    var j = null;
+    try { j = await r.json(); } catch (e) { throw new Error('ตอบกลับไม่ใช่ JSON (' + r.status + ')'); }
+    if (!r.ok || j.ok === false) throw new Error(j && j.error ? j.error : ('ผิดพลาด ' + r.status));
+    return j;
+  }
+
+  // ── เสียงที่เลือกได้
+  async function loadVoices() {
+    try {
+      var j = await callFn({ action: 'voices' });
+      VOICES = j.voices || [];
+      $('voice').innerHTML = VOICES.map(function (v) {
+        return '<option value="' + v.name + '">' + v.name + ' · ' + v.th + '</option>';
+      }).join('');
+      showVNote();
+    } catch (e) {
+      $('voice').innerHTML = '<option value="Charon">Charon</option>';
+      say('m2', 'โหลดรายชื่อเสียงไม่ได้: ' + e.message + ' — ยังกดฟังตัวอย่างได้', 'err');
+    }
+  }
+  function showVNote() {
+    var v = VOICES.filter(function (x) { return x.name === $('voice').value; })[0];
+    $('vnote').textContent = v ? v.note : '';
+  }
+
+  // ── ฟังตัวอย่าง
+  async function doSample() {
+    var pw = $('pw').value;
+    if (!pw) { say('m2', 'ใส่รหัสสำนักงานก่อน', 'err'); $('pw').focus(); return; }
+    var b = $('btnSample'); b.disabled = true; b.textContent = 'กำลังสร้างเสียง…';
+    say('m2', 'ส่งให้ Gemini อ่าน รอสักครู่…');
+    try {
+      var j = await callFn({
+        action: 'sample', password: pw,
+        voice: $('voice').value, style: $('style').value, text: $('sample').value
+      });
+      var bin = atob(j.audio), u = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([u], { type: 'audio/wav' }));
+      var p = $('player'); p.src = url; p.hidden = false; p.play().catch(function () {});
+      say('m2', 'ได้เสียงแล้ว · ' + j.voice + ' · ' + Math.round(j.bytes / 1024) + ' KB · โมเดล ' + j.model, 'ok');
+    } catch (e) {
+      say('m2', 'ไม่สำเร็จ: ' + e.message, 'err');
+    }
+    b.disabled = false; b.textContent = 'ฟังตัวอย่าง';
+  }
+
+  // ── รายการตอน
+  async function loadList() {
+    var box = $('list');
+    box.innerHTML = '<div class="msg">กำลังโหลดรายการตอน…</div>';
+    var res = await sb.from('training_audio')
+      .select('track_no,title,duration_sec,file_path,voice,built_at,script')
+      .order('track_no');
+    if (res.error) {
+      box.innerHTML = '<div class="msg err">โหลดไม่ได้: ' + res.error.message +
+        ' — รันไฟล์ training_audio_20261208.sql ก่อนหรือยัง</div>';
+      return;
+    }
+    var rows = res.data || [];
+    if (!rows.length) {
+      box.innerHTML = '<div class="msg err">ยังไม่มีตอนในตาราง — รันไฟล์ training_audio_20261208.sql ก่อน</div>';
+      return;
+    }
+    box.innerHTML = rows.map(function (r) {
+      var done = !!r.file_path;
+      var st = done
+        ? ('สร้างแล้ว · ' + mmss(r.duration_sec) + ' นาที · เสียง ' + (r.voice || '-'))
+        : ('ยังไม่ได้สร้าง · บท ' + (r.script || '').length.toLocaleString('th-TH') + ' ตัวอักษร');
+      return '<div class="trk" data-no="' + r.track_no + '">' +
+        '<div class="n">' + r.track_no + '</div>' +
+        '<div class="b"><div class="t">' + (r.title || '') + '</div>' +
+        '<div class="s" data-st>' + st + '</div></div>' +
+        '<div class="a">' +
+          (done ? '<button class="ghost" data-play>ฟัง</button> ' : '') +
+          '<button data-build>' + (done ? 'สร้างใหม่' : 'สร้าง') + '</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  async function buildOne(no, el) {
+    var pw = $('pw').value;
+    if (!pw) { say('m3', 'ใส่รหัสสำนักงานก่อน', 'err'); $('pw').focus(); return false; }
+    var btn = el.querySelector('[data-build]');
+    var st = el.querySelector('[data-st]');
+    btn.disabled = true; btn.textContent = 'กำลังสร้าง…';
+    st.textContent = 'ส่งให้ Gemini อ่าน อาจใช้เวลาหนึ่งถึงสองนาที…';
+    try {
+      var j = await callFn({ action: 'track', password: pw, track_no: no, voice: $('voice').value, style: $('style').value });
+      st.textContent = 'สร้างแล้ว · ' + mmss(j.duration_sec) + ' นาที · ' + Math.round(j.bytes / 1048576 * 10) / 10 + ' MB · เสียง ' + j.voice;
+      btn.textContent = 'สร้างใหม่';
+      if (!el.querySelector('[data-play]')) {
+        var b = document.createElement('button');
+        b.className = 'ghost'; b.setAttribute('data-play', ''); b.textContent = 'ฟัง';
+        el.querySelector('.a').insertBefore(b, btn);
+        el.querySelector('.a').insertBefore(document.createTextNode(' '), btn);
+      }
+      btn.disabled = false;
+      return true;
+    } catch (e) {
+      st.textContent = 'ไม่สำเร็จ: ' + e.message;
+      btn.disabled = false; btn.textContent = 'ลองใหม่';
+      return false;
+    }
+  }
+
+  async function playOne(no, el) {
+    var st = el.querySelector('[data-st]');
+    try {
+      var path = 'track-' + ('0' + no).slice(-2) + '.wav';
+      var r = await sb.storage.from('training-audio').createSignedUrl(path, 3600);
+      if (r.error) throw new Error(r.error.message);
+      var p = $('player'); p.src = r.data.signedUrl; p.hidden = false; p.play().catch(function () {});
+      window.scrollTo({ top: $('player').offsetTop - 120, behavior: 'smooth' });
+    } catch (e) {
+      st.textContent = 'เปิดฟังไม่ได้: ' + e.message;
+    }
+  }
+
+  async function buildAll() {
+    var els = Array.prototype.slice.call(document.querySelectorAll('.trk'));
+    if (!els.length) return;
+    var b = $('btnAll'); b.disabled = true;
+    var okN = 0;
+    for (var i = 0; i < els.length; i++) {
+      b.textContent = 'กำลังสร้าง ตอนที่ ' + (i + 1) + ' จาก ' + els.length + '…';
+      say('m3', 'อย่าปิดหน้านี้ระหว่างสร้าง');
+      var ok = await buildOne(parseInt(els[i].dataset.no, 10), els[i]);
+      if (ok) okN++; else { say('m3', 'หยุดที่ตอนที่ ' + els[i].dataset.no + ' — แก้แล้วกดสร้างต่อทีละตอนได้', 'err'); break; }
+    }
+    b.disabled = false; b.textContent = 'สร้างทั้งหมดเรียงตามลำดับ';
+    if (okN === els.length) say('m3', 'สร้างครบทั้ง ' + okN + ' ตอนแล้ว', 'ok');
+  }
+
+  // ── ผูกปุ่ม
+  $('style').value = STYLE_DEF;
+  $('sample').value = SAMPLE_DEF;
+  $('voice').addEventListener('change', showVNote);
+  $('btnSample').addEventListener('click', doSample);
+  $('btnReset').addEventListener('click', function () {
+    $('style').value = STYLE_DEF; $('sample').value = SAMPLE_DEF; say('m2', '');
+  });
+  $('btnAll').addEventListener('click', buildAll);
+  $('btnReload').addEventListener('click', function () { say('m3', ''); loadList(); });
+  $('list').addEventListener('click', function (ev) {
+    var el = ev.target.closest('.trk'); if (!el) return;
+    var no = parseInt(el.dataset.no, 10);
+    if (ev.target.hasAttribute('data-build')) buildOne(no, el);
+    else if (ev.target.hasAttribute('data-play')) playOne(no, el);
+  });
+
+  loadVoices();
+  loadList();
+})();
+</script>
+</body>
+</html>
