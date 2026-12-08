@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ฟังก่อนเริ่มงาน · 7-Eleven</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --brand:#00703c; --ink:#1c2430; --dim:#6b7580; --line:#e4e9ee; --bg:#f6f8f9; }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Anuphan,system-ui,sans-serif;background:var(--bg);color:var(--ink);
+       padding-bottom:120px}
+  header{background:var(--brand);color:#fff;padding:0 16px 20px}
+  header .in{max-width:680px;margin:0 auto;padding-top:calc(18px + env(safe-area-inset-top,0px))}
+  header h1{margin:0;font-size:20px;font-weight:700}
+  header p{margin:5px 0 0;font-size:13px;opacity:.88;line-height:1.6}
+  .wrap{max-width:680px;margin:0 auto;padding:0 16px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 15px;margin:14px 0}
+  .card h2{margin:0 0 4px;font-size:15px;font-weight:700;color:var(--brand)}
+  .card p.hint{margin:0 0 10px;font-size:12.5px;color:var(--dim);line-height:1.6}
+  label{display:block;font-size:12.5px;font-weight:600;margin:0 0 4px}
+  input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;
+    font-family:inherit;font-size:16px;background:#fff;color:var(--ink)}
+  button{border:0;border-radius:10px;padding:10px 14px;font-family:inherit;font-size:14px;
+    font-weight:600;background:var(--brand);color:#fff;cursor:pointer}
+  button.ghost{background:#eef3f0;color:var(--brand)}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:8px;align-items:center;margin-top:10px}
+  .msg{font-size:12.5px;line-height:1.6;color:var(--dim)}
+  .msg.err{color:#b91c1c}
+
+  .prog{display:flex;align-items:center;gap:10px;margin:2px 0 0}
+  .bar{flex:1;height:8px;border-radius:99px;background:#e4e9ee;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--brand);width:0;transition:width .3s}
+  .prog b{font-size:13px;font-weight:700;color:var(--brand);flex:none}
+
+  .trk{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+  .trk .top{display:flex;gap:11px;align-items:flex-start}
+  .trk .n{flex:0 0 30px;height:30px;border-radius:50%;background:#eef3f0;color:var(--brand);
+    font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .trk.done .n{background:var(--brand);color:#fff}
+  .trk .b{flex:1;min-width:0}
+  .trk .t{font-size:15px;font-weight:700;line-height:1.4}
+  .trk .s{font-size:12px;color:var(--dim);margin-top:3px}
+  .trk audio{width:100%;margin-top:11px}
+  .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;
+    background:#e9f7ee;color:var(--brand);margin-top:6px}
+  .note{background:#fffaed;border:1px solid #f0dca8;border-radius:12px;padding:11px 13px;
+    font-size:12.5px;line-height:1.7;margin:14px 0}
+  .note b{display:block;margin-bottom:3px}
+</style>
+</head>
+<body>
+<header>
+  <div class="in">
+    <h1>ฟังก่อนเริ่มงาน</h1>
+    <p>เสียงปฐมนิเทศ 7 ตอน ฟังให้จบก่อนลงทำงานจริงวันแรก · ฟังจากที่ไหนก็ได้ ฟังซ้ำได้ตลอด</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="card">
+    <label for="emp">รหัสพนักงานของคุณ</label>
+    <p class="hint">ใส่เพื่อบันทึกว่าฟังตอนไหนจบแล้ว ถ้าแค่อยากฟังเฉย ๆ ไม่ต้องใส่ก็ได้</p>
+    <input id="emp" type="text" inputmode="numeric" autocomplete="off" placeholder="เช่น 001">
+    <div class="row">
+      <button id="btnEmp">ยืนยัน</button>
+      <span class="msg" id="mEmp"></span>
+    </div>
+    <div class="prog" id="prog" style="display:none;margin-top:12px">
+      <div class="bar"><i id="barFill"></i></div><b id="progTxt">0/7</b>
+    </div>
+  </div>
+
+  <div id="list"><div class="card"><span class="msg">กำลังโหลด…</span></div></div>
+
+  <div class="note">
+    <b>ฟังจบแล้วทำอะไรต่อ</b>
+    เสียงชุดนี้ปูความเข้าใจและกติกาเท่านั้น ส่วนขั้นตอนหน้างานจริง เช่น การใช้เครื่องขาย
+    การเติมและจัดเรียงสินค้า ผู้จัดการหรือผู้ช่วยผู้จัดการจะสอนให้ที่ร้านพร้อมของจริง
+    มีตรงไหนไม่เข้าใจ ถามได้เลย อย่าเดา
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../shared/config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CFG = window.SUPABASE_CONFIG || {};
+  var sb = window.supabase.createClient(CFG.url, CFG.anonKey);
+  var $ = function (id) { return document.getElementById(id); };
+
+  var EMP = '';
+  var ROWS = [];
+  var DONE = {};
+
+  function mmss(s) {
+    s = Math.max(0, parseInt(s || 0, 10));
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+
+  function paintProgress() {
+    if (!EMP) { $('prog').style.display = 'none'; return; }
+    var n = ROWS.filter(function (r) { return DONE[r.track_no]; }).length;
+    $('prog').style.display = 'flex';
+    $('progTxt').textContent = n + '/' + ROWS.length;
+    $('barFill').style.width = (ROWS.length ? (n / ROWS.length * 100) : 0) + '%';
+  }
+
+  function render() {
+    var box = $('list');
+    if (!ROWS.length) {
+      box.innerHTML = '<div class="card"><span class="msg">ยังไม่มีไฟล์เสียงในระบบ ' +
+        'ติดต่อผู้จัดการร้าน</span></div>';
+      return;
+    }
+    box.innerHTML = ROWS.map(function (r) {
+      var done = !!DONE[r.track_no];
+      return '<div class="trk' + (done ? ' done' : '') + '" data-no="' + r.track_no + '">' +
+        '<div class="top"><div class="n">' + (done ? '✓' : r.track_no) + '</div>' +
+        '<div class="b"><div class="t">' + (r.title || '') + '</div>' +
+        '<div class="s">' + mmss(r.duration_sec) + ' นาที</div>' +
+        (done ? '<span class="tag">ฟังจบแล้ว</span>' : '') +
+        '</div></div>' +
+        '<div data-slot></div>' +
+        '<div class="row"><button data-play>' + (done ? 'ฟังอีกครั้ง' : 'เริ่มฟัง') + '</button>' +
+        '<span class="msg" data-st></span></div>' +
+        '</div>';
+    }).join('');
+    paintProgress();
+  }
+
+  async function play(no, el) {
+    var st = el.querySelector('[data-st]');
+    var slot = el.querySelector('[data-slot]');
+    if (slot.querySelector('audio')) { slot.querySelector('audio').play(); return; }
+    st.textContent = 'กำลังเปิดไฟล์…';
+    try {
+      var row = ROWS.filter(function (r) { return r.track_no === no; })[0];
+      var res = await sb.storage.from('training-audio').createSignedUrl(row.file_path, 7200);
+      if (res.error) throw new Error(res.error.message);
+      var a = document.createElement('audio');
+      a.controls = true; a.preload = 'none'; a.src = res.data.signedUrl;
+      a.addEventListener('ended', function () { markDone(no, el, true); });
+      slot.appendChild(a);
+      a.play().catch(function () {});
+      st.textContent = '';
+    } catch (e) {
+      st.textContent = 'เปิดไม่ได้: ' + e.message;
+      st.className = 'msg err';
+    }
+  }
+
+  async function markDone(no, el, auto) {
+    if (!EMP) {
+      if (!auto) return;
+      var st = el.querySelector('[data-st]');
+      st.textContent = 'ฟังจบแล้ว — ใส่รหัสพนักงานด้านบนถ้าต้องการให้ระบบบันทึกไว้';
+      return;
+    }
+    if (DONE[no]) return;
+    DONE[no] = true;
+    el.classList.add('done');
+    el.querySelector('.n').textContent = '✓';
+    if (!el.querySelector('.tag')) {
+      var t = document.createElement('span');
+      t.className = 'tag'; t.textContent = 'ฟังจบแล้ว';
+      el.querySelector('.b').appendChild(t);
+    }
+    paintProgress();
+    try {
+      await sb.from('training_audio_done').upsert(
+        { emp_id: EMP, track_no: no }, { onConflict: 'emp_id,track_no' });
+    } catch (e) { /* บันทึกไม่ได้ก็ไม่ขวางการฟัง */ }
+  }
+
+  async function loadDone() {
+    DONE = {};
+    if (!EMP) return;
+    var res = await sb.from('training_audio_done').select('track_no').eq('emp_id', EMP);
+    (res.data || []).forEach(function (r) { DONE[r.track_no] = true; });
+  }
+
+  async function setEmp() {
+    var v = $('emp').value.trim();
+    if (!v) { $('mEmp').textContent = 'ใส่รหัสพนักงานก่อน'; return; }
+    var r = await sb.from('employees').select('emp_id,name,nickname').eq('emp_id', v).maybeSingle();
+    if (r.error || !r.data) {
+      $('mEmp').textContent = 'ไม่พบรหัสนี้ ตรวจตัวเลขอีกครั้ง';
+      $('mEmp').className = 'msg err';
+      return;
+    }
+    EMP = v;
+    try { localStorage.setItem('listen_emp', v); } catch (e) {}
+    $('mEmp').textContent = 'สวัสดีคุณ ' + (r.data.nickname || r.data.name || '');
+    $('mEmp').className = 'msg';
+    await loadDone();
+    render();
+  }
+
+  async function boot() {
+    var res = await sb.from('training_audio')
+      .select('track_no,title,duration_sec,file_path')
+      .eq('active', true).not('file_path', 'is', null).order('track_no');
+    if (res.error) {
+      $('list').innerHTML = '<div class="card"><span class="msg err">โหลดไม่ได้: ' +
+        res.error.message + '</span></div>';
+      return;
+    }
+    ROWS = res.data || [];
+    try {
+      var saved = localStorage.getItem('listen_emp');
+      if (saved) { $('emp').value = saved; await setEmp(); return; }
+    } catch (e) {}
+    render();
+  }
+
+  $('btnEmp').addEventListener('click', setEmp);
+  $('emp').addEventListener('keydown', function (e) { if (e.key === 'Enter') setEmp(); });
+  $('list').addEventListener('click', function (ev) {
+    var el = ev.target.closest('.trk'); if (!el) return;
+    if (ev.target.hasAttribute('data-play')) play(parseInt(el.dataset.no, 10), el);
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
