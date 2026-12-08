@@ -24035,7 +24035,12 @@ async function loadShelfPending(){
 //   แตะบล็อก → แผงความคืบหน้าทั้งเดือน แล้วกดไปตรวจใบนั้นต่อ
 //   ใช้ของเดิมทั้งหมด: hr_shelf_pending + hr_shelf_map_get + hr_shelf_checks (ไม่มี SQL ใหม่)
 // ============================================================
-let SHRV = { branch:'', map:null, sel:null, month:'', hist:null, busy:false };
+let SHRV = { branch:'', map:null, sel:null, month:'', hist:null, busy:false, colorby:'chk' };
+// ★ 8 ธ.ค. 69 — แถบสี "เคยทำ / ยังไม่เคยทำ" ย้ายมาไว้ที่หน้ารอตรวจด้วย (ของเดิมมีเฉพาะหน้ามอบหมาย)
+//   band มาจาก hr_shelf_map_get ชุดเดียวกัน จึงไม่ต้องเรียก API เพิ่ม
+const SHRV_BAND = { today:'var(--ok-d)', month:'#86c06a', old:'var(--orange)', never:'var(--red)' };
+const SHRV_BANDN = { today:'ทำวันนี้', month:'ทำแล้วเดือนนี้', old:'เคยทำ แต่ไม่ใช่เดือนนี้', never:'ยังไม่เคยถูกทำเลย' };
+const SHRV_BANDH = { today:'#16a34a', month:'#86c06a', old:'#f59e0b', never:'#dc2626' };
 
 const shrvHue = { done:'var(--ok)', wait:'var(--orange)', back:'var(--red)', none:'var(--line2)' };
 const shrvLbl = { done:['ตรวจผ่านแล้ว','ok'], wait:['รอตรวจ','warn'], back:['ตีกลับ รอแก้','bad'], none:['วันนี้ยังไม่ส่ง',''] };
@@ -24127,13 +24132,16 @@ function shrvDraw(){
     g += '<div class="sm-b fx" style="grid-area:' + (f.y+1) + '/' + (f.x+1) + '/span ' + f.h + '/span ' + f.w + '"><span class="bn">' + esc(f.label) + '</span></div>';
   });
   (m.shelves||[]).filter(s => s.x != null).forEach(s => {
-    const st = shrvSt(s.id), hue = shrvHue[st], n = shrvWait(s.id), late = shrvLate(s.id);
+    const st = shrvSt(s.id), n = shrvWait(s.id), late = shrvLate(s.id);
+    const _pr = SHRV.colorby==='prog';
+    const hue = _pr ? (SHRV_BAND[s.band] || 'var(--line2)') : shrvHue[st];
+    const _tint = _pr ? !!SHRV_BAND[s.band] : (st!=='none');
     const vert = s.w===1 && s.h>=3, tiny = s.w===1 && s.h<3, flat = s.h===1 && s.w>=3;
     g += '<button type="button" class="sm-b' + (vert?' vert':'') + (flat?' flat':'') + (late?' shrv-late':'')
       + (SHRV.sel===s.id?' sel':'') + '" data-shrvsh="' + s.id + '"'
-      + ' title="' + esc(s.code + ' · ' + s.name + ' — ' + shrvLbl[st][0] + (late?' · มีใบค้างข้ามวัน':'')) + '"'
+      + ' title="' + esc(s.code + ' · ' + s.name + ' — ' + (_pr ? (SHRV_BANDN[s.band]||'—') : shrvLbl[st][0]) + (late?' · มีใบค้างข้ามวัน':'')) + '"'
       + ' style="grid-area:' + (s.y+1) + '/' + (s.x+1) + '/span ' + s.h + '/span ' + s.w
-      + ';border-left-color:' + hue + (st!=='none' ? (';background:color-mix(in srgb,' + hue + ' var(--sm-tint),var(--card))') : '') + '">'
+      + ';border-left-color:' + hue + (_tint ? (';background:color-mix(in srgb,' + hue + ' var(--sm-tint),var(--card))') : '') + '">'
       + '<span class="bc">' + esc(s.code) + '</span>'
       + (tiny ? '' : '<span class="bn">' + esc(s.name) + '</span>')
       + (n ? '<span class="shrv-bg" style="background:' + (late?'var(--red)':'var(--orange)') + '">' + n + '</span>' : '')
@@ -24163,7 +24171,11 @@ function shrvDraw(){
 
   box.innerHTML = '<div class="sm-stage" style="margin-bottom:12px">'
     + '<div class="card"><div class="card-h"><h3 style="flex:1;min-width:90px;font-size:14px;font-weight:600">ผังร้าน · ' + esc((m.branch_id||'')) + '</h3>'
-      + '<span style="font-size:12px;color:var(--muted)">สถานะของวันนี้ ' + esc(beDate((SHP_ALL||{}).today||'')) + '</span>'
+      + '<div class="shsub" style="margin:0;flex:none" role="group" aria-label="ระบายสีตาม">'
+        + '<button class="shsub-b' + (SHRV.colorby==='prog'?'':' on') + '" type="button" data-shrvcb="chk">สถานะวันนี้</button>'
+        + '<button class="shsub-b' + (SHRV.colorby==='prog'?' on':'') + '" type="button" data-shrvcb="prog">เคยทำ / ยังไม่เคยทำ</button></div>'
+      + '<button class="btn btn-sec btn-sm" id="shrv_follow" title="ส่งรูปผังพร้อมรายชื่อผู้รับผิดชอบเข้ากลุ่มไลน์สาขา">⤴ ตามงานเข้าไลน์</button>'
+      + '<span style="font-size:12px;color:var(--muted);flex:1 1 100%">สถานะของวันนี้ ' + esc(beDate((SHP_ALL||{}).today||'')) + '</span>'
       + '<label style="font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px">ย่อ–ขยาย'
       + '<input id="shrv_zoom" type="range" min="16" max="42" value="26" style="width:100px;accent-color:var(--green-d)"></label></div>'
       + '<div class="sm-canvas"><div class="sm-plan" style="grid-template-columns:repeat(' + C + ',var(--sm-cell));grid-template-rows:repeat(' + R + ',var(--sm-cell))">' + g + '</div></div>'
@@ -24172,10 +24184,150 @@ function shrvDraw(){
       + '<div class="card-b" id="shrv_rail">' + shrvLegendHTML() + '</div></div></div>';
 
   box.querySelectorAll('[data-shrvsh]').forEach(b => b.onclick = () => shrvPick(+b.dataset.shrvsh));
+  box.querySelectorAll('[data-shrvcb]').forEach(b => b.onclick = () => { SHRV.colorby = b.dataset.shrvcb; shrvDraw(); });
+  if ($('shrv_follow')) $('shrv_follow').onclick = shrvFollowOpen;
   if ($('shrv_zoom')) $('shrv_zoom').oninput = e => document.documentElement.style.setProperty('--sm-cell', e.target.value + 'px');
   if (SHRV.sel) shrvRail();
 }
+// ★ 8 ธ.ค. 69 — ตามงานเชลฟ์เข้ากลุ่มไลน์สาขา
+//   ส่ง "รูปผัง" ที่ไฮไลต์เชลฟ์ที่ตามงาน พร้อมรายชื่อผู้รับผิดชอบ — ใบเดียวจบ ไม่ต้องพิมพ์เอง
+//   ใช้ของเดิมทั้งหมด: hr_poster_upload (อัปรูป) + edge line-image-push (ยิงเข้ากลุ่มสาขา)
+function shrvWho(s){
+  const w = (s && s.who) || [];
+  return w.length ? w.map(x => smNick(x)).join(', ') : '';
+}
+function shrvFollowOpen(){
+  const m = SHRV.map; if (!m){ toast('err','ยังไม่มีผัง'); return; }
+  const all = (m.shelves||[]).slice().sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),'th'));
+  const grp = { never:[], old:[], month:[], today:[] };
+  all.forEach(s => { (grp[s.band] || (grp[s.band]=[])).push(s); });
+  const row = (s, on) => '<label style="display:flex;gap:9px;align-items:flex-start;padding:6px 2px;border-bottom:1px solid var(--line)">'
+    + '<input type="checkbox" class="shfw" value="' + s.id + '"' + (on?' checked':'') + ' style="width:17px;height:17px;margin-top:2px">'
+    + '<span style="flex:1;font-size:13px;line-height:1.6"><b>' + esc(s.code||'') + '</b> ' + esc(s.name||'')
+    + '<br><span style="color:var(--muted);font-size:12px">ผู้รับผิดชอบ: '
+    + (shrvWho(s) ? esc(shrvWho(s)) : '<span style="color:var(--red)">ยังไม่มีคนดูแล</span>') + '</span></span>'
+    + '<span class="pill" style="flex:none;background:color-mix(in srgb,' + (SHRV_BAND[s.band]||'var(--line2)') + ' 18%,var(--card));font-size:11px">'
+    + esc(SHRV_BANDN[s.band]||'—') + '</span></label>';
+  const sec = (key, title, on) => (grp[key]||[]).length
+    ? ('<div class="sm-h" style="margin-top:10px">' + title + ' (' + grp[key].length + ')</div>' + grp[key].map(s=>row(s,on)).join(''))
+    : '';
+  openModal('⤴ ตามงานเชลฟ์เข้ากลุ่มไลน์',
+    '<div style="font-size:12.5px;color:var(--muted);line-height:1.7;margin-bottom:4px">'
+    + 'ติ๊กเชลฟ์ที่จะตามงาน แล้วระบบจะส่ง<b>รูปผังร้าน</b>ที่ไฮไลต์เชลฟ์เหล่านี้ พร้อมรายชื่อผู้รับผิดชอบ เข้ากลุ่มไลน์ของสาขา '
+    + esc(SHRV.branch||'') + '<br>เชลฟ์ที่ยังไม่เคยถูกทำเลยติ๊กไว้ให้แล้ว</div>'
+    + '<div id="shfw_list" style="max-height:46vh;overflow:auto">'
+    + sec('never','ยังไม่เคยถูกทำเลย', true) + sec('old','เคยทำ แต่ไม่ใช่เดือนนี้', false)
+    + sec('month','ทำแล้วเดือนนี้', false) + sec('today','ทำวันนี้', false)
+    + (all.length ? '' : '<div class="empty">ยังไม่มีเชลฟ์ในผัง</div>') + '</div>'
+    + '<div id="shfw_note" style="font-size:12.5px;color:var(--muted);margin-top:9px"></div>'
+    + '<div style="display:flex;gap:8px;margin-top:12px">'
+    + '<button class="btn btn-pri" id="shfw_go" style="flex:1">ส่งเข้ากลุ่มไลน์สาขา</button>'
+    + '<button class="btn btn-sec" id="shfw_cancel">ยกเลิก</button></div>');
+  const upd = () => { const n = document.querySelectorAll('.shfw:checked').length;
+    const b = $('shfw_go'); if (b) b.textContent = n ? ('ส่งเข้ากลุ่มไลน์สาขา (' + n + ' เชลฟ์)') : 'เลือกอย่างน้อย 1 เชลฟ์'; };
+  document.querySelectorAll('.shfw').forEach(c => c.onchange = upd); upd();
+  if ($('shfw_cancel')) $('shfw_cancel').onclick = closeModal;
+  if ($('shfw_go')) $('shfw_go').onclick = shrvFollowSend;
+}
+// วาดผังลง canvas — ไฮไลต์เชลฟ์ที่ตามงาน (ส่งเป็นรูปเข้าไลน์)
+function shrvCanvas(ids){
+  const m = SHRV.map, pick = new Set((ids||[]).map(String));
+  const CELL = 26, PAD = 18, HEAD = 56, LEG = 34, SC = 2;
+  const KEYS = ['never','old','month','today'];
+  // ★ วัดความกว้างของคำอธิบายสีก่อน ไม่งั้นข้อความสุดท้ายจะโดนตัดขอบรูป
+  const _mc = document.createElement('canvas').getContext('2d');
+  _mc.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+  const LEGW = KEYS.reduce((a,k) => a + 14 + _mc.measureText(SHRV_BANDN[k]).width + 16, 0) - 16;
+  const W = Math.max(m.cols*CELL, LEGW) + PAD*2, H = m.rows*CELL + PAD*2 + HEAD + LEG;
+  const cv = document.createElement('canvas'); cv.width = W*SC; cv.height = H*SC;
+  const g = cv.getContext('2d'); g.scale(SC,SC);
+  const F = (sz,w) => (w||600) + ' ' + sz + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+  g.fillStyle = '#ffffff'; g.fillRect(0,0,W,H);
+  g.fillStyle = '#0f172a'; g.font = F(16,700);
+  g.fillText('ตามงานเชลฟ์ · สาขา ' + (m.branch_id||''), PAD, 24);
+  g.fillStyle = '#64748b'; g.font = F(12,500);
+  g.fillText('ณ ' + beDate((SHP_ALL||{}).today||'') + ' · กรอบแดง = เชลฟ์ที่ต้องตามงาน ' + pick.size + ' จุด', PAD, 42);
+  const X = x => PAD + x*CELL, Y = y => PAD + HEAD + y*CELL;
+  g.strokeStyle = '#eef2f7'; g.lineWidth = 1;
+  for (let y=0;y<=m.rows;y++){ g.beginPath(); g.moveTo(X(0),Y(y)); g.lineTo(X(m.cols),Y(y)); g.stroke(); }
+  for (let x=0;x<=m.cols;x++){ g.beginPath(); g.moveTo(X(x),Y(0)); g.lineTo(X(x),Y(m.rows)); g.stroke(); }
+  (m.fixtures||[]).forEach(f => {
+    g.fillStyle = '#f1f5f9'; g.fillRect(X(f.x)+1, Y(f.y)+1, f.w*CELL-2, f.h*CELL-2);
+    g.strokeStyle = '#cbd5e1'; g.lineWidth = 1; g.strokeRect(X(f.x)+1, Y(f.y)+1, f.w*CELL-2, f.h*CELL-2);
+    g.fillStyle = '#94a3b8'; g.font = F(10,600); g.save();
+    g.beginPath(); g.rect(X(f.x)+2, Y(f.y)+2, f.w*CELL-4, f.h*CELL-4); g.clip();
+    g.fillText(String(f.label||''), X(f.x)+5, Y(f.y)+14); g.restore();
+  });
+  (m.shelves||[]).filter(s => s.x != null).forEach(s => {
+    const hue = SHRV_BANDH[s.band] || '#cbd5e1', on = pick.has(String(s.id));
+    const x = X(s.x)+1.5, y = Y(s.y)+1.5, w = s.w*CELL-3, h = s.h*CELL-3;
+    g.fillStyle = hue + '22'; g.fillRect(x,y,w,h);
+    g.fillStyle = hue; g.fillRect(x,y,4,h);
+    g.strokeStyle = on ? '#dc2626' : '#e2e8f0'; g.lineWidth = on ? 3 : 1; g.strokeRect(x,y,w,h);
+    g.save(); g.beginPath(); g.rect(x+5,y+1,w-7,h-2); g.clip();
+    g.fillStyle = '#0f172a'; g.font = F(10,700);
+    const _c = String(s.code||''); g.fillText(_c, x+7, y+13);
+    // ★ แถวเตี้ยใส่ชื่อต่อท้ายรหัส · แท่งตั้งแคบไม่ใส่เลย ไม่งั้นชื่อจะโดนตัดครึ่งคำ
+    const _nm = String(s.name||'');
+    if (_nm && w >= 70){
+      g.fillStyle = '#64748b'; g.font = F(9.5,500);
+      if (h >= 34) g.fillText(_nm, x+7, y+25);
+      else g.fillText(_nm, x + 7 + g.measureText(_c).width + 16, y+13);
+    }
+    g.restore();
+  });
+  let lx = PAD; const ly = PAD + HEAD + m.rows*CELL + 22;
+  g.font = F(11,600);
+  KEYS.forEach(k => {
+    g.fillStyle = SHRV_BANDH[k]; g.fillRect(lx, ly-9, 10, 10);
+    g.fillStyle = '#475569'; const t = SHRV_BANDN[k];
+    g.fillText(t, lx+14, ly); lx += 14 + g.measureText(t).width + 16;
+  });
+  return cv.toDataURL('image/png');
+}
+async function shrvFollowSend(){
+  const m = SHRV.map; if (!m) return;
+  const ids = [...document.querySelectorAll('.shfw:checked')].map(c => c.value);
+  if (!ids.length){ toast('err','ยังไม่ได้เลือกเชลฟ์'); return; }
+  const br = SHRV.branch;
+  if (!br){ toast('err','ยังไม่ได้เลือกสาขา'); return; }
+  const picked = (m.shelves||[]).filter(s => ids.includes(String(s.id)));
+  const lines = picked.map(s => '• ' + (s.code||'') + ' ' + (s.name||'')
+    + ' — ' + (shrvWho(s) || 'ยังไม่มีคนดูแล') + (s.band==='never' ? ' (ยังไม่เคยทำเลย)' : ''));
+  const noWho = picked.filter(s => !shrvWho(s)).length;
+  const text = 'ตามงานเชลฟ์ · สาขา ' + br + '\nณ ' + beDate((SHP_ALL||{}).today||'')
+    + '\nเชลฟ์ที่ต้องตามงาน ' + picked.length + ' จุด' + (noWho ? (' (ยังไม่มีคนดูแล ' + noWho + ' จุด)') : '')
+    + '\n\n' + lines.join('\n') + '\n\nดูตำแหน่งบนผังในรูปที่แนบ (กรอบแดง)';
+  const b = $('shfw_go'); if (b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>'; }
+  try{
+    const dataUrl = shrvCanvas(ids);
+    const up = await post({ action:'hr_poster_upload', password:pwd, data_url:dataUrl });
+    if (!up || !up.ok) throw new Error((up&&up.error) || 'อัปโหลดรูปไม่สำเร็จ');
+    const base = String((window.SUPABASE_CONFIG||{}).url||'').replace(/\/$/,'');
+    const res = await fetch(base + '/functions/v1/line-image-push', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ password:pwd, image_url:up.url, text, branch_ids:[br] }) });
+    const j = await res.json().catch(()=>({}));
+    if (!j.ok) throw new Error(j.error || 'ส่งเข้าไลน์ไม่สำเร็จ');
+    toast('ok','ส่งเข้ากลุ่มไลน์สาขา ' + br + ' แล้ว · ' + picked.length + ' เชลฟ์');
+    closeModal();
+  }catch(e){ toast('err', String(e.message||e)); }
+  if (b){ b.disabled = false; b.textContent = 'ส่งเข้ากลุ่มไลน์สาขา'; }
+}
+
 function shrvLegendHTML(){
+  // ★ 8 ธ.ค. 69 — โหมด "เคยทำ / ยังไม่เคยทำ" ใช้คำอธิบายสีคนละชุดกับสถานะวันนี้
+  if (SHRV.colorby === 'prog'){
+    const sw2 = hue => '<span class="sm-sw" style="border-left-color:' + hue + ';background:color-mix(in srgb,' + hue + ' var(--sm-tint),var(--card))"></span>';
+    const al = (SHRV.map&&SHRV.map.shelves)||[];
+    const cb = k => al.filter(s => s.band===k).length;
+    return '<div class="sm-lg">' + sw2(SHRV_BAND.today) + '<span class="n">' + SHRV_BANDN.today + '</span><span class="v">' + cb('today') + '</span></div>'
+      + '<div class="sm-lg">' + sw2(SHRV_BAND.month) + '<span class="n">' + SHRV_BANDN.month + '</span><span class="v">' + cb('month') + '</span></div>'
+      + '<div class="sm-lg">' + sw2(SHRV_BAND.old) + '<span class="n">' + SHRV_BANDN.old + '</span><span class="v">' + cb('old') + '</span></div>'
+      + '<div class="sm-lg">' + sw2(SHRV_BAND.never) + '<span class="n">' + SHRV_BANDN.never + '</span><span class="v">' + cb('never') + '</span></div>'
+      + '<div class="sm-d"></div><div class="sm-hint">แตะบล็อกเพื่อดูว่าเดือนนี้ใครทำวันไหน ติ๊กครบกี่ข้อ</div>'
+      + '<div class="sm-d"></div><div class="sm-hint">กด <b>⤴ ตามงานเข้าไลน์</b> ด้านบน เพื่อส่งรูปผังที่ไฮไลต์เชลฟ์ค้าง พร้อมชื่อผู้รับผิดชอบ เข้ากลุ่มสาขา</div>';
+  }
+
   const sw = hue => '<span class="sm-sw" style="border-left-color:' + hue + ';background:color-mix(in srgb,' + hue + ' var(--sm-tint),var(--card))"></span>';
   const all = (SHRV.map&&SHRV.map.shelves)||[];
   const cnt = st => all.filter(s => shrvSt(s.id)===st).length;
