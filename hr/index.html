@@ -26381,9 +26381,20 @@ async function loadTaskList(){
     const actions = (_canPass?' <button class="btn btn-pri btn-sm" data-tap="'+t.id+'">'+(t.status==='sent_back'?'ยกเลิกตีกลับ · ให้ผ่าน':'ผ่าน')+'</button>':'')
       + (_canBack?' <button class="btn btn-warn btn-sm" data-trb="'+t.id+'">'+(t.status==='approved'?'ตีกลับให้แก้':'ตีกลับ')+'</button>':'')
       + ((_canPass||_canBack)?' <button class="btn btn-sec btn-sm" data-tapc="'+t.id+'" title="งานผ่าน แต่ฝากจุดที่ต้องปรับไว้ให้รอบหน้า">✓ ผ่าน + คอมเมนต์/วงจุด</button>':'');
+    // ★ 8 ธ.ค. 69 — ปุ่ม "ทำแทน" เดิมโผล่เฉพาะงานที่ยังไม่มีใครถือ
+    //   แต่ระบบมอบงาน ผจก. ให้อัตโนมัติตั้งแต่มีคนเปิดหน้ากระดาน งานจึงมีเจ้าของแทบจะทันที
+    //   สำนักงานเลยไม่เคยเจอสถานะ "ยังไม่มอบ" และเข้าไปช่วยไม่ได้เลย ทั้งที่หลังบ้านอนุญาตอยู่แล้ว
+    //   ใหม่: งานที่ยังไม่ส่ง (ยังไม่ทำ / ถูกตีกลับ) กดทำแทนได้ แม้มีเจ้าของแล้ว
+    //   หลังบ้านยังกันซ้ำให้เองอยู่ — ส่งแล้ว/ผ่านแล้ว หรือกะกดส่งผลัดไปแล้ว จะถูกปฏิเสธ
+    const _canPrx = (String(t.status||'todo')==='todo' || t.status==='sent_back') && t.task_def_id;
+    const prxBtn = _canPrx ? (' <button class="btn btn-sec btn-sm" data-prx="'+t.task_def_id+'"'
+      +' data-prxbr="'+esc(t.branch_id||'')+'" data-prxsh="'+esc(t.shift_id||'')+'"'
+      +' data-prxmin="'+(t.min_photos!=null?t.min_photos:(t.require_photo?1:0))+'"'
+      +' data-prxtitle="'+esc(t.title||'')+'" data-prxemp="'+esc(t.emp_name||t.emp_id||'')+'"'
+      +' title="ส่งงานนี้แทน — ระบบจะบันทึกว่าสำนักงานเป็นคนส่ง">⤴ ทำแทน</button>') : '';
     const aiBtn=ph.length?' <button class="btn btn-sec btn-sm" data-tkai="'+t.id+'"><svg class="ei" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M3 12v3M21 12v3"/></svg> AI ช่วยดู</button>':'';
     return '<div style="padding:12px 2px;border-bottom:1px solid var(--line)">'
-      +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-weight:600;flex:1;min-width:150px">'+esc(t.title)+(t.require_photo?' <svg class="ei" viewBox="0 0 24 24"><path d="M14.5 4h-5L8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg>':'')+'</span>'+stP(t.status)+actions+aiBtn+' <button class="btn btn-danger btn-sm" data-tdel="'+t.id+'" title="ลบงานนี้ (ลงผิด/ซ้ำ)"><svg class="ei" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg></button></div>'
+      +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-weight:600;flex:1;min-width:150px">'+esc(t.title)+(t.require_photo?' <svg class="ei" viewBox="0 0 24 24"><path d="M14.5 4h-5L8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg>':'')+'</span>'+stP(t.status)+actions+prxBtn+aiBtn+' <button class="btn btn-danger btn-sm" data-tdel="'+t.id+'" title="ลบงานนี้ (ลงผิด/ซ้ำ)"><svg class="ei" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg></button></div>'
       +'<div style="font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.8">'
         +'<svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> ผู้ทำ: <b style="color:var(--txt)">'+esc(t.emp_name||t.emp_id||'—')+'</b>'
         /* ★ 4 ธ.ค. 69 — งานที่เจ้าของ/สำนักงานส่งแทน — บอกให้ชัด ไม่ให้อ่านเหมือนเจ้าตัวทำเอง */
@@ -26498,7 +26509,7 @@ async function loadTaskList(){
   document.querySelectorAll('[data-tapc]').forEach(b=>b.onclick=()=>openMarkupEditor(tkmap[Number(b.dataset.tapc)],'approved'));
   document.querySelectorAll('[data-prx]').forEach(b=>b.onclick=()=>openProxy({
     task_def_id:Number(b.dataset.prx), branch_id:b.dataset.prxbr, shift_id:b.dataset.prxsh,
-    min_photos:Number(b.dataset.prxmin||0), title:b.dataset.prxtitle||'' }));
+    min_photos:Number(b.dataset.prxmin||0), title:b.dataset.prxtitle||'', emp_name:b.dataset.prxemp||'' }));
   document.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>taskDelete(Number(b.dataset.tdel)));
   document.querySelectorAll('[data-tkai]').forEach(b=>b.onclick=async()=>{
     const t=tkmap[b.dataset.tkai]||tkmap[Number(b.dataset.tkai)]; if(!t) return;
@@ -26592,7 +26603,12 @@ function openProxy(t){
   $('prx_title').textContent='ทำแทน: '+(t.title||'');
   $('prx_body').innerHTML='<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:9px;padding:8px 10px;font-size:12.5px;color:#5b21b6;line-height:1.7;margin-bottom:9px">'
     +'<b>'+esc(brName)+' · กะ'+esc(shName)+' · '+esc(beDate(day))+'</b>'
-    +'<div>งานนี้ยังไม่มีใครถือ — ส่งแทนแล้วระบบจะบันทึกว่าคุณเป็นคนส่ง และปลดล็อกการส่งผลัดให้</div></div>'
+    /* ★ 8 ธ.ค. 69 — ทำแทนงานที่มีเจ้าของแล้วได้ด้วย ข้อความจึงต้องบอกให้ตรงว่าแทนใคร */
+    +'<div>'+(t.emp_name
+        ? ('งานนี้อยู่กับ <b>'+esc(t.emp_name)+'</b> แต่ยังไม่ได้ส่ง — ส่งแทนแล้วช่อง “ผู้ทำ” ยังเป็นชื่อเดิม '
+           +'ระบบจะติดป้ายไว้ว่าสำนักงานเป็นคนลงมือ และปลดล็อกการส่งผลัดให้')
+        : 'งานนี้ยังไม่มีใครถือ — ส่งแทนแล้วระบบจะบันทึกว่าคุณเป็นคนส่ง และปลดล็อกการส่งผลัดให้')
+    +'</div></div>'
     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">'+(t.min_photos>0?('ต้องแนบรูปอย่างน้อย <b>'+t.min_photos+'</b> รูป'):'แนบรูปได้ตามต้องการ (ไม่บังคับ)')+'</div>'
     +'<div id="prx_photobar" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>'
     +'<div style="display:flex;gap:6px;margin-bottom:10px">'
