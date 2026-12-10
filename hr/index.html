@@ -723,6 +723,68 @@
   @media print{ .toolbar,.goal-pace .gp-bar{display:none} .goal-in{border:0;background:none} }
   .iv-q.ivc-off{opacity:.55;background:repeating-linear-gradient(135deg,transparent,transparent 7px,rgba(0,0,0,.025) 7px,rgba(0,0,0,.025) 14px)}
   @media print{ .tabs,.topbar,.mrp,#jd_open,#jd_close,#jd_print{display:none!important} .jd-g,.jd-bd{break-inside:avoid} .jd-tl{padding-left:56px} }
+
+/* ★ 10 ธ.ค. 69 — การ์ดวินัยแบบใหม่ ใช้ได้ทั้งสำนักงานและผู้จัดการบนมือถือ */
+.dq{background:#fff;border:1px solid var(--line,#e4e9ee);border-radius:15px;padding:13px;margin:0 0 11px}
+.dq.is-act{border-color:#f0d9b5;box-shadow:0 0 0 2px #fdf0dc}
+.dq.is-hot{border-color:#f2cfcb;box-shadow:0 0 0 2px #fde8e6}
+.dq-top{display:flex;gap:10px;align-items:flex-start}
+.dq-nm{flex:1;min-width:0}
+.dq-nm b{display:block;font-size:15.5px;font-weight:700;line-height:1.3}
+.dq-nm i{display:block;font-style:normal;font-size:11.5px;color:var(--muted,#6b7580);margin-top:1px}
+.dq-days{flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:#fff7ed;color:#b45309;white-space:nowrap}
+.dq-days.hot{background:#fef2f2;color:#b91c1c}
+.dq-sc{flex:none;text-align:center;min-width:40px}
+.dq-sc b{display:block;font-size:17px;font-weight:800;line-height:1.1}
+.dq-sc i{display:block;font-style:normal;font-size:9.5px;color:var(--muted,#6b7580)}
+.dq-lv{display:flex;align-items:center;gap:7px;margin:11px 0 0;font-size:13.5px;font-weight:600}
+.dq-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.dq-why{margin:10px 0 0;background:#fafbfa;border:1px solid var(--line,#e4e9ee);border-radius:11px;padding:9px 11px}
+.dq-why h5{margin:0 0 6px;font-size:11.5px;font-weight:700;color:var(--muted,#6b7580);letter-spacing:.03em}
+.dq-ev{display:flex;gap:8px;align-items:baseline;font-size:12.5px;padding:2.5px 0;font-variant-numeric:tabular-nums}
+.dq-ev .d{flex:0 0 54px;font-weight:600}
+.dq-ev .t{flex:1;color:#46554e}
+.dq-ev .v{flex:none;font-weight:700;color:#b45309}
+.dq-ev .v.ab{color:#b91c1c}
+.dq-ev.mute{opacity:.5}
+.dq-ev.mute .v{color:var(--muted,#6b7580);font-weight:600}
+.dq-cut{margin:7px 0 0;padding-top:7px;border-top:1px dashed var(--line,#e4e9ee);font-size:11px;color:var(--muted,#6b7580);line-height:1.5}
+.dq-steps{display:flex;margin:12px 0 0;align-items:flex-start}
+.dq-st{flex:1;text-align:center;position:relative}
+.dq-st .bead{width:23px;height:23px;border-radius:50%;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#e4eae7;color:#8a978f;position:relative;z-index:2}
+.dq-st.done .bead{background:#15803d;color:#fff}
+.dq-st.now .bead{background:#b45309;color:#fff;box-shadow:0 0 0 4px #fdeccf}
+.dq-st small{display:block;font-size:10.5px;line-height:1.35;color:var(--muted,#6b7580)}
+.dq-st.now small{color:#b45309;font-weight:700}
+.dq-st.done small{color:#4e6158}
+.dq-st::before{content:'';position:absolute;top:11px;left:-50%;width:100%;height:2px;background:#e4eae7;z-index:1}
+.dq-st:first-child::before{display:none}
+.dq-st.done::before,.dq-st.now::before{background:#15803d}
+.dq-note{margin:11px 0 0;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.55}
+.dq-note.bad{background:#fef2f2;border:1px solid #f2cfcb;color:#8d2a22}
+.dq-note.info{background:#eff6ff;border:1px solid #cfdcea;color:#1e40af}
+.dq-note.wait{background:#fffbeb;border:1px solid #f0dca8;color:#92610a}
+.dq-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border:0;border-radius:12px;font-family:inherit;font-size:15px;font-weight:700;background:#b45309;color:#fff;margin:12px 0 0;cursor:pointer;padding:0 12px;text-align:center;line-height:1.3}
+.dq-btn.green{background:var(--brand,#00703c)}
+.dq-hint{margin:7px 0 0;font-size:11.5px;color:var(--muted,#6b7580);text-align:center;line-height:1.5}
+.dq-sub{display:flex;gap:8px;margin:9px 0 0;flex-wrap:wrap}
+.dq-sub button{flex:1 1 0;min-width:108px;min-height:40px;border:1px solid var(--line,#e4e9ee);border-radius:10px;background:#f3f6f4;color:#3b4a43;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.dq-grp{display:flex;align-items:center;gap:8px;margin:16px 2px 9px}
+.dq-grp b{font-size:13px;font-weight:700}
+.dq-grp .cnt{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#dfe6e2;color:#4e6158}
+.dq-grp hr{flex:1;border:0;border-top:1px solid var(--line,#e4e9ee);margin:0}
+.dq-grp.act b{color:#b45309} .dq-grp.act .cnt{background:#fff7ed;color:#b45309}
+.dq-grp.hot b{color:#b91c1c} .dq-grp.hot .cnt{background:#fef2f2;color:#b91c1c}
+.dq-grp.calm b{color:#1d4ed8} .dq-grp.calm .cnt{background:#eff6ff;color:#1d4ed8}
+.dq-mini{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line,#e4e9ee);border-radius:13px;padding:10px 12px;margin:0 0 8px}
+.dq-mini .dq-nm b{font-size:14px}
+.dq-tag{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:99px;flex:none}
+.dq-tag.calm{background:#eff6ff;color:#1d4ed8}
+.dq-tag.ok{background:#eaf6ee;color:#15803d}
+.dq-tag.wv{background:#f3eefe;color:#6d28d9}
+.dq-todo{background:#fff7ed;border:1.5px solid #f0d9b5;border-radius:13px;padding:11px 13px;margin:0 0 12px}
+.dq-todo b{display:block;font-size:15px;font-weight:800;color:#9a3412}
+.dq-todo span{display:block;font-size:12px;color:#92610a;margin-top:2px;line-height:1.5}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../shared/config.js"></script>
@@ -6252,17 +6314,120 @@ function renderDiscipline(){
           <td>${actPill(x)}${urgPill(x)?('<div style="margin-top:3px">'+urgPill(x)+'</div>'):''}</td>
           <td class="rowact" style="white-space:nowrap">
             <button class="btn btn-sec btn-sm" data-dact="${esc(x.emp_id)}">＋ บันทึกดำเนินการ</button>
-            ${!MGR_MODE?`<button class="btn ${x.action_needed==='warning'?'btn-warn':'btn-sec'} btn-sm" data-warn="${esc(x.emp_id)}" title="${x.action_needed==='warning'?'คะแนนเข้าเกณฑ์ออกใบเตือน':'ออกใบเตือนกรณีความผิดร้ายแรง (ไม่ต้องรอคะแนน)'}"><svg class="ei" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg> ออกใบเตือน</button>`:''}
-            ${!MGR_MODE?(x.waived?`<button class="btn btn-sec btn-sm" data-unwaive="${esc(x.emp_id)}">ยกเลิกอนุโลม</button>`:(x.action_status==='pending'?`<button class="btn btn-sec btn-sm" style="color:#6d28d9;border-color:#ddd6fe" data-waive="${esc(x.emp_id)}" title="อนุโลมเคสนี้เฉพาะรอบนี้ (ความผิดเล็กน้อย) — ไม่ออกใบเตือน">อนุโลม</button>`:'')):''}
+            ${true?`<button class="btn ${x.action_needed==='warning'?'btn-warn':'btn-sec'} btn-sm" data-warn="${esc(x.emp_id)}" title="${x.action_needed==='warning'?'คะแนนเข้าเกณฑ์ออกใบเตือน':'ออกใบเตือนกรณีความผิดร้ายแรง (ไม่ต้องรอคะแนน)'}"><svg class="ei" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg> ออกใบเตือน</button>`:''}
+            ${_wvHTML(x)}
             <button class="btn btn-sec btn-sm" data-dtl="${esc(x.emp_id)}">ไทม์ไลน์</button>
           </td>
         </tr>`).join('')}</tbody></table></div></div>`;
+  // ★ 10 ธ.ค. 69 — การ์ดวินัยแบบใหม่ (ใช้ร่วมกันทั้งสำนักงานและ ผจก. · ออกแบบจากมือถือก่อน)
+  //   ปัญหาเดิม: ขั้น 3 "ให้เซ็นปิดงาน" ซ่อนอยู่ในปุ่มเล็ก ผจก. จึงเข้าใจว่าส่งให้พนักงานกดรับทราบแล้วจบ
+  //   ของใหม่: แถบ 3 ขั้นอยู่บนการ์ด · เหตุผลรายวันอยู่บนการ์ด · ปุ่มเขียนเป็นประโยคมีชื่อคน
+  const _RN = DISC.rules_now || {};
+  const _hhmm = v => { try { return new Date(v).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'}); } catch(err){ return ''; } };
+  const _dmy  = d => { try { return beDate(d).replace(/\s*25\d\d$/,''); } catch(err){ return String(d||''); } };
+  const _SHN  = { M:'กะเช้า', A:'กะบ่าย', N:'กะดึก', D:'Delivery', D1:'Delivery 1', D2:'Delivery 2', MNG:'กะ ผจก.' };
+  const _shLbl = (id,st) => (_SHN[id] || ('กะ '+(id||'-'))) + (st?(' '+st):'');
+  const _nick = x => x.nickname || x.emp_name || x.emp_id;
+  // ขั้นที่ค้าง: 0=ยังไม่ออกใบ · 1=รอพนักงานกดรับทราบ · 2=รอเซ็นปิดงาน · 3=จบแล้ว
+  const _stepOf = x => {
+    if(x.last_action_id==null) return 0;
+    if(x.last_action_need_ack && !x.last_action_ack_at) return 1;
+    if(!x.last_action_doc_at) return 2;
+    return 3;
+  };
+  const _stepsHTML = x => {
+    const cur=_stepOf(x);
+    const cell=(i,label,sub)=>`<div class="dq-st ${cur>i?'done':(cur===i?'now':'')}"><div class="bead">${cur>i?'✓':(i+1)}</div><small>${label}${sub?('<br>'+esc(sub)):''}</small></div>`;
+    return '<div class="dq-steps">'
+      + cell(0,'ออกใบตักเตือน','')
+      + cell(1,'พนักงานรับทราบ', x.last_action_ack_at?_dmy(String(x.last_action_ack_at).slice(0,10)):'')
+      + cell(2,'เซ็นต่อหน้า ปิดงาน', x.last_action_doc_at?_dmy(String(x.last_action_doc_at).slice(0,10)):'')
+      + '</div>';
+  };
+  const _whyHTML = x => {
+    const cf = String(_RN.count_from||'');
+    const li = (x.late_items||[]).slice(), ai = (x.absent_items||[]).slice();
+    if(!li.length && !ai.length) return '';
+    const rows=[];
+    ai.slice(-4).forEach(a=>{ const mute = cf && a.d < cf;
+      rows.push(`<div class="dq-ev${mute?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">มีเวร${esc(_shLbl(a.s,a.st))} · ไม่ลงเวลา · ไม่มีใบลา</span><span class="v ab">${mute?'ไม่นับ':'ขาดงาน'}</span></div>`); });
+    li.slice(-5).forEach(a=>{ const mute = cf && a.d < cf;
+      rows.push(`<div class="dq-ev${mute?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">${esc(_SHN[a.s]||('กะ '+(a.s||'-')))}${a.ci?(' · เข้า '+esc(_hhmm(a.ci))+' น.'):''}</span><span class="v">${mute?'ไม่นับ':('สาย '+a.m+' น.')}</span></div>`); });
+    const cut = _RN.new_rule
+      ? `<div class="dq-cut">เกณฑ์ตอนนี้ สาย ${_RN.late_cnt} ครั้งใน ${_RN.late_window_days} วัน หรือ ขาดไม่ยื่นลา ${_RN.absent_cnt} วัน · เริ่มนับ ${esc(_dmy(cf))}</div>` : '';
+    return `<div class="dq-why"><h5>โดนเพราะอะไร${x.breach_why?(' — '+esc(x.breach_why)):''}</h5>${rows.join('')}${cut}</div>`;
+  };
+  // ปุ่มอนุโลม — ผจก. "ขอ" สำนักงาน "อนุมัติ"
+  const _wvHTML = x => {
+    if(x.waived) return MGR_MODE?'':`<button data-unwaive="${esc(x.emp_id)}">ยกเลิกอนุโลม</button>`;
+    if(x.waive_req) return MGR_MODE
+      ? `<button data-unwaive="${esc(x.emp_id)}">ยกเลิกคำขออนุโลม</button>`
+      : `<button data-wvok="${esc(x.emp_id)}" style="color:#15803d;border-color:#bbe3c9">อนุมัติอนุโลม</button><button data-wvno="${esc(x.emp_id)}" style="color:#b91c1c;border-color:#f2cfcb">ไม่อนุมัติ</button>`;
+    return (x.action_status==='pending')
+      ? `<button data-waive="${esc(x.emp_id)}" style="color:#6d28d9;border-color:#ddd6fe">${MGR_MODE?'ขออนุโลม':'อนุโลม'}</button>` : '';
+  };
   const _dcard = x => {
     const thumb = x.photo_url?`<div class="thumb"><img src="${esc(x.photo_url)}"></div>`:`<div class="thumb">${esc(pickInitial(x.emp_name))}</div>`;
-    const warnBtn = !MGR_MODE?`<button class="btn ${x.action_needed==='warning'?'btn-warn':'btn-sec'} btn-sm" data-warn="${esc(x.emp_id)}"><svg class="ei" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg> ออกใบเตือน</button>`:'';
-    return `<div class="rcard acc"><div class="rcard-top"><div class="name-cell">${thumb}<div class="ntext"><span class="nm">${esc(x.emp_name)}</span><span class="nick">${esc(x.emp_id)}${x.actions_count?(' · '+x.actions_count+' ครั้ง'):''}</span></div></div><div class="rcard-sum"><span style="width:10px;height:10px;border-radius:50%;background:${esc(x.band_color||'#64748b')};display:inline-block"></span><b>${x.score!=null?x.score:'—'}</b><svg class="rcard-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div></div><div class="rcard-stats"><div class="rcard-stat"><div class="v">${x.late_count}</div><div class="l">สาย(ครั้ง)</div></div><div class="rcard-stat"><div class="v">${x.late_total}</div><div class="l">นาที</div></div><div class="rcard-stat"><div class="v" style="${x.absent>0?'color:var(--red)':''}">${x.absent}/${x.days_should}</div><div class="l">ขาด</div></div><div class="rcard-stat"><div class="v">${x.days_worked}</div><div class="l">มาทำงาน</div></div><div class="rcard-stat"><div class="v">${x.early_out_count||0}</div><div class="l">ออกก่อน</div></div><div class="rcard-stat"><div class="v">${fmtOT(x.ot_hours)}</div><div class="l">OT</div></div></div><div class="rcard-info"><div style="font-size:11px;color:var(--muted);margin-bottom:5px">สถานะวินัย / ดำเนินการ</div><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="lvl-pill" style="background:${esc(x.band_color||'#64748b')}"><span class="lvl-dot"></span> ${esc(x.band_label||'ปกติ')}</span>${actPill(x)}${urgPill(x)}</div>${x.breach_why&&!x.waived?`<div style="font-size:11.5px;color:var(--muted);margin-top:4px">เข้าเกณฑ์เพราะ: ${esc(x.breach_why)}</div>`:''}${x.bonus_band_label?`<div style="font-size:11.5px;color:var(--muted);margin-top:3px">เบี้ยวินัย (จากคะแนน ${x.score!=null?x.score:'—'}): <b style="color:${esc(x.bonus_band_color||'#475569')}">${esc(x.bonus_band_label)}</b></div>`:''}</div><div class="rcard-act"><button class="btn btn-sec btn-sm" data-dact="${esc(x.emp_id)}">＋ บันทึกดำเนินการ</button>${warnBtn}${!MGR_MODE?(x.waived?`<button class="btn btn-sec btn-sm" data-unwaive="${esc(x.emp_id)}">ยกเลิกอนุโลม</button>`:(x.action_status==='pending'?`<button class="btn btn-sec btn-sm" style="color:#6d28d9;border-color:#ddd6fe" data-waive="${esc(x.emp_id)}">อนุโลม</button>`:'')):''}<button class="btn btn-sec btn-sm" data-dtl="${esc(x.emp_id)}">ไทม์ไลน์</button></div></div>`;
+    const step = _stepOf(x);
+    const nk   = _nick(x);
+    const hot  = !!(x.case_overdue || x.severe_run || x.action_status==='need_termination');
+    const act  = (x.action_status==='pending' || x.action_status==='need_termination' || step===2);
+    const days = (x.case_age_days!=null && (x.action_status==='pending'||x.action_status==='await_doc'))
+      ? `<div class="dq-days ${x.case_overdue?'hot':''}">${x.case_overdue?('เกิน '+x.case_age_days+' วัน'):('เหลือ '+Math.max(0,x.case_due_in||0)+' วัน')}</div>` : '';
+    const head = `<div class="dq-top">${thumb}<div class="dq-nm"><b>${esc(nk)}</b><i>${esc(x.emp_name)} · ${esc(x.emp_id)}</i></div>`
+      + `<div class="dq-sc"><b style="color:${esc(x.band_color||'#475569')}">${x.score!=null?x.score:'—'}</b><i>คะแนน</i></div>${days}</div>`;
+    const lv = `<div class="dq-lv"><span class="dq-dot" style="background:${esc(x.band_color||'#64748b')}"></span> ${esc(x.band_label||'ปกติ')}${x.warning_total>0?(' · ใบเตือน '+x.warning_total+'/3'):''}</div>`;
+
+    let main='', note='', hint='';
+    if(step===2 && x.last_action_id!=null){
+      note = `<div class="dq-note bad">ยังไม่ปิดงาน ถ้า${esc(nk)}ผิดอีก ระบบจะไม่เลื่อนขั้นให้จนกว่าจะเซ็นปิดใบนี้</div>`;
+      main = `<button class="dq-btn" data-dsign="${esc(String(x.last_action_id))}" data-dsemp="${esc(x.emp_id)}">ให้${esc(nk)}เซ็นรับทราบตอนนี้</button>`;
+      hint = '<div class="dq-hint">เปิดเอกสาร อ่านให้ฟัง แล้วให้เซ็นบนจอ ใช้เวลาราว 2 นาที</div>';
+    } else if(step===1){
+      note = `<div class="dq-note wait">รอ${esc(nk)}กดรับทราบในแอปรับส่งผลัด · ระบบจะเด้งให้เองตอนเปิดแอป</div>`;
+    } else if(x.action_status==='need_termination'){
+      note = `<div class="dq-note bad">ครบใบเตือน ${x.warning_total||3}/3 — ระบบเปิดเคสให้สำนักงานตัดสิน ไม่เลิกจ้างอัตโนมัติ</div>`;
+    } else if(x.action_status==='pending'){
+      main = `<button class="dq-btn" data-dact="${esc(x.emp_id)}">บันทึก${esc(x.action_needed_label||'ดำเนินการ')} · ${esc(nk)}</button>`;
+      hint = `<div class="dq-hint">${x.cap_note?esc(x.cap_note):'ขั้นถัดไปตามบันไดวินัยสะสม'}</div>`;
+    }
+    if(x.waive_req) note += `<div class="dq-note info">${MGR_MODE?'ส่งคำขออนุโลมแล้ว รอสำนักงานอนุมัติ':('ผู้จัดการขออนุโลม — '+esc(x.waive_req_reason||''))}${(!MGR_MODE&&x.waive_req_by)?(' · โดย '+esc(x.waive_req_by)):''}</div>`;
+
+    const sub = `<div class="dq-sub">`
+      + (x.action_status==='pending'?'':`<button data-dact="${esc(x.emp_id)}">บันทึกดำเนินการ</button>`)
+      + `<button data-warn="${esc(x.emp_id)}">ออกใบเตือน</button>`
+      + _wvHTML(x)
+      + `<button data-dtl="${esc(x.emp_id)}">ไทม์ไลน์</button></div>`;
+
+    return `<div class="dq ${hot?'is-hot':(act?'is-act':'')}">${head}${lv}${_whyHTML(x)}${_stepsHTML(x)}${note}${main}${hint}${sub}</div>`;
   };
-  $('d_body').insertAdjacentHTML('beforeend', '<div class="only-mobile">'+e.map(_dcard).join('')+'</div>');
+  const _dmini = (x, tag, cls, sub) => {
+    const thumb = x.photo_url?`<div class="thumb"><img src="${esc(x.photo_url)}"></div>`:`<div class="thumb">${esc(pickInitial(x.emp_name))}</div>`;
+    return `<div class="dq-mini">${thumb}<div class="dq-nm"><b>${esc(_nick(x))}</b><i>${esc(sub||'')}</i></div><span class="dq-tag ${cls}">${esc(tag)}</span></div>`;
+  };
+  // จัดกลุ่มตามสิ่งที่ต้องลงมือ — เรื่องที่ต้องทำอยู่บนสุดเสมอ
+  const _gSign = e.filter(x=>_stepOf(x)===2 && x.last_action_id!=null);
+  const _gTodo = e.filter(x=>x.action_status==='pending' || x.action_status==='need_termination');
+  const _gAck  = e.filter(x=>_stepOf(x)===1);
+  const _gReq  = e.filter(x=>x.waive_req && !_gSign.includes(x) && !_gTodo.includes(x) && !_gAck.includes(x));
+  const _used  = new Set([].concat(_gSign,_gTodo,_gAck,_gReq).map(x=>x.emp_id));
+  const _gObs  = e.filter(x=>!_used.has(x.emp_id) && x.action_status==='observing');
+  const _gWv   = e.filter(x=>!_used.has(x.emp_id) && x.waived);
+  const _gOk   = e.filter(x=>!_used.has(x.emp_id) && !_gObs.includes(x) && !_gWv.includes(x));
+  const _grp = (cls,label,arr) => arr.length?`<div class="dq-grp ${cls}"><b>${label}</b><span class="cnt">${arr.length}</span><hr></div>`:'';
+  const _todoN = _gSign.length + _gTodo.length;
+  const _hdr = _todoN
+    ? `<div class="dq-todo"><b>ต้องทำวันนี้ ${_todoN} เรื่อง</b><span>${_gSign.length?('ให้เซ็นปิดงาน '+_gSign.length+' คน'):''}${(_gSign.length&&_gTodo.length)?' · ':''}${_gTodo.length?('ต้องออกใบ/บันทึกดำเนินการ '+_gTodo.length+' คน'):''}</span></div>`
+    : `<div class="dq-todo" style="background:#eaf6ee;border-color:#bbe3c9"><b style="color:#15803d">ไม่มีเรื่องค้างต้องทำ</b><span style="color:#2f6b45">ทุกใบปิดงานครบแล้ว</span></div>`;
+  $('d_body').insertAdjacentHTML('beforeend', '<div class="only-mobile">' + _hdr
+    + _grp('act','รอคุณให้เซ็นปิดงาน',_gSign) + _gSign.map(_dcard).join('')
+    + _grp('hot','ต้องดำเนินการ',_gTodo)      + _gTodo.map(_dcard).join('')
+    + _grp('calm','รอพนักงานกดรับทราบ',_gAck) + _gAck.map(_dcard).join('')
+    + _grp('','รออนุมัติอนุโลม',_gReq)        + _gReq.map(_dcard).join('')
+    + _grp('calm','อยู่ระหว่างสังเกต',_gObs)  + _gObs.map(x=>_dmini(x,'ไม่ต้องทำอะไร','calm',x.obs_since?('ปิดเอกสารแล้ว '+_dmy(x.obs_since)+' · ยังไม่ผิดใหม่'):'ยังไม่ผิดใหม่')).join('')
+    + _grp('','อนุโลมรอบนี้',_gWv)            + _gWv.map(x=>_dmini(x,'อนุโลมแล้ว','wv',x.waive_reason||'')).join('')
+    + _grp('','ปกติ',_gOk)                    + _gOk.map(x=>_dmini(x,'ปกติ','ok','คะแนน '+(x.score!=null?x.score:'—'))).join('')
+    + '</div>');
   document.querySelectorAll('[data-warn]').forEach(b=>b.onclick=()=>openIssueWarning(b.dataset.warn));
   document.querySelectorAll('[data-dact]').forEach(b=>b.onclick=()=>openDiscAction(b.dataset.dact));
   // ★ 7 ธ.ค. 69 — สำนักงานดำเนินการแทน (กดรวบ) สำหรับวาระที่ค้างเกินกำหนด
@@ -6300,13 +6465,26 @@ function renderDiscipline(){
   document.querySelectorAll('[data-dsign]').forEach(b=>b.onclick=()=>discSignFromCard(b.dataset.dsign, b.dataset.dsemp));
   document.querySelectorAll('[data-waive]').forEach(b=>b.onclick=()=>discWaive(b.dataset.waive));
   document.querySelectorAll('[data-unwaive]').forEach(b=>b.onclick=()=>discUnwaive(b.dataset.unwaive));
+  document.querySelectorAll('[data-wvok]').forEach(b=>b.onclick=()=>discWaiveDecide(b.dataset.wvok, true));
+  document.querySelectorAll('[data-wvno]').forEach(b=>b.onclick=()=>discWaiveDecide(b.dataset.wvno, false));
 }
 async function discWaive(empId){
   const emp=(DISC.employees||[]).find(x=>String(x.emp_id)===String(empId));
   const reason=prompt('เหตุผลการอนุโลม '+(emp?emp.emp_name:empId)+' (ความผิดเล็กน้อย — จะไม่ออกใบเตือน/ไม่ขึ้นค้างดำเนินการ เฉพาะรอบนี้):');
   if(reason===null) return; if(!reason.trim()){ toast('err','ต้องระบุเหตุผล'); return; }
   const r=await post({ action:'hr_disc_waive', ...authBody(), emp_id:empId, cycle:_discWhich(), reason:reason.trim(), by:(MGR_MODE?('ผจก. '+MGR_EMP):'สำนักงาน (HR)') });
-  if(r&&r.ok){ toast('ok','อนุโลมแล้ว'); loadDiscipline(); } else toast('err',(r&&r.error)||'ไม่สำเร็จ');
+  if(r&&r.ok){ toast('ok', r.requested?'ส่งคำขออนุโลมให้สำนักงานแล้ว':'อนุโลมแล้ว'); loadDiscipline(); } else toast('err',(r&&r.error)||'ไม่สำเร็จ');
+}
+// ★ 10 ธ.ค. 69 — สำนักงานตัดสินคำขออนุโลมที่ ผจก. ส่งมา
+async function discWaiveDecide(empId, approve){
+  const emp=(DISC.employees||[]).find(x=>String(x.emp_id)===String(empId));
+  const nm=emp?(emp.nickname||emp.emp_name):empId;
+  let why='';
+  if(approve){ if(!confirm('อนุมัติคำขออนุโลมของ '+nm+'?\nรอบนี้จะไม่ถูกเร่งให้ดำเนินการ')) return; }
+  else { const t=prompt('ไม่อนุมัติคำขออนุโลมของ '+nm+' — เหตุผล (ผู้จัดการจะเห็น)');
+         if(t===null) return; why=String(t).trim(); if(!why){ toast('err','ต้องระบุเหตุผล'); return; } }
+  const r=await post({ action:'hr_disc_waive_decide', ...authBody(), emp_id:empId, cycle:_discWhich(), approve:!!approve, decline_reason:why });
+  if(r&&r.ok){ toast('ok', approve?'อนุมัติแล้ว':'ไม่อนุมัติแล้ว'); loadDiscipline(); } else toast('err',(r&&r.error)||'ไม่สำเร็จ');
 }
 async function discUnwaive(empId){
   if(!confirm('ยกเลิกการอนุโลมคนนี้? (เคสจะกลับมาขึ้น "ต้องดำเนินการ" ตามคะแนน)')) return;
