@@ -2506,6 +2506,9 @@
     _schOkD.forEach(s => { if (s.shift_id) { (schByEmp[s.emp_id] || (schByEmp[s.emp_id] = {}))[s.work_date] = s.shift_id; } });
     const _schOkByEmpD = groupByEmp(_schOkD), _hrMapD = shiftHoursMap(shDVR.data);
 
+    // ★ 10 ธ.ค. 69 — เวลาเริ่มกะ ไว้โชว์บนการ์ดว่า "กะเริ่มกี่โมง เข้างานจริงกี่โมง"
+    const _shMeta = {}; (shDVR.data || []).forEach(s => { _shMeta[s.shift_id] = String(s.start_time || '').slice(0, 5); });
+
     const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69 — เจ้าของร้าน/สำนักงาน ไม่อยู่ในบอร์ดวินัย
     const employees = _cutOffR(empsR.data, _offR).map(e => {
       const myAtt = att.filter(a => a.emp_id === e.emp_id);
@@ -2546,6 +2549,13 @@
         emp_id: e.emp_id, emp_name: e.name, nickname: e.nickname || '', photo_url: e.photo_url || '', branch_id: e.branch_id || '',
         late_count, late_total, ot_hours, absent,
         late_dates: late.map(a => a.work_date), absent_dates: pastSched.filter(d => !workedSet.has(d) && !onLeave(d)),
+        // ★ 10 ธ.ค. 69 — รายละเอียดรายวัน ไว้ให้การ์ดวินัยบอกได้ว่า "โดนเพราะอะไร" โดยไม่ต้องกดเข้าไปดู
+        //   d=วันที่ · m=สายกี่นาที · s=รหัสกะ · st=เวลาเข้ากะ · ci=เวลาที่สแกนเข้าจริง
+        late_items: late.map(a => ({ d: a.work_date, m: Number(a.late_min) || 0, s: a.shift_id || '', st: _shMeta[a.shift_id] || '', ci: a.check_in || null }))
+          .concat(late2.map(a => ({ d: a.work_date, m: Number(a.late_min2) || 0, s: a.shift_id2 || '', st: _shMeta[a.shift_id2] || '', ci: a.check_in2 || null })))
+          .sort((p, q) => String(p.d).localeCompare(String(q.d))),
+        absent_items: pastSched.filter(d => !workedSet.has(d) && !onLeave(d)).sort()
+          .map(d => ({ d, s: mySchedMap[d] || '', st: _shMeta[mySchedMap[d]] || '' })),
         early_out_count, early_out_hours: Math.round((early_out_min / 60) * 10) / 10,
         early_out_warn: early_out_count >= earlyWarnDays,
         days_should, days_worked, basis,
@@ -2851,7 +2861,10 @@
       };
     }).sort((a, b) => (a.score == null ? 999 : a.score) - (b.score == null ? 999 : b.score));
 
-    return { ok: true, employees: out, cycle: cyc, start_score: sc.start_score, bands: sc.bands || [] };
+    // ★ 10 ธ.ค. 69 — ส่งกติกาที่ใช้อยู่จริงไปด้วย ให้การ์ดอธิบายได้ว่าทำไมบางวันไม่ถูกนับ
+    const rulesNow = { new_rule: NEWRULE, count_from: countFrom || '', late_cnt: lateCntRule,
+      late_window_days: lateWinDays, absent_cnt: absCntRule, absent_run_severe: absRunSevere, due_days: caseDueDays };
+    return { ok: true, employees: out, cycle: cyc, start_score: sc.start_score, bands: sc.bands || [], rules_now: rulesNow };
   }
   // ★ อนุโลม/ยกเลิกอนุโลม วินัยรายคน (เฉพาะรอบ) — waived=true ตั้ง, false ยกเลิก
   // ★ 10 ธ.ค. 69 — แยกสิทธิ์: ผจก. "ขออนุโลม" (pending) · สำนักงาน "อนุโลม" ได้ทันที (approved)
