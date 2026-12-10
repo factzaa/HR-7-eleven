@@ -3985,6 +3985,13 @@ function mrNav(d){
     <div style="display:flex;gap:16px;flex-wrap:wrap">
       <div class="field" style="max-width:320px"><label>สายรวมทั้งรอบถึงกี่นาที จึงเข้าเกณฑ์ตักเตือน</label><input id="discLateTotal" type="number" min="1" value="260"></div>
       <div class="field" style="max-width:320px"><label>ขาดงานกี่วัน จึงเข้าเกณฑ์ตักเตือน <span style="color:var(--muted);font-weight:400">(0 = ไม่ใช้เกณฑ์ขาดงาน)</span></label><input id="discAbsentMin" type="number" min="0" value="1"></div>
+      <!-- ★ 10 ธ.ค. 69 — เงื่อนไขที่สองของเกณฑ์สายแบบนับครั้ง · กันคนสายนิดเดียวหลายครั้งโดนเท่าคนสายหนัก -->
+      <div class="field" style="max-width:340px"><label>สายครบจำนวนครั้งแล้ว ต้องรวมเกินกี่นาที จึงเข้าเกณฑ์ <span style="color:var(--muted);font-weight:400">(0 = ไม่ใช้ นับแต่ครั้ง)</span></label><input id="discLateTotMin" type="number" min="0" value="30"></div>
+    </div>
+    <div style="margin-top:12px;background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:11px;padding:11px 13px;font-size:12.5px;color:#14532d;line-height:1.75">
+      <b>ช่องขวาสุดใช้กับกติกาใหม่ (นับครั้ง) เท่านั้น</b> — เข้าเกณฑ์ตักเตือนต้องครบ <b>ทั้งสองอย่าง</b>: สายครบจำนวนครั้งที่ตั้งไว้ <b>และ</b> นาทีสายรวมในหน้าต่างเกินค่านี้<br>
+      เหตุผล: เดิมนับแต่ครั้ง คนที่สาย 1+1+8 = 10 นาที โดนตักเตือนเท่ากับคนที่สาย 18+20+25+57 = 120 นาที ต่างกัน 12 เท่าแต่โทษเท่ากัน<br>
+      คนที่สายนิดเดียวแต่บ่อยไม่หลุดมือ เพราะยังถูกหักคะแนนทุกครั้ง พอคะแนนตกก็ไม่ได้เบี้ยวินัยอยู่ดี
     </div>
     <div style="margin-top:12px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:11px;padding:11px 13px;font-size:12.5px;color:#78350f;line-height:1.75">
       <b>ทำไมต้องดูคู่กับ “ผ่อนผัน” ของแต่ละกะ</b> — นาทีสายเริ่มนับหลังหมดเวลาผ่อนผัน ถ้าตั้งผ่อนผันไว้ 15 นาที คนที่มาช้า 20 นาทีจะถูกนับ 5 นาที
@@ -25538,7 +25545,9 @@ async function loadDiscRuleSettings(){
     const s = (r && r.settings) || {};
     $('discLateTotal').value  = (s.disc_late_min_total!=null && s.disc_late_min_total!=='') ? s.disc_late_min_total : 260;
     $('discAbsentMin').value  = (s.disc_absent_min!=null && s.disc_absent_min!=='') ? s.disc_absent_min : 1;
-  }catch(e){ $('discLateTotal').value=260; $('discAbsentMin').value=1; }
+    // ★ 10 ธ.ค. 69 — นาทีรวมของกติกาใหม่ (ค่าเริ่มต้น 30 ถ้ายังไม่เคยตั้ง)
+    if($('discLateTotMin')) $('discLateTotMin').value = (s.disc_late_total_min!=null && s.disc_late_total_min!=='') ? s.disc_late_total_min : 30;
+  }catch(e){ $('discLateTotal').value=260; $('discAbsentMin').value=1; if($('discLateTotMin')) $('discLateTotMin').value=30; }
   renderDiscGraceHint();
 }
 // รายการ "ผ่อนผัน" ของแต่ละกะ — ให้เห็นในหน้าเดียวกันว่าค่าไหนคุมการสะสมนาทีสาย
@@ -25554,13 +25563,15 @@ function renderDiscGraceHint(){
 async function saveDiscRuleSettings(){
   const lt = Math.max(1, Number($('discLateTotal').value)||260);
   const am = Math.max(0, Number($('discAbsentMin').value)||0);
+  // ★ 10 ธ.ค. 69 — นาทีรวมของกติกาใหม่ (0 = ปิด นับแต่ครั้ง)
+  const ltm = $('discLateTotMin') ? Math.max(0, Number($('discLateTotMin').value)||0) : null;
   $('discRule_save').disabled = true;
   const rs = await Promise.all([
     post({ action:'hr_settings_save', password:pwd, key:'disc_late_min_total', value:String(lt) }),
     post({ action:'hr_settings_save', password:pwd, key:'disc_absent_min',    value:String(am) }),
-  ]);
+  ].concat(ltm==null ? [] : [ post({ action:'hr_settings_save', password:pwd, key:'disc_late_total_min', value:String(ltm) }) ]));
   $('discRule_save').disabled = false;
-  if(rs.every(r=>r.ok)){ toast('ok','บันทึกเกณฑ์ตักเตือนแล้ว — สายรวม '+lt+' นาที · ขาด '+(am>0?(am+' วัน'):'ไม่ใช้')); renderDiscGraceHint(); }
+  if(rs.every(r=>r.ok)){ toast('ok','บันทึกเกณฑ์ตักเตือนแล้ว — สายรวม '+lt+' นาที · ขาด '+(am>0?(am+' วัน'):'ไม่ใช้')+(ltm!=null?(' · กติกาใหม่ต้องเกิน '+ltm+' นาที'):'')); renderDiscGraceHint(); }
   else toast('err','บันทึกไม่สำเร็จ');
 }
 $('discRule_save') && ($('discRule_save').onclick = saveDiscRuleSettings);
