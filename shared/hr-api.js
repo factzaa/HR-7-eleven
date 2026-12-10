@@ -298,6 +298,7 @@
         case 'hr_report':         return await hrReport(p.filter);
         case 'hr_discipline':     return await hrDiscipline(p.cycle, p.range);
         case 'hr_disc_waive':     return await hrDiscWaive(p);
+        case 'hr_disc_waive_decide': return await hrDiscWaiveDecide(p);
         case 'hr_settings_get':   return await hrSettingsGet();
         case 'hr_settings_save':  return await hrSettingsSave(p.key, p.value);
         case 'hr_mgrset_get':     return await hrMgrTaskSettingsGet();
@@ -2470,8 +2471,18 @@
     const endEff = cyc.end < today ? cyc.end : today;
     const discRules = await loadDisciplineRules();
     // ★ อนุโลมรายคนของรอบนี้ (คีย์ = cycle_start)
-    let waiverBy = {};
-    try { const { data: wv } = await sb().from('discipline_waivers').select('emp_id,reason,waived_by').eq('cycle_start', cyc.start); (wv || []).forEach(w => { waiverBy[w.emp_id] = { reason: w.reason || '', by: w.waived_by || '' }; }); } catch (_e) { /* ยังไม่ได้รัน discipline_waivers.sql */ }
+    // ★ 10 ธ.ค. 69 — อนุโลมมี 2 สถานะแล้ว: ผจก. "ขอ" (pending) · สำนักงาน "อนุมัติ" (approved)
+    //   เฉพาะ approved เท่านั้นที่มีผลกับการ์ด · pending แค่ขึ้นป้ายว่ารออนุมัติ
+    //   select('*') เพราะถ้ายังไม่ได้รัน disc_waiver_request_20261210.sql จะยังไม่มีคอลัมน์ status
+    let waiverBy = {}, waiverReqBy = {};
+    try {
+      const { data: wv } = await sb().from('discipline_waivers').select('*').eq('cycle_start', cyc.start);
+      (wv || []).forEach(w => {
+        const st = String(w.status || 'approved');
+        if (st === 'approved') waiverBy[w.emp_id] = { reason: w.reason || '', by: w.waived_by || w.decided_by || '' };
+        else if (st === 'pending') waiverReqBy[w.emp_id] = { reason: w.reason || '', by: w.requested_by || '', at: w.requested_at || null };
+      });
+    } catch (_e) { /* ยังไม่ได้รัน discipline_waivers.sql */ }
     const [empsR, attR, holR, lvR, schR, shDVR] = await Promise.all([
       sb().from('employees').select('emp_id,name,nickname,photo_url,weekly_off,start_date,end_date,branch_id,is_manager').eq('active', true).or('end_date.is.null,end_date.gte.' + today),   // ★ ตัดคนที่สิ้นสุดการทำงานแล้ว (end_date < วันนี้) ออกจากบอร์ดวินัย
       fetchPaged(() => sb().from('attendance').select('emp_id,work_date,check_in,check_out,late_min,ot_hours,shift_id,early_out_min,day_value' + _LEG).gte('work_date', cyc.start).lte('work_date', endEff).order('id')).then(d => ({ data: d })),
@@ -2722,6 +2733,7 @@
         else { obsSince = String(_docAt).slice(0, 10); if (!_infrDates.some(d => d > obsSince)) { observing = true; obsState = 'watching'; } }  // ปิดแล้ว ยังไม่ผิดใหม่ → สังเกต
       }
       const _waiver = waiverBy[e.emp_id] || null;   // ★ อนุโลมรอบนี้ → ไม่เร่งดำเนินการ
+      const _waiveReq = waiverReqBy[e.emp_id] || null;   // ★ ผจก. ขอไว้ รอสำนักงานอนุมัติ
       const need = (_waiver ? null : ((breach && !nearTermination && !observing) ? cumNext : null));
       const ladder = [
         { type: 'verbal', label: ACT_LABEL.verbal, done: verbalDone },
@@ -2822,6 +2834,11 @@
         waived: !!_waiver,                                      // ★ อนุโลมรอบนี้
         waive_reason: _waiver ? _waiver.reason : '',
         waive_by: _waiver ? _waiver.by : '',
+        // ★ 10 ธ.ค. 69 — ผจก. ขออนุโลมไว้ รอสำนักงานตัดสิน (ยังไม่มีผลกับสถานะ)
+        waive_req: !!_waiveReq,
+        waive_req_reason: _waiveReq ? _waiveReq.reason : '',
+        waive_req_by: _waiveReq ? _waiveReq.by : '',
+        waive_req_at: _waiveReq ? _waiveReq.at : null,
         // ★ 21 ก.ย. 69 — อนุโลมแล้วต้องหลุดสถานะจริง ไม่ใช่แค่ติดป้ายเพิ่ม
         //   เดิม: waived ทำแค่ need = null (ไม่เร่งให้ดำเนินการ)
         //   แต่ band_label/band_color ยังเป็นแถบสีส้ม "ตักเตือนด้วยวาจา" เหมือนเดิม
@@ -2837,21 +2854,86 @@
     return { ok: true, employees: out, cycle: cyc, start_score: sc.start_score, bands: sc.bands || [] };
   }
   // ★ อนุโลม/ยกเลิกอนุโลม วินัยรายคน (เฉพาะรอบ) — waived=true ตั้ง, false ยกเลิก
+  // ★ 10 ธ.ค. 69 — แยกสิทธิ์: ผจก. "ขออนุโลม" (pending) · สำนักงาน "อนุโลม" ได้ทันที (approved)
+  //   ผจก. ขอได้เฉพาะพนักงานสาขาตัวเอง และยกเลิกได้เฉพาะคำขอที่ยังไม่ถูกตัดสิน
   async function hrDiscWaive(p) {
     p = p || {};
     if (!p.emp_id) return { ok: false, error: 'ไม่ระบุพนักงาน' };
+    const me = await _scActor(p.auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
+    const isMgr = me.role === 'mgr';
+    if (isMgr) {
+      const bad = await _scAssertOwnEmp(me, String(p.emp_id));
+      if (bad) return { ok: false, error: 'พนักงานคนนี้ไม่ได้ประจำสาขาคุณ' };
+    }
     const cyc = (p.range && p.range.start && p.range.end) ? { start: p.range.start } : cycleRange(cycleBack(p.cycle));
+    const nowIso = new Date().toISOString();
+
+    // ── ยกเลิก
     if (p.waived === false) {
-      const { error } = await sb().from('discipline_waivers').delete().eq('emp_id', String(p.emp_id)).eq('cycle_start', cyc.start);
+      if (isMgr) {
+        const { data: cur } = await sb().from('discipline_waivers').select('*')
+          .eq('emp_id', String(p.emp_id)).eq('cycle_start', cyc.start).maybeSingle();
+        if (!cur) return { ok: false, error: 'ไม่พบรายการอนุโลมของรอบนี้' };
+        if (String(cur.status || 'approved') !== 'pending')
+          return { ok: false, error: 'รายการนี้สำนักงานตัดสินแล้ว — ยกเลิกเองไม่ได้ ให้แจ้งสำนักงาน' };
+      }
+      const { error } = await sb().from('discipline_waivers').delete()
+        .eq('emp_id', String(p.emp_id)).eq('cycle_start', cyc.start);
       if (error) return { ok: false, error: error.message };
-      await logAct('ยกเลิกอนุโลมวินัย', p.emp_id, 'รอบ ' + cyc.start);
+      await logAct(isMgr ? 'ยกเลิกคำขออนุโลม' : 'ยกเลิกอนุโลมวินัย', p.emp_id, 'รอบ ' + cyc.start, me.name);
       return { ok: true, waived: false };
     }
+
+    // ── ขอ / อนุโลม
     if (!p.reason || !String(p.reason).trim()) return { ok: false, error: 'ต้องระบุเหตุผลการอนุโลม' };
-    const { error } = await sb().from('discipline_waivers').upsert({ emp_id: String(p.emp_id), cycle_start: cyc.start, reason: String(p.reason).trim(), waived_by: p.by || 'สำนักงาน (HR)' }, { onConflict: 'emp_id,cycle_start' });
+    const reason = String(p.reason).trim().slice(0, 500);
+    const row = isMgr
+      ? { emp_id: String(p.emp_id), cycle_start: cyc.start, reason, status: 'pending',
+          requested_by: me.name, requested_at: nowIso, waived_by: null,
+          decided_by: null, decided_at: null, decline_reason: null }
+      : { emp_id: String(p.emp_id), cycle_start: cyc.start, reason, status: 'approved',
+          waived_by: me.name, decided_by: me.name, decided_at: nowIso, decline_reason: null };
+    let { error } = await sb().from('discipline_waivers').upsert(row, { onConflict: 'emp_id,cycle_start' });
+    if (error && /column .* does not exist|status/i.test(String(error.message || ''))) {
+      // ยังไม่ได้รัน disc_waiver_request_20261210.sql — ผจก. ขอไม่ได้ แต่สำนักงานยังอนุโลมได้เหมือนเดิม
+      if (isMgr) return { ok: false, error: 'ยังเปิดใช้คำขออนุโลมไม่ได้ — ต้องรัน disc_waiver_request_20261210.sql ก่อน' };
+      const r2 = await sb().from('discipline_waivers').upsert(
+        { emp_id: String(p.emp_id), cycle_start: cyc.start, reason, waived_by: me.name },
+        { onConflict: 'emp_id,cycle_start' });
+      error = r2.error;
+    }
     if (error) return { ok: false, error: error.message + ' (ถ้าเพิ่งเปิดใช้ ต้องรัน discipline_waivers.sql)' };
-    await logAct('อนุโลมวินัย', p.emp_id, 'รอบ ' + cyc.start + ' · ' + String(p.reason).trim());
-    return { ok: true, waived: true };
+    await logAct(isMgr ? 'ขออนุโลมวินัย' : 'อนุโลมวินัย', p.emp_id, 'รอบ ' + cyc.start + ' · ' + reason, me.name);
+    return { ok: true, waived: !isMgr, requested: isMgr };
+  }
+
+  // ★ สำนักงานตัดสินคำขออนุโลมของ ผจก. — อนุมัติ หรือ ไม่อนุมัติพร้อมเหตุผล
+  async function hrDiscWaiveDecide(p) {
+    p = p || {};
+    if (!p.emp_id) return { ok: false, error: 'ไม่ระบุพนักงาน' };
+    const me = await _scActor(p.auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
+    if (me.role === 'mgr') return { ok: false, error: 'เฉพาะสำนักงานเท่านั้นที่อนุมัติคำขออนุโลมได้' };
+    const cyc = (p.range && p.range.start && p.range.end) ? { start: p.range.start } : cycleRange(cycleBack(p.cycle));
+    const approve = p.approve !== false;
+    const why = String(p.decline_reason || '').trim().slice(0, 500);
+    if (!approve && !why) return { ok: false, error: 'กรณีไม่อนุมัติ ต้องระบุเหตุผล' };
+
+    const { data: cur } = await sb().from('discipline_waivers').select('*')
+      .eq('emp_id', String(p.emp_id)).eq('cycle_start', cyc.start).maybeSingle();
+    if (!cur) return { ok: false, error: 'ไม่พบคำขออนุโลมของรอบนี้' };
+    if (String(cur.status || 'approved') !== 'pending') return { ok: false, error: 'คำขอนี้ถูกตัดสินไปแล้ว' };
+
+    const upd = approve
+      ? { status: 'approved', waived_by: me.name, decided_by: me.name, decided_at: new Date().toISOString(), decline_reason: null }
+      : { status: 'declined', decided_by: me.name, decided_at: new Date().toISOString(), decline_reason: why };
+    const { error } = await sb().from('discipline_waivers').update(upd)
+      .eq('emp_id', String(p.emp_id)).eq('cycle_start', cyc.start);
+    if (error) return { ok: false, error: error.message };
+    await logAct(approve ? 'อนุมัติคำขออนุโลม' : 'ไม่อนุมัติคำขออนุโลม', p.emp_id,
+      'รอบ ' + cyc.start + (approve ? '' : ' · ' + why), me.name);
+    return { ok: true, approved: approve };
   }
 
   // ---------- เคสวินัย: บันทึกการดำเนินการ (ตักเตือนวาจา / ลายลักษณ์อักษร / คุยปรับพฤติกรรม) ----------
