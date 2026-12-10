@@ -1978,12 +1978,15 @@
       try {
         const { data } = await sb.from('app_settings').select('key,value').in('key',
           ['disc_count_from', 'disc_late_count', 'disc_late_window_days', 'disc_absent_count',
-           'disc_absent_run_severe', 'disc_sick_backfile_days']);
+           'disc_absent_run_severe', 'disc_sick_backfile_days', 'disc_late_total_min']);
         (data || []).forEach(r => { st[r.key] = r.value; });
       } catch (_e) { }
       const numOf = (k, d) => { const n = parseInt(st[k]); return n > 0 ? n : d; };
       out.count_from        = st.disc_count_from ? String(st.disc_count_from).slice(0, 10) : null;
       out.late_rule         = numOf('disc_late_count', 0);
+      // ★ 10 ธ.ค. 69 — เกณฑ์สายต้องครบทั้ง "ครั้ง" และ "นาทีรวม" (0 = ปิดเงื่อนไขนาที)
+      //   พนักงานต้องเห็นเกณฑ์ชุดเดียวกับที่ระบบใช้จริง ไม่งั้นเปิดแอปมาเห็นตัวเลขไม่ตรงกับที่ ผจก. บอก
+      out.late_total_min    = (() => { const n = parseInt(st.disc_late_total_min); return isFinite(n) && n >= 0 ? n : 30; })();
       out.late_window_days  = Math.max(1, numOf('disc_late_window_days', 30));
       out.absent_rule       = Math.max(1, numOf('disc_absent_count', 1));
       out.absent_run_severe = Math.max(2, numOf('disc_absent_run_severe', 3));
@@ -2045,7 +2048,9 @@
           let d = new Date(l.start_date + 'T00:00:00Z'), z = new Date((l.end_date || l.start_date) + 'T00:00:00Z');
           for (let i = 0; i < 200 && d <= z; i++) { lv.add(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 86400000); }
         });
-        out.roll_late_dates = ((rAtt.data) || []).filter(a => a.check_in && a.late_min > 0).map(a => a.work_date).sort();
+        const _rlRows = ((rAtt.data) || []).filter(a => a.check_in && a.late_min > 0);
+        out.roll_late_dates = _rlRows.map(a => a.work_date).sort();
+        out.roll_late_min = _rlRows.reduce((s, a) => s + (Number(a.late_min) || 0), 0);   // ★ นาทีสายรวมในหน้าต่าง
         out.roll_absent_dates = ((rSch.data) || []).filter(s =>
           s.shift_id && s.work_date < today && String(s.note || '') !== 'เพิ่มเข้ากะเฉพาะกิจ'
           && !wk.has(s.work_date) && !lv.has(s.work_date)).map(s => s.work_date).sort();
@@ -2058,7 +2063,10 @@
           cur = (gap === 1) ? cur + 1 : 1; if (cur > best) best = cur; prev = d;
         });
         out.absent_run = best;
-        out.would_open = (out.roll_late >= out.late_rule) || (out.roll_absent >= out.absent_rule);
+        // ★ 10 ธ.ค. 69 — เกณฑ์สายต้องครบทั้งจำนวนครั้งและนาทีรวม ให้ตรงกับฝั่ง hr-api (hrDiscipline)
+        const _hitL = out.late_rule > 0 && out.roll_late >= out.late_rule
+                      && (out.late_total_min <= 0 || out.roll_late_min > out.late_total_min);
+        out.would_open = _hitL || (out.roll_absent >= out.absent_rule);
         out.severe = best >= out.absent_run_severe;
       }
       out.ok = true;
