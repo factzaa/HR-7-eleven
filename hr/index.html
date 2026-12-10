@@ -25716,13 +25716,22 @@ async function loadScore(){
   const r = await post({ action:'hr_score_get', password:pwd, cycle:$('sc_cycle').value });
   if(!r.ok){ $('sc_body').innerHTML='<div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div>'; return; }
   SCORE=r;
-  $('sc_cycleinfo').textContent = r.cycle.start+' ถึง '+r.cycle.end;
+  // ★ 10 ธ.ค. 69 — บอกให้ชัดว่า "หักสาย/ขาด" นับจากวันไหน · เดิมคะแนนนับทั้งรอบ 21–20
+  //   แต่หน้าวินัยนับจาก disc_count_from → สองหน้าเลขไม่ตรงกันจนผู้จัดการสับสน ตอนนี้ตรงกันแล้ว
+  $('sc_cycleinfo').textContent = r.cycle.start+' ถึง '+r.cycle.end + (r.count_from ? ' · หักสาย/ขาด นับจาก '+beDate(r.count_from) : '');
   $('sc_startinfo').textContent = r.start_score;
   $('sc_legend').innerHTML = (r.bands||[]).slice().sort((a,b)=>b.min_score-a.min_score).map(b=>
     `<span class="pill" style="background:${esc(b.color)};color:#fff;font-weight:600">${b.min_score}–${b.max_score}: ${esc(b.label)}${b.bonus_amount?(' · ฿'+b.bonus_amount):''}</span>`).join('');
   const scEmps=(r.employees||[]).filter(e=>!e.ended);   // ★ ซ่อนคนที่สิ้นสุดการทำงานแล้ว
   if(!scEmps.length){ $('sc_body').innerHTML='<div class="empty">ยังไม่มีพนักงาน</div>'; return; }
-  $('sc_body').innerHTML = `<div class="card only-desktop"><div class="tablewrap"><table>
+  // ★ 10 ธ.ค. 69 — แถบอธิบายวันเริ่มนับ (ขึ้นเฉพาะรอบที่วันเริ่มนับตกอยู่กลางรอบ)
+  const _cfNote = r.count_from
+    ? `<div style="background:#eff6ff;border:1.5px solid #bfdbfe;color:#1e3a8a;border-radius:11px;padding:9px 13px;margin-bottom:12px;font-size:13px;line-height:1.5">
+        <b>รอบนี้หักคะแนนสาย/ขาด เฉพาะตั้งแต่ ${esc(beDate(r.count_from))}</b> — วันเริ่มใช้กติกาวินัยใหม่ ตรงกับหน้า “วินัย” แล้ว ไม่ใช่ทั้งรอบ ${esc(r.cycle.start)}–${esc(r.cycle.end)}
+        <div style="color:#1d4ed8;margin-top:3px">เหตุการณ์ที่สำนักงานกรอกเอง (ตัดคะแนนรายกรณี) ยังนับทั้งรอบตามปกติ · วันทำงาน/เบี้ยขยัน ก็ยังนับทั้งรอบ</div>
+      </div>`
+    : '';
+  $('sc_body').innerHTML = _cfNote + `<div class="card only-desktop"><div class="tablewrap"><table>
     <thead><tr><th>พนักงาน</th><th>คะแนน</th><th>ผล</th><th>เคสพิจารณา</th><th>โบนัส</th><th>หักรวม</th><th></th></tr></thead>
     <tbody>${scEmps.map(e=>`<tr>
       <td><div class="name-cell">${e.photo_url?`<div class="thumb"><img src="${esc(e.photo_url)}"></div>`:`<div class="thumb">${esc(pickInitial(e.nickname||e.emp_name))}</div>`}<div class="ntext"><span class="nm">${esc(e.nickname||e.emp_name)}</span><span class="nick">${esc(e.emp_id)}</span></div></div></td>
