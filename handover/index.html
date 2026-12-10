@@ -700,7 +700,11 @@ async function annFillMine(annId){
   h+='<div style="height:1px;background:#bae6fd;margin:9px 0"></div>';
   if(s.started){
     h+='<div style="font-size:11.5px;color:#64748b;margin-bottom:2px">นับตามกติกาใหม่ ตั้งแต่ '+th(s.count_from)+' — ใช้ตัดสินว่าจะเปิดวาระวินัยไหม</div>';
-    h+=row('มาสาย (ใน '+s.late_window_days+' วันล่าสุด)', s.roll_late+' / '+s.late_rule+' ครั้ง', s.roll_late>=s.late_rule?'#b91c1c':'#0f172a');
+    // ★ 10 ธ.ค. 69 — เกณฑ์สายต้องครบทั้งจำนวนครั้งและนาทีรวม · โชว์ทั้งสองค่าให้พนักงานเห็นว่าขาดอะไรอยู่
+    const _hitL = s.late_rule>0 && s.roll_late>=s.late_rule && (!(s.late_total_min>0) || s.roll_late_min>s.late_total_min);
+    h+=row('มาสาย (ใน '+s.late_window_days+' วันล่าสุด)',
+           s.roll_late+' / '+s.late_rule+' ครั้ง'+((s.late_total_min>0)?(' · รวม '+(s.roll_late_min||0)+' / เกิน '+s.late_total_min+' นาที'):''),
+           _hitL?'#b91c1c':'#0f172a');
     h+=row('ขาดงานโดยไม่ยื่นลา', s.roll_absent+' / '+s.absent_rule+' วัน', s.roll_absent>=s.absent_rule?'#b91c1c':'#0f172a');
     if(s.absent_run>=2) h+=row('ขาดติดกันยาวสุด', s.absent_run+' วัน', s.severe?'#7f1d1d':'#c2410c');
     const okNow = !s.would_open;
