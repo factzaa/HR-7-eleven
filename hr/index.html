@@ -6295,30 +6295,6 @@ function renderDiscipline(){
     return `<span class="pill" style="background:${sv[0]};color:${sv[1]};font-weight:700">ต้อง${esc(x.action_needed_label)}${esc(suffix)}</span>`;
   };
 
-  $('d_body').innerHTML = `
-    ${alertBar}
-    <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap">${summary}</div>
-    <div class="card only-desktop"><div class="tablewrap"><table>
-      <thead><tr><th>คะแนน</th><th>ระดับ</th><th>พนักงาน</th><th>สาย</th><th>นาทีรวม</th><th>ขาด</th><th>มาทำงาน</th><th>ออกก่อน</th><th>OT</th><th>ดำเนินการ</th><th></th></tr></thead>
-      <tbody>${e.map(x=>`
-        <tr${x.action_status==='pending'?' style="background:#fff7ed"':''}>
-          <td class="mono" style="font-weight:800;font-size:15px;color:${esc(x.band_color||'#475569')}">${x.score!=null?x.score:'—'}</td>
-          <td><span class="lvl-pill" style="background:${esc(x.band_color||'#64748b')}"><span class="lvl-dot"></span> ${esc(x.band_label||'ปกติ')}</span></td>
-          <td><div class="name-cell">${x.photo_url?`<div class="thumb"><img src="${esc(x.photo_url)}"></div>`:`<div class="thumb">${esc(pickInitial(x.emp_name))}</div>`}<div class="ntext"><span class="nm">${esc(x.emp_name)}</span><span class="nick">${esc(x.emp_id)}${x.actions_count?(' · '+x.actions_count+' ครั้ง'):''}</span></div></div></td>
-          <td class="mono">${x.late_count}</td>
-          <td class="mono">${x.late_total}</td>
-          <td class="mono">${x.absent>0?'<span style="color:var(--red)">'+x.absent+'</span>':'0'}/${x.days_should}</td>
-          <td class="mono">${x.days_worked}</td>
-          <td class="mono">${x.early_out_count>0?'<span style="color:'+(x.early_out_warn?'var(--red);font-weight:700':'#b45309')+'" title="รวม '+(x.early_out_hours||0)+' ชม.">'+x.early_out_count+(x.early_out_warn?' <svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>':'')+'</span>':'0'}</td>
-          <td class="mono">${fmtOT(x.ot_hours)}</td>
-          <td>${actPill(x)}${urgPill(x)?('<div style="margin-top:3px">'+urgPill(x)+'</div>'):''}</td>
-          <td class="rowact" style="white-space:nowrap">
-            <button class="btn btn-sec btn-sm" data-dact="${esc(x.emp_id)}">＋ บันทึกดำเนินการ</button>
-            ${true?`<button class="btn ${x.action_needed==='warning'?'btn-warn':'btn-sec'} btn-sm" data-warn="${esc(x.emp_id)}" title="${x.action_needed==='warning'?'คะแนนเข้าเกณฑ์ออกใบเตือน':'ออกใบเตือนกรณีความผิดร้ายแรง (ไม่ต้องรอคะแนน)'}"><svg class="ei" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg> ออกใบเตือน</button>`:''}
-            ${_wvHTML(x)}
-            <button class="btn btn-sec btn-sm" data-dtl="${esc(x.emp_id)}">ไทม์ไลน์</button>
-          </td>
-        </tr>`).join('')}</tbody></table></div></div>`;
   // ★ 10 ธ.ค. 69 — การ์ดวินัยแบบใหม่ (ใช้ร่วมกันทั้งสำนักงานและ ผจก. · ออกแบบจากมือถือก่อน)
   //   ปัญหาเดิม: ขั้น 3 "ให้เซ็นปิดงาน" ซ่อนอยู่ในปุ่มเล็ก ผจก. จึงเข้าใจว่าส่งให้พนักงานกดรับทราบแล้วจบ
   //   ของใหม่: แถบ 3 ขั้นอยู่บนการ์ด · เหตุผลรายวันอยู่บนการ์ด · ปุ่มเขียนเป็นประโยคมีชื่อคน
@@ -6366,6 +6342,30 @@ function renderDiscipline(){
     return (x.action_status==='pending')
       ? `<button data-waive="${esc(x.emp_id)}" style="color:#6d28d9;border-color:#ddd6fe">${MGR_MODE?'ขออนุโลม':'อนุโลม'}</button>` : '';
   };
+  $('d_body').innerHTML = `
+    ${alertBar}
+    <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap">${summary}</div>
+    <div class="card only-desktop"><div class="tablewrap"><table>
+      <thead><tr><th>คะแนน</th><th>ระดับ</th><th>พนักงาน</th><th>สาย</th><th>นาทีรวม</th><th>ขาด</th><th>มาทำงาน</th><th>ออกก่อน</th><th>OT</th><th>ดำเนินการ</th><th></th></tr></thead>
+      <tbody>${e.map(x=>`
+        <tr${x.action_status==='pending'?' style="background:#fff7ed"':''}>
+          <td class="mono" style="font-weight:800;font-size:15px;color:${esc(x.band_color||'#475569')}">${x.score!=null?x.score:'—'}</td>
+          <td><span class="lvl-pill" style="background:${esc(x.band_color||'#64748b')}"><span class="lvl-dot"></span> ${esc(x.band_label||'ปกติ')}</span></td>
+          <td><div class="name-cell">${x.photo_url?`<div class="thumb"><img src="${esc(x.photo_url)}"></div>`:`<div class="thumb">${esc(pickInitial(x.emp_name))}</div>`}<div class="ntext"><span class="nm">${esc(x.emp_name)}</span><span class="nick">${esc(x.emp_id)}${x.actions_count?(' · '+x.actions_count+' ครั้ง'):''}</span></div></div></td>
+          <td class="mono">${x.late_count}</td>
+          <td class="mono">${x.late_total}</td>
+          <td class="mono">${x.absent>0?'<span style="color:var(--red)">'+x.absent+'</span>':'0'}/${x.days_should}</td>
+          <td class="mono">${x.days_worked}</td>
+          <td class="mono">${x.early_out_count>0?'<span style="color:'+(x.early_out_warn?'var(--red);font-weight:700':'#b45309')+'" title="รวม '+(x.early_out_hours||0)+' ชม.">'+x.early_out_count+(x.early_out_warn?' <svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>':'')+'</span>':'0'}</td>
+          <td class="mono">${fmtOT(x.ot_hours)}</td>
+          <td>${actPill(x)}${urgPill(x)?('<div style="margin-top:3px">'+urgPill(x)+'</div>'):''}</td>
+          <td class="rowact" style="white-space:nowrap">
+            <button class="btn btn-sec btn-sm" data-dact="${esc(x.emp_id)}">＋ บันทึกดำเนินการ</button>
+            ${true?`<button class="btn ${x.action_needed==='warning'?'btn-warn':'btn-sec'} btn-sm" data-warn="${esc(x.emp_id)}" title="${x.action_needed==='warning'?'คะแนนเข้าเกณฑ์ออกใบเตือน':'ออกใบเตือนกรณีความผิดร้ายแรง (ไม่ต้องรอคะแนน)'}"><svg class="ei" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg> ออกใบเตือน</button>`:''}
+            ${_wvHTML(x)}
+            <button class="btn btn-sec btn-sm" data-dtl="${esc(x.emp_id)}">ไทม์ไลน์</button>
+          </td>
+        </tr>`).join('')}</tbody></table></div></div>`;
   const _dcard = x => {
     const thumb = x.photo_url?`<div class="thumb"><img src="${esc(x.photo_url)}"></div>`:`<div class="thumb">${esc(pickInitial(x.emp_name))}</div>`;
     const step = _stepOf(x);
