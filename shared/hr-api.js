@@ -2598,6 +2598,12 @@
     // ============================================================
     const countFrom = await getSettingStr('disc_count_from', '');
     const lateCntRule = await getSettingNum('disc_late_count', 0);
+    // ★ 10 ธ.ค. 69 — เงื่อนไขที่สองของเกณฑ์สาย: ต้อง "ครบจำนวนครั้ง" และ "รวมนาทีเกินค่านี้" ทั้งคู่
+    //   เดิมนับแต่ครั้ง ไม่สนหนักเบา → ไอติม สาย 1+1+8 = 10 นาที โดนวาจาเท่ากับ เกศ 18+20+25+57 = 120 นาที
+    //   ต่างกัน 12 เท่าแต่โทษเท่ากัน พนักงานจับได้ทันทีว่าไม่แฟร์ แล้วทั้งระบบวินัยเสียความน่าเชื่อถือ
+    //   นาทีที่นับคือนาทีหลังหมดเวลาผ่อนผันของกะแล้ว (M/A/N 15 นาที · MNG/D 30 นาที)
+    //   0 = ปิดเงื่อนไขนี้ (กลับไปนับแต่ครั้งเหมือนเดิม) · ค่าเริ่มต้น 30 นาที
+    const lateTotMinRule = await getSettingNum('disc_late_total_min', 30);
     const lateWinDays = Math.max(1, await getSettingNum('disc_late_window_days', 30));
     const absCntRule  = Math.max(1, await getSettingNum('disc_absent_count', 1));
     const absRunSevere = Math.max(2, await getSettingNum('disc_absent_run_severe', 3));
@@ -2609,7 +2615,7 @@
       const s = d.toISOString().slice(0, 10);
       return (countFrom && countFrom > s) ? countFrom : s;
     })();
-    const rollLate = {}, rollAbs = {};
+    const rollLate = {}, rollAbs = {}, rollLateMin = {};   // ★ rollLateMin = นาทีสายรวมในหน้าต่าง (ใช้กับเกณฑ์นาทีรวม)
     if (NEWRULE) {
       try {
         const [rAtt, rSch, rLv] = await Promise.all([
@@ -2626,6 +2632,7 @@
         (rAtt || []).forEach(a => {
           if (!a.check_in || !(a.late_min > 0)) return;
           (rollLate[a.emp_id] || (rollLate[a.emp_id] = [])).push(a.work_date);
+          rollLateMin[a.emp_id] = (rollLateMin[a.emp_id] || 0) + (Number(a.late_min) || 0);
         });
         (rSch || []).forEach(s => {
           if (!s.shift_id || !(s.work_date < today)) return;              // วันนี้กะยังไม่จบ
@@ -2690,7 +2697,9 @@
       const _rl = (NEWRULE ? (rollLate[e.emp_id] || []) : []);
       const _ra = (NEWRULE ? (rollAbs[e.emp_id] || []) : []);
       const _run = NEWRULE ? _maxRun(_ra) : { n: 0, at: null };
-      const _hitLate   = NEWRULE ? (_rl.length >= lateCntRule)
+      // ★ 10 ธ.ค. 69 — กติกาใหม่ต้องครบทั้ง "จำนวนครั้ง" และ "นาทีรวมในหน้าต่าง" (ดูคำอธิบายที่ lateTotMinRule)
+      const _rlMin = NEWRULE ? (rollLateMin[e.emp_id] || 0) : 0;
+      const _hitLate   = NEWRULE ? (_rl.length >= lateCntRule && (lateTotMinRule <= 0 || _rlMin > lateTotMinRule))
                                  : (lateMinTotal > 0 && (e.late_total || 0) >= lateMinTotal);
       const _hitAbsent = NEWRULE ? (_ra.length >= absCntRule)
                                  : (absentMinD > 0 && (e.absent || 0) >= absentMinD);
@@ -2771,7 +2780,7 @@
         // เหตุที่เข้าเกณฑ์ — บอกให้ชัดว่าติดเพราะอะไร ไม่ต้องเดา
         breach_late: _hitLate, breach_absent: _hitAbsent,
         breach_why: NEWRULE
-          ? [ _hitLate ? ('มาสาย ' + _rl.length + ' ครั้งใน ' + lateWinDays + ' วัน (เกณฑ์ ' + lateCntRule + ')') : '',
+          ? [ _hitLate ? ('มาสาย ' + _rl.length + ' ครั้งใน ' + lateWinDays + ' วัน รวม ' + _rlMin + ' นาที (เกณฑ์ ' + lateCntRule + ' ครั้ง' + (lateTotMinRule > 0 ? (' และเกิน ' + lateTotMinRule + ' นาที') : '') + ')') : '',
               _hitAbsent ? ('ขาดงานไม่ยื่นลา ' + _ra.length + ' วัน (เกณฑ์ ' + absCntRule + ')') : '',
               _severeRun ? ('★ ขาดติดกัน ' + _run.n + ' วัน ตั้งแต่ ' + _run.at + ' — เข้าข่ายละทิ้งหน้าที่') : '' ].filter(Boolean).join(' · ')
           : [ _hitLate ? ('สายรวม ' + (e.late_total||0) + ' นาที (เกณฑ์ ' + lateMinTotal + ')') : '',
@@ -2782,7 +2791,8 @@
         rule_count_from: countFrom || null,
         rule_late_count: lateCntRule, rule_late_window_days: lateWinDays,
         rule_absent_count: absCntRule, rule_absent_run_severe: absRunSevere,
-        roll_late_count: _rl.length, roll_late_dates: _rl,
+        roll_late_count: _rl.length, roll_late_dates: _rl, roll_late_min: _rlMin,
+        rule_late_total_min: lateTotMinRule,
         roll_absent_count: _ra.length, roll_absent_dates: _ra,
         absent_run: _run.n, absent_run_from: _run.at, severe_run: _severeRun,
         breach_since: _breachSince,
@@ -2869,6 +2879,7 @@
     //   ตารางวินัยเอาไปแยกให้เห็นว่า "ที่นับจริง" กับ "ทั้งรอบ" ต่างกันแค่ไหน
     //   เดิมคอลัมน์โชว์ทั้งรอบอย่างเดียว (เจน 727 นาที) ทั้งที่ระบบตัดสินจากแค่ 68 นาที → อ่านแล้วเข้าใจผิด
     const rulesNow = { new_rule: NEWRULE, count_from: countFrom || '', roll_from: NEWRULE ? rollFrom : '', late_cnt: lateCntRule,
+      late_total_min: lateTotMinRule,
       late_window_days: lateWinDays, absent_cnt: absCntRule, absent_run_severe: absRunSevere, due_days: caseDueDays };
     return { ok: true, employees: out, cycle: cyc, start_score: sc.start_score, bands: sc.bands || [], rules_now: rulesNow };
   }
@@ -4842,6 +4853,8 @@
     //     เพราะเบี้ยเป็นรายรอบ ความผิดของรอบก่อนตัดเบี้ยรอบก่อนไปแล้ว ไม่ควรโดนตัดซ้ำอีกรอบ
     const discLateCnt = await getSettingNum('disc_late_count', 0);
     const discAbsCnt  = await getSettingNum('disc_absent_count', 0);
+    // ★ 10 ธ.ค. 69 — ต้องเกินนาทีรวมด้วย ให้ตรงกับเกณฑ์ตักเตือนหน้าวินัย (0 = ปิด)
+    const discLateTot = await getSettingNum('disc_late_total_min', 30);
     const [cfgR, rulesR, bandsR, empsR, attR, schR, lvR, evR, shR] = await Promise.all([
       sb().from('score_config').select('*').eq('id', 1).maybeSingle(),
       sb().from('score_rules').select('*').order('sort'),
@@ -4940,11 +4953,11 @@
       if (score < 0) score = 0;
       const band = bandFor(score);
       // ★ 10 ธ.ค. 69 — ตัดเบี้ยวินัยถ้าเข้าเกณฑ์ตักเตือนในรอบ (ดูคำอธิบายหัวฟังก์ชัน)
-      const _bLate = discLateCnt > 0 && late_count >= discLateCnt;
+      const _bLate = discLateCnt > 0 && late_count >= discLateCnt && (discLateTot <= 0 || late_total > discLateTot);
       const _bAbs  = discAbsCnt  > 0 && absDays.length >= discAbsCnt;
       const discBreach = _bLate || _bAbs;
       const bonusCutWhy = discBreach
-        ? [ _bLate ? ('มาสาย ' + late_count + ' ครั้ง (เกณฑ์ ' + discLateCnt + ')') : '',
+        ? [ _bLate ? ('มาสาย ' + late_count + ' ครั้ง รวม ' + late_total + ' นาที (เกณฑ์ ' + discLateCnt + ' ครั้ง' + (discLateTot > 0 ? (' และเกิน ' + discLateTot + ' นาที') : '') + ')') : '',
             _bAbs  ? ('ขาดไม่ยื่นลา ' + absDays.length + ' วัน (เกณฑ์ ' + discAbsCnt + ')') : '' ].filter(Boolean).join(' · ')
         : '';
       return {
