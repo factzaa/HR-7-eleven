@@ -759,6 +759,8 @@
 .dq-more summary::before{content:'▸  '}
 .dq-more[open] summary::before{content:'▾  '}
 .dq-cut{margin:7px 0 0;padding-top:7px;border-top:1px dashed var(--line,#e4e9ee);font-size:11px;color:var(--muted,#6b7580);line-height:1.5}
+/* ป้าย "ไม่ได้เบี้ยวินัยรอบนี้" บนแถบระดับของการ์ด */
+.dq-cutb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:10.5px;font-weight:800;vertical-align:middle}
 .dq-steps{display:flex;margin:12px 0 0;align-items:flex-start}
 .dq-st{flex:1;text-align:center;position:relative}
 .dq-st .bead{width:23px;height:23px;border-radius:50%;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#e4eae7;color:#8a978f;position:relative;z-index:2}
@@ -6232,7 +6234,14 @@ function renderDiscipline(){
     + ((x.action_status==='pending'||x.action_status==='need_termination')?1000:0)
     + Math.min(999, Number(x.case_age_days)||0);
   e = e.slice().sort((a,b)=> _urg(b)-_urg(a) || (Number(a.score)||0)-(Number(b.score)||0));
-  $('d_cycleinfo').textContent = beDate(DISC.cycle.startStr) + ' ถึง ' + beDate(DISC.cycle.endStr) + ' · ระดับตัดสินจาก "คะแนนวินัย"';
+  // ★ 10 ธ.ค. 69 — เดิมเขียนว่า "ระดับตัดสินจากคะแนนวินัย" ซึ่งไม่จริงแล้ว
+  //   การเข้าเกณฑ์ตักเตือนตัดสินจากเกณฑ์ สาย/ขาด ไม่ได้ใช้คะแนนเลย · คะแนนใช้ตัดสินแค่เบี้ยวินัย
+  //   ข้อความเดิมทำให้เข้าใจว่าหน้าวินัยกับหน้าคะแนนต้องตรงกัน แล้วงงเวลามันไม่ตรง
+  $('d_cycleinfo').innerHTML = esc(beDate(DISC.cycle.startStr)) + ' ถึง ' + esc(beDate(DISC.cycle.endStr))
+    + ((DISC.rules_now && DISC.rules_now.new_rule && DISC.rules_now.roll_from)
+        ? ' · เข้าเกณฑ์ตักเตือน ตัดสินจาก <b>สาย ' + (DISC.rules_now.late_cnt||3) + ' ครั้ง / ขาดไม่ยื่นลา ' + (DISC.rules_now.absent_cnt||1)
+          + ' วัน</b> นับตั้งแต่ ' + esc(beDate(DISC.rules_now.roll_from)) + ' (ไม่ได้ตัดสินจากคะแนน · คะแนนใช้ตัดสินเบี้ยวินัยอย่างเดียว)'
+        : ' · ระดับตัดสินจากเกณฑ์ สาย/ขาด (คะแนนใช้ตัดสินเบี้ยวินัย)');
 
   // สรุปหัวตาราง: ต้องดำเนินการกี่คน / ค้างรับทราบกี่คน
   const todo = e.filter(x=>x.action_status==='pending' || x.action_status==='need_termination');
@@ -6314,6 +6323,20 @@ function renderDiscipline(){
   const _SHN  = { M:'กะเช้า', A:'กะบ่าย', N:'กะดึก', D:'Delivery', D1:'Delivery 1', D2:'Delivery 2', MNG:'กะ ผจก.' };
   const _shLbl = (id,st) => (_SHN[id] || ('กะ '+(id||'-'))) + (st?(' '+st):'');
   const _nick = x => x.nickname || x.emp_name || x.emp_id;
+  // ★ 10 ธ.ค. 69 — คอลัมน์ สาย/นาทีรวม/ขาด: โชว์ "ที่นับเข้าเกณฑ์" เป็นตัวหลัก และ "ทั้งรอบ" ในวงเล็บ
+  //   เดิมโชว์ทั้งรอบอย่างเดียว เช่น เจน สาย 9 / 727 นาที ทั้งที่ระบบตัดสินจากแค่ 3 ครั้ง / 68 นาที
+  //   ผู้จัดการอ่านแล้วนึกว่าหนักกว่าความจริง และหาไม่เจอว่าตัวเลขไหนทำให้เข้าเกณฑ์
+  const _RF = _RN.roll_from || '';
+  const _cnt2 = (x, kind) => {
+    const full = kind === 'late' ? (x.late_count || 0) : kind === 'min' ? (x.late_total || 0) : (x.absent || 0);
+    const red  = v => (v > 0 && kind !== 'min') ? `<span style="color:var(--red)">${v}</span>` : String(v);
+    if (!_RN.new_rule || !_RF) return red(full);
+    const cut = kind === 'late' ? (x.roll_late_count || 0)
+              : kind === 'abs'  ? (x.roll_absent_count || 0)
+              : (x.late_items || []).filter(i => String(i.d || '') >= _RF).reduce((s, i) => s + (Number(i.m) || 0), 0);
+    if (cut === full) return red(full);
+    return red(cut) + ` <span style="color:var(--muted);font-weight:400" title="ทั้งรอบ">(${full})</span>`;
+  };
   // ขั้นที่ค้าง: 0=ยังไม่ออกใบ · 1=รอพนักงานกดรับทราบ · 2=รอเซ็นปิดงาน · 3=จบแล้ว
   const _stepOf = x => {
     if(x.last_action_id==null) return 0;
@@ -6361,15 +6384,15 @@ function renderDiscipline(){
     ${alertBar}
     <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap">${summary}</div>
     <div class="card only-desktop"><div class="tablewrap"><table>
-      <thead><tr><th>คะแนน</th><th>ระดับ</th><th>พนักงาน</th><th>สาย</th><th>นาทีรวม</th><th>ขาด</th><th>มาทำงาน</th><th>ออกก่อน</th><th>OT</th><th>ดำเนินการ</th><th></th></tr></thead>
+      <thead><tr><th>คะแนน</th><th>ระดับ</th><th>พนักงาน</th><th title="ตัวเลขหน้า = ที่นับเข้าเกณฑ์ · ในวงเล็บ = ทั้งรอบ">สาย</th><th title="ตัวเลขหน้า = ที่นับเข้าเกณฑ์ · ในวงเล็บ = ทั้งรอบ">นาทีรวม</th><th title="ตัวเลขหน้า = ที่นับเข้าเกณฑ์ · ในวงเล็บ = ทั้งรอบ">ขาด</th><th>มาทำงาน</th><th>ออกก่อน</th><th>OT</th><th>ดำเนินการ</th><th></th></tr></thead>
       <tbody>${e.map(x=>`
         <tr${x.action_status==='pending'?' style="background:#fff7ed"':''}>
           <td class="mono" style="font-weight:800;font-size:15px;color:${esc(x.band_color||'#475569')}">${x.score!=null?x.score:'—'}</td>
           <td><span class="lvl-pill" style="background:${esc(x.band_color||'#64748b')}"><span class="lvl-dot"></span> ${esc(x.band_label||'ปกติ')}</span></td>
           <td><div class="name-cell">${x.photo_url?`<div class="thumb"><img src="${esc(x.photo_url)}"></div>`:`<div class="thumb">${esc(pickInitial(x.emp_name))}</div>`}<div class="ntext"><span class="nm">${esc(x.emp_name)}</span><span class="nick">${esc(x.emp_id)}${x.actions_count?(' · '+x.actions_count+' ครั้ง'):''}</span></div></div></td>
-          <td class="mono">${x.late_count}</td>
-          <td class="mono">${x.late_total}</td>
-          <td class="mono">${x.absent>0?'<span style="color:var(--red)">'+x.absent+'</span>':'0'}/${x.days_should}</td>
+          <td class="mono">${_cnt2(x,'late')}</td>
+          <td class="mono">${_cnt2(x,'min')}</td>
+          <td class="mono">${_cnt2(x,'abs')}/${x.days_should}</td>
           <td class="mono">${x.days_worked}</td>
           <td class="mono">${x.early_out_count>0?'<span style="color:'+(x.early_out_warn?'var(--red);font-weight:700':'#b45309')+'" title="รวม '+(x.early_out_hours||0)+' ชม.">'+x.early_out_count+(x.early_out_warn?' <svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>':'')+'</span>':'0'}</td>
           <td class="mono">${fmtOT(x.ot_hours)}</td>
@@ -6391,7 +6414,10 @@ function renderDiscipline(){
       ? `<div class="dq-days ${x.case_overdue?'hot':''}">${x.case_overdue?('เกิน '+x.case_age_days+' วัน'):('เหลือ '+Math.max(0,x.case_due_in||0)+' วัน')}</div>` : '';
     const head = `<div class="dq-top">${thumb}<div class="dq-nm"><b>${esc(nk)}</b><i>${esc(x.emp_name)} · ${esc(x.emp_id)}</i></div>`
       + `<div class="dq-sc"><b style="color:${esc(x.band_color||'#475569')}">${x.score!=null?x.score:'—'}</b><i>คะแนน</i></div>${days}</div>`;
-    const lv = `<div class="dq-lv"><span class="dq-dot" style="background:${esc(x.band_color||'#64748b')}"></span> ${esc(x.band_label||'ปกติ')}${x.warning_total>0?(' · ใบเตือน '+x.warning_total+'/3'):''}</div>`;
+    const lv = `<div class="dq-lv"><span class="dq-dot" style="background:${esc(x.band_color||'#64748b')}"></span> ${esc(x.band_label||'ปกติ')}${x.warning_total>0?(' · ใบเตือน '+x.warning_total+'/3'):''}`
+      // ★ 10 ธ.ค. 69 — บอกบนการ์ดเลยว่าเบี้ยวินัยรอบนี้ถูกตัด ไม่ต้องไปเปิดหน้าคะแนนเทียบเอง
+      + (x.bonus_cut ? `<span class="dq-cutb">ไม่ได้เบี้ยวินัยรอบนี้${x.bonus_full?(' · เสีย ฿'+Number(x.bonus_full).toLocaleString()):''}</span>` : '')
+      + `</div>`;
 
     let main='', note='', hint='';
     if(step===2 && x.last_action_id!=null){
@@ -25724,6 +25750,12 @@ async function loadScore(){
     `<span class="pill" style="background:${esc(b.color)};color:#fff;font-weight:600">${b.min_score}–${b.max_score}: ${esc(b.label)}${b.bonus_amount?(' · ฿'+b.bonus_amount):''}</span>`).join('');
   const scEmps=(r.employees||[]).filter(e=>!e.ended);   // ★ ซ่อนคนที่สิ้นสุดการทำงานแล้ว
   if(!scEmps.length){ $('sc_body').innerHTML='<div class="empty">ยังไม่มีพนักงาน</div>'; return; }
+  // ★ 10 ธ.ค. 69 — เข้าเกณฑ์ตักเตือนในรอบ = ไม่ได้เบี้ยวินัย แม้คะแนนจะสูง
+  //   เดิมสาย 3 ครั้ง ครั้งละไม่เกิน 10 นาที หักแค่ 9 คะแนน → 91 "ดีเยี่ยม ได้ ฿500" ทั้งที่โดนใบเตือนวาจา
+  const _bnCell = e => e.bonus_cut
+    ? `<span style="color:var(--red);font-weight:700">฿0</span>`
+      + `<div style="font-size:11px;color:var(--muted);font-weight:400">ตัดเบี้ย${e.bonus_full?(' (เสีย ฿'+Number(e.bonus_full).toLocaleString()+')'):''}<br>${esc(e.bonus_cut_why||'เข้าเกณฑ์ตักเตือน')}</div>`
+    : (e.bonus ? ('฿' + Number(e.bonus).toLocaleString()) : '—');
   // ★ 10 ธ.ค. 69 — แถบอธิบายวันเริ่มนับ (ขึ้นเฉพาะรอบที่วันเริ่มนับตกอยู่กลางรอบ)
   const _cfNote = r.count_from
     ? `<div style="background:#eff6ff;border:1.5px solid #bfdbfe;color:#1e3a8a;border-radius:11px;padding:9px 13px;margin-bottom:12px;font-size:13px;line-height:1.5">
@@ -25738,14 +25770,14 @@ async function loadScore(){
       <td><span style="font-weight:800;font-size:17px;color:${esc(e.band_color)}">${e.score}</span><span style="color:var(--muted)">/${e.start}</span></td>
       <td><span class="pill" style="background:${esc(e.band_color)};color:#fff;font-weight:600">${esc(e.band_label||'—')}</span>${e.warn_level!=null?' <span title="ช่วงคะแนนนี้ตั้งให้แจ้งเตือน HR พิจารณา — ระบบไม่ได้ออกใบเตือน และพนักงานไม่เห็น" style="cursor:help;color:#b45309"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> HR พิจารณา</span>':''}</td>
       <td>${scTermCell(e)}</td>
-      <td class="mono">${e.bonus?('฿'+Number(e.bonus).toLocaleString()):'—'}</td>
+      <td class="mono">${_bnCell(e)}</td>
       <td class="mono">${e.total_deduct?('<span style="color:var(--red)">'+e.total_deduct+'</span>'):'0'}</td>
       <td><button class="btn btn-sec btn-sm" data-scd="${esc(e.emp_id)}">รายละเอียด</button></td>
     </tr>`).join('')}</tbody></table></div>
     <div style="font-size:12px;color:var(--muted);padding:8px 12px">* คอลัมน์ “เคสพิจารณา” = สถานะเคสพิจารณาเลิกจ้าง · คนที่มีมติแล้วไม่ต้องเร่งออกใบเตือนซ้ำ · กดที่เลขเคสเพื่อเปิดดู</div></div>`;
   const _scard = e => {
     const thumb = e.photo_url?`<div class="thumb"><img src="${esc(e.photo_url)}"></div>`:`<div class="thumb">${esc(pickInitial(e.nickname||e.emp_name))}</div>`;
-    return `<div class="rcard acc"><div class="rcard-top"><div class="name-cell">${thumb}<div class="ntext"><span class="nm">${esc(e.nickname||e.emp_name)}</span><span class="nick">${esc(e.emp_id)}</span></div></div><div class="rcard-sum"><span style="width:10px;height:10px;border-radius:50%;background:${esc(e.band_color||'#64748b')};display:inline-block"></span><b>${e.score}</b><span style="color:var(--muted);font-size:12px">/${e.start}</span><svg class="rcard-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div></div><div class="rcard-info"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="pill" style="background:${esc(e.band_color||'#64748b')};color:#fff;font-weight:600">${esc(e.band_label||'—')}</span>${scTermCell(e)}</div></div><div class="rcard-stats" style="grid-template-columns:repeat(2,1fr)"><div class="rcard-stat"><div class="v">${e.bonus?('฿'+Number(e.bonus).toLocaleString()):'—'}</div><div class="l">โบนัส</div></div><div class="rcard-stat"><div class="v" style="${e.total_deduct?'color:var(--red)':''}">${e.total_deduct||0}</div><div class="l">หักรวม</div></div></div><div class="rcard-act"><button class="btn btn-sec btn-sm" data-scd="${esc(e.emp_id)}">รายละเอียด</button></div></div>`;
+    return `<div class="rcard acc"><div class="rcard-top"><div class="name-cell">${thumb}<div class="ntext"><span class="nm">${esc(e.nickname||e.emp_name)}</span><span class="nick">${esc(e.emp_id)}</span></div></div><div class="rcard-sum"><span style="width:10px;height:10px;border-radius:50%;background:${esc(e.band_color||'#64748b')};display:inline-block"></span><b>${e.score}</b><span style="color:var(--muted);font-size:12px">/${e.start}</span><svg class="rcard-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div></div><div class="rcard-info"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="pill" style="background:${esc(e.band_color||'#64748b')};color:#fff;font-weight:600">${esc(e.band_label||'—')}</span>${scTermCell(e)}</div></div><div class="rcard-stats" style="grid-template-columns:repeat(2,1fr)"><div class="rcard-stat"><div class="v" style="${e.bonus_cut?'color:var(--red)':''}">${e.bonus_cut?'฿0':(e.bonus?('฿'+Number(e.bonus).toLocaleString()):'—')}</div><div class="l">${e.bonus_cut?'ตัดเบี้ย · เข้าเกณฑ์ตักเตือน':'โบนัส'}</div></div><div class="rcard-stat"><div class="v" style="${e.total_deduct?'color:var(--red)':''}">${e.total_deduct||0}</div><div class="l">หักรวม</div></div></div><div class="rcard-act"><button class="btn btn-sec btn-sm" data-scd="${esc(e.emp_id)}">รายละเอียด</button></div></div>`;
   };
   $('sc_body').insertAdjacentHTML('beforeend', '<div class="only-mobile">'+scEmps.map(_scard).join('')+'</div>');
   document.querySelectorAll('[data-scd]').forEach(b=>b.onclick=()=>openScoreDetail(b.dataset.scd));
