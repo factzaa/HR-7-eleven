@@ -4816,6 +4816,18 @@
       : cycleRange(cycleBack(which));
     const today = bkkToday();
     const endEff = cyc.end < today ? cyc.end : today;
+    // ★ 10 ธ.ค. 69 — ให้ "วันเริ่มนับกติกาวินัยใหม่" (disc_count_from) คุมการหักคะแนนอัตโนมัติด้วย
+    //   ปัญหาเดิม: หน้าวินัยนับเหตุจาก disc_count_from แต่หน้าคะแนนนับทั้งรอบจ่าย 21–20
+    //   → สองหน้าสั่งคนละอย่างกับคนเดียวกัน (จอย 23024: วินัยเห็นขาด 1 วัน = ตักเตือนวาจา
+    //     แต่คะแนนเห็นขาด 3 วัน = 0 คะแนน ตกแบนด์ "วิกฤต" ที่สั่งออกใบเตือน)
+    //   ตัดเฉพาะรอบที่วันเริ่มนับตกอยู่ในรอบนั้นจริง:
+    //     • รอบที่จบก่อนวันเริ่มนับ (ประวัติเก่า) ไม่แตะ — ห้ามเขียนคะแนน/เบี้ยย้อนหลัง
+    //     • รอบที่เริ่มหลังวันเริ่มนับ เท่ากับทั้งรอบอยู่แล้ว
+    //   ★ ตัดแค่ "หักอัตโนมัติ" (สาย + ขาดไม่ยื่นลา) เท่านั้น
+    //     - เหตุการณ์ที่ HR กรอกเอง (manual) ไม่ตัด เพราะ HR ลงโทษไว้โดยเจตนา ไม่ใช่กติกาอัตโนมัติ
+    //     - days_worked / below_min ไม่ตัด เพราะเป็นฐานเบี้ยขยัน+เงินเดือน ต้องนับทั้งรอบ
+    const _cntFrom = await getSettingStr('disc_count_from', '');
+    const dedFrom = (_cntFrom && _cntFrom > cyc.start && _cntFrom <= cyc.end) ? _cntFrom : cyc.start;
     const [cfgR, rulesR, bandsR, empsR, attR, schR, lvR, evR, shR] = await Promise.all([
       sb().from('score_config').select('*').eq('id', 1).maybeSingle(),
       sb().from('score_rules').select('*').order('sort'),
@@ -4869,8 +4881,10 @@
       ];
       let late_count = 0, late_total = 0;
       // ★ 22 ต.ค. 69 — คิดสายรายกะ ไม่ใช่รายวัน เพราะควบกะอยู่แถวเดียวกันได้ 2 กะ
+      // ★ 10 ธ.ค. 69 — หักสายเฉพาะวันตั้งแต่ dedFrom (วันเริ่มนับกติกาใหม่) · myAtt ตัวเต็มยังใช้คิด days_worked
+      const myAttD = dedFrom > cyc.start ? myAtt.filter(a => String(a.work_date || '') >= dedFrom) : myAtt;
       const myLate = [];
-      myAtt.forEach(a => { myLate.push(a.late_min || 0); if (a.check_in2) myLate.push(a.late_min2 || 0); });
+      myAttD.forEach(a => { myLate.push(a.late_min || 0); if (a.check_in2) myLate.push(a.late_min2 || 0); });
       tiers.forEach(t => {
         const r = ruleByKind[t.kind]; if (!r) return;
         const hits = myLate.filter(m => t.test(m));
@@ -4884,7 +4898,8 @@
       const workedSet = new Set(myAtt.map(a => a.work_date));
       // ★ 17 ก.ย. 69 — ไม่หักคะแนน "ขาดงาน" จากเวรที่อยู่นอกช่วงการเป็นพนักงาน
       //   ตรงนี้กระทบเงิน (เบี้ยขยัน/โบนัส) ต้องกันทั้งก่อนวันเริ่มงานและหลังวันสิ้นสุด
-      const absDays = Object.keys(mySchedMap).filter(d => d < today && !workedSet.has(d) && !onLeave(d)
+      // ★ 10 ธ.ค. 69 — และต้องอยู่ตั้งแต่ dedFrom ด้วย (วันเริ่มนับกติกาใหม่ · ดูคำอธิบายหัวฟังก์ชัน)
+      const absDays = Object.keys(mySchedMap).filter(d => d < today && d >= dedFrom && !workedSet.has(d) && !onLeave(d)
         && (!e.start_date || d >= e.start_date) && (!e.end_date || d <= e.end_date));
       const absWeighted = Math.round(absDays.reduce((s, d) => s + dvOf(mySchedMap[d]), 0) * 10) / 10;
       if (ra && absWeighted > 0) {
@@ -4942,7 +4957,9 @@
       });
     } catch (_e) { /* ยังไม่ได้รัน termination.sql ก็ข้าม */ }
 
-    return { ok: true, cycle: cyc, start_score: start, bands: bandsR.data || [], employees };
+    // ★ 10 ธ.ค. 69 — count_from = วันที่เริ่มนับหักอัตโนมัติจริงในรอบนี้ (null = นับทั้งรอบ)
+    //   หน้าคะแนนเอาไปขึ้นบรรทัดบอกผู้ใช้ ไม่ต้องให้ใครมานั่งเดาว่าทำไมเลขไม่เท่ากับรอบจ่าย
+    return { ok: true, cycle: cyc, start_score: start, bands: bandsR.data || [], employees, count_from: dedFrom > cyc.start ? dedFrom : null };
   }
 
   async function hrScoreConfigGet() {
