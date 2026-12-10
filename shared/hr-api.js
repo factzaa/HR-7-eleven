@@ -2765,6 +2765,9 @@
         // แถบคะแนนเดิม — ตอนนี้แปลว่า "ได้เบี้ยวินัยหรือไม่" เท่านั้น
         bonus_band_label: s.band_label || '',
         bonus_band_color: s.band_color || '#475569',
+        // ★ 10 ธ.ค. 69 — เข้าเกณฑ์ตักเตือนในรอบ = เบี้ยวินัยถูกตัด · เอามาโชว์บนการ์ดด้วย
+        //   ไม่งั้นการ์ดบอก "ต้องตักเตือน" แต่หน้าคะแนนยังโชว์ ฿500 อ่านแล้วขัดกัน
+        bonus_cut: !!s.bonus_cut, bonus_cut_why: s.bonus_cut_why || '', bonus_full: s.bonus_full || 0,
         // เหตุที่เข้าเกณฑ์ — บอกให้ชัดว่าติดเพราะอะไร ไม่ต้องเดา
         breach_late: _hitLate, breach_absent: _hitAbsent,
         breach_why: NEWRULE
@@ -2862,7 +2865,10 @@
     }).sort((a, b) => (a.score == null ? 999 : a.score) - (b.score == null ? 999 : b.score));
 
     // ★ 10 ธ.ค. 69 — ส่งกติกาที่ใช้อยู่จริงไปด้วย ให้การ์ดอธิบายได้ว่าทำไมบางวันไม่ถูกนับ
-    const rulesNow = { new_rule: NEWRULE, count_from: countFrom || '', late_cnt: lateCntRule,
+    // ★ 10 ธ.ค. 69 — roll_from = วันแรกที่เหตุถูกนับเข้าเกณฑ์จริง (max(วันนี้-หน้าต่าง, วันเริ่มนับ))
+    //   ตารางวินัยเอาไปแยกให้เห็นว่า "ที่นับจริง" กับ "ทั้งรอบ" ต่างกันแค่ไหน
+    //   เดิมคอลัมน์โชว์ทั้งรอบอย่างเดียว (เจน 727 นาที) ทั้งที่ระบบตัดสินจากแค่ 68 นาที → อ่านแล้วเข้าใจผิด
+    const rulesNow = { new_rule: NEWRULE, count_from: countFrom || '', roll_from: NEWRULE ? rollFrom : '', late_cnt: lateCntRule,
       late_window_days: lateWinDays, absent_cnt: absCntRule, absent_run_severe: absRunSevere, due_days: caseDueDays };
     return { ok: true, employees: out, cycle: cyc, start_score: sc.start_score, bands: sc.bands || [], rules_now: rulesNow };
   }
@@ -4828,6 +4834,14 @@
     //     - days_worked / below_min ไม่ตัด เพราะเป็นฐานเบี้ยขยัน+เงินเดือน ต้องนับทั้งรอบ
     const _cntFrom = await getSettingStr('disc_count_from', '');
     const dedFrom = (_cntFrom && _cntFrom > cyc.start && _cntFrom <= cyc.end) ? _cntFrom : cyc.start;
+    // ★ 10 ธ.ค. 69 — "เข้าเกณฑ์ตักเตือนในรอบนี้ = ไม่ได้เบี้ยวินัย" ไม่ว่าคะแนนจะสูงแค่ไหน
+    //   ปัญหาเดิม: เกณฑ์วินัยนับ "ครั้ง" แต่คะแนนนับ "ความหนัก" → สาย 3 ครั้ง ครั้งละไม่เกิน 10 นาที
+    //   หักแค่ 9 คะแนน เหลือ 91 = แบนด์ "ดีเยี่ยม ได้เบี้ย ฿500" ขณะที่หน้าวินัยสั่งตักเตือนด้วยวาจา
+    //   → คนเดียวกันได้ทั้งใบเตือนและโบนัสในรอบเดียว (ไอติม 2302416 ธ.ค. 69 เป็นเคสจริง)
+    //   ★ ใช้หน้าต่าง "ในรอบนี้ ตั้งแต่ dedFrom" ไม่ใช่หน้าต่างหมุน 30 วันของหน้าวินัย — ตั้งใจให้ต่าง
+    //     เพราะเบี้ยเป็นรายรอบ ความผิดของรอบก่อนตัดเบี้ยรอบก่อนไปแล้ว ไม่ควรโดนตัดซ้ำอีกรอบ
+    const discLateCnt = await getSettingNum('disc_late_count', 0);
+    const discAbsCnt  = await getSettingNum('disc_absent_count', 0);
     const [cfgR, rulesR, bandsR, empsR, attR, schR, lvR, evR, shR] = await Promise.all([
       sb().from('score_config').select('*').eq('id', 1).maybeSingle(),
       sb().from('score_rules').select('*').order('sort'),
@@ -4925,6 +4939,14 @@
     let score = Math.min(start, start + autoDeduct + manualDeduct);
       if (score < 0) score = 0;
       const band = bandFor(score);
+      // ★ 10 ธ.ค. 69 — ตัดเบี้ยวินัยถ้าเข้าเกณฑ์ตักเตือนในรอบ (ดูคำอธิบายหัวฟังก์ชัน)
+      const _bLate = discLateCnt > 0 && late_count >= discLateCnt;
+      const _bAbs  = discAbsCnt  > 0 && absDays.length >= discAbsCnt;
+      const discBreach = _bLate || _bAbs;
+      const bonusCutWhy = discBreach
+        ? [ _bLate ? ('มาสาย ' + late_count + ' ครั้ง (เกณฑ์ ' + discLateCnt + ')') : '',
+            _bAbs  ? ('ขาดไม่ยื่นลา ' + absDays.length + ' วัน (เกณฑ์ ' + discAbsCnt + ')') : '' ].filter(Boolean).join(' · ')
+        : '';
       return {
         emp_id: e.emp_id, emp_name: e.name, nickname: e.nickname || '', photo_url: e.photo_url || '', branch_id: e.branch_id || '',
         start, score, auto_deduct: autoDeduct, manual_deduct: manualDeduct, total_deduct: autoDeduct + manualDeduct,
@@ -4933,7 +4955,10 @@
         days_worked, min_work_days: minWD, below_min,           // วันทำงาน + เกณฑ์ขั้นต่ำ + ไม่ถึงเกณฑ์
         ended: !!(e.end_date && String(e.end_date) < today),    // สิ้นสุดการทำงานแล้ว (ไว้ซ่อนจากหน้าคะแนน/วินัย)
         band_label: band ? band.label : '', band_color: band ? band.color : '#475569',
-        bonus: band && band.bonus_amount ? band.bonus_amount : 0,
+        // ★ 10 ธ.ค. 69 — เข้าเกณฑ์ตักเตือน = เบี้ยเป็น 0 · bonus_full เก็บยอดตามแบนด์ไว้ให้ UI บอกว่าเสียไปเท่าไหร่
+        bonus: (band && band.bonus_amount && !discBreach) ? band.bonus_amount : 0,
+        bonus_full: band && band.bonus_amount ? band.bonus_amount : 0,
+        bonus_cut: discBreach, bonus_cut_why: bonusCutWhy, disc_breach: discBreach,
         warn_level: band ? band.warn_level : null, warn_name: band ? band.warn_name : null,
         action_type: band ? (band.action_type || null) : null,   // verbal | written | warning | null
       };
