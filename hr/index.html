@@ -752,6 +752,12 @@
 .dq-ev .v.ab{color:#b91c1c}
 .dq-ev.mute{opacity:.5}
 .dq-ev.mute .v{color:var(--muted,#6b7580);font-weight:600}
+/* รายการวันที่ไม่ถูกนับ — พับไว้ กดกางได้ */
+.dq-more{margin:6px 0 0}
+.dq-more summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--muted,#6b7580);padding:4px 0;list-style:none}
+.dq-more summary::-webkit-details-marker{display:none}
+.dq-more summary::before{content:'▸  '}
+.dq-more[open] summary::before{content:'▾  '}
 .dq-cut{margin:7px 0 0;padding-top:7px;border-top:1px dashed var(--line,#e4e9ee);font-size:11px;color:var(--muted,#6b7580);line-height:1.5}
 .dq-steps{display:flex;margin:12px 0 0;align-items:flex-start}
 .dq-st{flex:1;text-align:center;position:relative}
@@ -6326,16 +6332,21 @@ function renderDiscipline(){
   };
   const _whyHTML = x => {
     const cf = String(_RN.count_from||'');
-    const li = (x.late_items||[]).slice(), ai = (x.absent_items||[]).slice();
+    const li = (x.late_items||[]), ai = (x.absent_items||[]);
     if(!li.length && !ai.length) return '';
-    const rows=[];
-    ai.slice(-4).forEach(a=>{ const mute = cf && a.d < cf;
-      rows.push(`<div class="dq-ev${mute?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">มีเวร${esc(_shLbl(a.s,a.st))} · ไม่ลงเวลา · ไม่มีใบลา</span><span class="v ab">${mute?'ไม่นับ':'ขาดงาน'}</span></div>`); });
-    li.slice(-5).forEach(a=>{ const mute = cf && a.d < cf;
-      rows.push(`<div class="dq-ev${mute?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">${esc(_SHN[a.s]||('กะ '+(a.s||'-')))}${a.ci?(' · เข้า '+esc(_hhmm(a.ci))+' น.'):''}</span><span class="v">${mute?'ไม่นับ':('สาย '+a.m+' น.')}</span></div>`); });
+    const shn = a => esc(_SHN[a.s]||('กะ '+(a.s||'-')));
+    const rowAb = (a,m) => `<div class="dq-ev${m?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">มีเวร${esc(_shLbl(a.s,a.st))} · ไม่ลงเวลา · ไม่มีใบลา</span><span class="v${m?'':' ab'}">${m?'ไม่นับ':'ขาดงาน'}</span></div>`;
+    const rowLt = (a,m) => `<div class="dq-ev${m?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">${shn(a)}${a.ci?(' · เข้า '+esc(_hhmm(a.ci))+' น.'):''}</span><span class="v">${m?'ไม่นับ':('สาย '+a.m+' น.')}</span></div>`;
+    // ★ 10 ธ.ค. 69 — แยก "วันที่นับ" กับ "วันที่ไม่นับ" · ของจริงวันที่ไม่นับมีเยอะกว่ามาก
+    //   ถ้าโชว์ปนกันหมด บรรทัดที่เป็นเหตุจริงจะจมอยู่กลางรายการ จึงพับวันที่ไม่นับไว้ให้กดดู
+    const hit=[], off=[];
+    ai.forEach(a=>{ const m = !!(cf && a.d < cf); (m?off:hit).push(rowAb(a,m)); });
+    li.forEach(a=>{ const m = !!(cf && a.d < cf); (m?off:hit).push(rowLt(a,m)); });
+    const more = off.length
+      ? `<details class="dq-more"><summary>ดูวันที่ไม่ถูกนับ (${off.length})</summary>${off.slice(-8).join('')}</details>` : '';
     const cut = _RN.new_rule
       ? `<div class="dq-cut">เกณฑ์ตอนนี้ สาย ${_RN.late_cnt} ครั้งใน ${_RN.late_window_days} วัน หรือ ขาดไม่ยื่นลา ${_RN.absent_cnt} วัน · เริ่มนับ ${esc(_dmy(cf))}</div>` : '';
-    return `<div class="dq-why"><h5>โดนเพราะอะไร${x.breach_why?(' — '+esc(x.breach_why)):''}</h5>${rows.join('')}${cut}</div>`;
+    return `<div class="dq-why"><h5>โดนเพราะอะไร${x.breach_why?(' — '+esc(x.breach_why)):''}</h5>${hit.slice(-8).join('')}${more}${cut}</div>`;
   };
   // ปุ่มอนุโลม — ผจก. "ขอ" สำนักงาน "อนุมัติ"
   const _wvHTML = x => {
