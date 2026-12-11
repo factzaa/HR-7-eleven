@@ -533,6 +533,100 @@
                   && pending.length === 0 && hoBlocks.length === 0 };
   }
 
+  // ============================================================
+  // ★ 11 ธ.ค. 69 — "ตรวจแล้ว · ปล่อยออกงาน" รายคน
+  // ------------------------------------------------------------
+  // ปัญหา: ประตูออกงานรอ "ส่งผลัด" ของทั้งผลัดหลัก แต่กะย่อยบางกะเลิกก่อน
+  //   M10 เลิก 20:00 · ผลัด A ส่งผลัดจริงราว 22:30 → ห่างกัน 2 ชม. 30 นาที
+  //   ผล 12 ต.ค. – 10 ธ.ค. 69: M10 ถูกระบบปิดกะให้ 26 จาก 33 กะ (79%)
+  //   ลงเวลาออก 20:00 พอดีทุกใบ · OT ถูกตัดเป็น 0 ทุกใบ · ไม่มีใครเคยกดออกสำเร็จ
+  // ของใหม่: หัวหน้าผลัดหลัก (หรือ ผจก.) ตรวจงานของคนนั้นเสร็จแล้ว กดปล่อยได้ทันที
+  //   โดยไม่ต้องรอส่งผลัดทั้งกะ และไม่ต้องไปใช้ "อนุมัติออกงานฉุกเฉิน" ซึ่งคนละเรื่องกัน
+  // ใช้ตาราง checkout_overrides เดิมที่ประตูออกงานเช็กอยู่แล้ว → ไม่ต้องแก้ตัวประตู
+  // ============================================================
+
+  // คนในผลัดที่ "ลงเวลาเข้าแล้ว ยังไม่ได้กดออก" และติดประตูรอส่งผลัดอยู่
+  async function pendingCheckouts(empId){
+    const emp = await lookupEmployee(empId); if (!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    const { workDate: today, group: shift, branch } = await _shiftCtx(emp);
+    if (!shift) return { has_shift:false, rows:[] };
+    const [lead, submitted] = await Promise.all([
+      _leadOf(branch, today, shift), _submitOf(branch, today, shift),
+    ]);
+    const isLead = !!(lead && String(lead.emp_id) === String(emp.emp_id));
+    const can = isLead || !!emp.is_manager;
+    const out = { has_shift:true, shift, branch, work_date:today, lead, is_lead:isLead,
+                  can_release:can, submitted:!!submitted, rows:[] };
+    if (!can || submitted) return out;          // ส่งผลัดแล้ว = ประตูเปิดเองอยู่แล้ว ไม่ต้องปล่อยรายคน
+    const [attR, shR, ovR] = await Promise.all([
+      sb.from('attendance').select('emp_id,work_date,shift_id,check_in,branch_id')
+        .eq('branch_id', branch || '').eq('work_date', today).not('check_in','is',null).is('check_out', null),
+      sb.from('shifts').select('shift_id,name,main_shift,end_time,start_time,checkout_lock'),
+      sb.from('checkout_overrides').select('emp_id').eq('work_date', today),
+    ]);
+    const shBy = {}; (shR.data || []).forEach(s => { shBy[s.shift_id] = s; });
+    const done = new Set((ovR.data || []).map(o => String(o.emp_id)));
+    const _m = t => { const q = String(t||'').match(/(\d{1,2}):(\d{2})/); return q ? (+q[1]*60 + +q[2]) : null; };
+    const nowBkk = new Date(Date.now() + 7*3600000);
+    const nowMin = nowBkk.getUTCHours()*60 + nowBkk.getUTCMinutes();
+    const names = {};
+    try {
+      const ids = [...new Set((attR.data||[]).map(a => a.emp_id))];
+      if (ids.length) {
+        const { data: es } = await sb.from(await _EMPT()).select('emp_id,name,nickname').in('emp_id', ids);
+        (es || []).forEach(e => { names[e.emp_id] = e.nickname || e.name; });
+      }
+    } catch (_e) { /* ไม่มีชื่อก็โชว์รหัสแทน */ }
+    (attR.data || []).forEach(a => {
+      const s = shBy[a.shift_id]; if (!s) return;
+      if (s.checkout_lock === false) return;                             // กะนี้ไม่ติดประตูอยู่แล้ว
+      if (String(s.main_shift || a.shift_id) !== String(shift)) return;  // คนละผลัดหลัก ไม่ใช่ของหัวหน้าคนนี้
+      if (String(a.emp_id) === String(emp.emp_id)) return;               // ตัวเองไม่ต้องปล่อย
+      if (done.has(String(a.emp_id))) return;                            // ปล่อยไปแล้ว
+      const end = _m(s.end_time), st = _m(s.start_time);
+      const overnight = (end != null && st != null && end <= st);
+      // ยังไม่ถึงเวลาเลิกกะ (ผ่อนให้ 15 นาทีก่อนเลิก) → ยังไม่ต้องขึ้นรายการ
+      if (!overnight && end != null && nowMin < end - 15) return;
+      out.rows.push({ emp_id:a.emp_id, emp_name: names[a.emp_id] || a.emp_id,
+        shift_id:a.shift_id, shift_name:(s.name || a.shift_id), end_time:String(s.end_time||'').slice(0,5),
+        check_in:a.check_in,
+        late_min: (!overnight && end != null) ? Math.max(0, nowMin - end) : 0 });
+    });
+    out.rows.sort((x,y) => y.late_min - x.late_min);
+    return out;
+  }
+
+  // หัวหน้าผลัด/ผจก. กด "ตรวจแล้ว · ปล่อยออกงาน" ให้คนนั้นคนเดียว
+  async function releaseCheckout({ byEmpId, empId, note }){
+    const me = await lookupEmployee(byEmpId); if (!me) throw new Error('ไม่พบรหัสผู้กด');
+    const { workDate: today, group: shift, branch } = await _shiftCtx(me);
+    if (!shift) throw new Error('วันนี้คุณไม่มีกะ จึงปล่อยออกงานให้ใครไม่ได้');
+    const lead = await _leadOf(branch, today, shift);
+    const isLead = !!(lead && String(lead.emp_id) === String(me.emp_id));
+    if (!isLead && !me.is_manager)
+      throw new Error('ปล่อยออกงานได้เฉพาะหัวหน้าผลัด' + (lead ? (' (' + (lead.emp_name || lead.emp_id) + ')') : '') + ' หรือผู้จัดการร้าน');
+    const target = await lookupEmployee(empId); if (!target) throw new Error('ไม่พบรหัสพนักงานที่จะปล่อย');
+    const { data: att } = await sb.from('attendance').select('shift_id,check_in,check_out,branch_id')
+      .eq('emp_id', target.emp_id).eq('work_date', today).maybeSingle();
+    if (!att || !att.check_in) throw new Error((target.nickname||target.name) + ' ยังไม่ได้ลงเวลาเข้างานวันนี้');
+    if (att.check_out) throw new Error((target.nickname||target.name) + ' กดออกงานไปแล้ว');
+    const { data: sh } = await sb.from('shifts').select('shift_id,name,main_shift').eq('shift_id', att.shift_id).maybeSingle();
+    const grp = (sh && sh.main_shift) || att.shift_id;
+    if (String(grp) !== String(shift))
+      throw new Error((target.nickname||target.name) + ' อยู่ผลัด ' + grp + ' ไม่ใช่ผลัดที่คุณดูแล (' + shift + ')');
+    const row = { work_date: today, branch_id: att.branch_id || branch || null, shift_id: att.shift_id,
+      emp_id: target.emp_id, emp_name: target.nickname || target.name,
+      reason: 'ตรวจงานแล้ว · ปล่อยออกงานก่อนส่งผลัด' + (note ? (' — ' + String(note).trim().slice(0,120)) : ''),
+      granted_by: me.emp_id, granted_name: (me.nickname || me.name) + (isLead ? ' (หัวหน้าผลัด)' : ' (ผจก.)') };
+    const { error } = await sb.from('checkout_overrides').upsert(row, { onConflict: 'work_date,emp_id' });
+    if (error) throw error;
+    try {
+      await sb.from('activity_log').insert({ action: 'ปล่อยออกงานหลังตรวจงาน', emp_id: target.emp_id, actor: me.emp_id,
+        detail: (target.nickname||target.name) + ' กะ ' + att.shift_id + ' — ปล่อยโดย ' + (me.nickname||me.name) + (isLead ? ' (หัวหน้าผลัด ' + shift + ')' : ' (ผจก.)') });
+    } catch (_e) { /* ไม่มี log ก็ไม่ขวาง */ }
+    return { ok:true, emp_name: target.nickname || target.name };
+  }
+
   // ---- กดส่งผลัด ----
   async function shiftSubmit({ empId, confirmEmpId, note }){
     const st = await shiftSubmitState(empId);
@@ -6287,6 +6381,7 @@
     riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
+    pendingCheckouts, releaseCheckout,   // ★ 11 ธ.ค. 69 — ตรวจแล้วปล่อยออกงานรายคน
     handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
     getScaChecklist, saveScaTick, clearScaTicks, getScaProgress,
     getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, ojtTeachBoard, ojtTeachGet, ojtTeachMark, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
