@@ -15972,6 +15972,9 @@ function ojOne(){
 
   h+='<div class="toolbar" style="margin-bottom:10px"><button class="btn btn-sec btn-sm" id="oj_back">‹ กลับหน้ารวม</button>'
     +'<span style="flex:1"></span>'
+    /* ★ 11 ธ.ค. 69 — เปิดใบผิดหลักสูตรแล้วต้องถอยได้ · ผจก. ถอยได้เฉพาะใบที่ยังไม่ติ๊กสักข้อ */
+    +((r.en.status!=='certified' && (r.is_hq || !(r.touched||0)))
+        ? '<button class="btn btn-danger btn-sm" id="oj_cancel">ยกเลิกใบนี้</button>' : '')
     +'<button class="btn btn-sec btn-sm" id="oj_print">พิมพ์ใบประเมิน</button></div>';
 
   // ---- หัวการ์ด + 4 ตัวนับ ----
@@ -16295,6 +16298,25 @@ async function ojSlide(skillId){
   msOpen();
 }
 
+/* ★ 11 ธ.ค. 69 — ยกเลิกใบสอนงานที่เปิดผิด (ไม่ลบประวัติ เปลี่ยนสถานะเป็น "ยกเลิก")
+   เปิดใบหลักสูตรเดิมใหม่ภายหลังได้ ระบบจะปลุกใบที่ยกเลิกไว้กลับมาให้เอง */
+async function ojCancelEn(){
+  const en=OJ1.en, nm=en.emp_name||en.emp_id, co=OJ1.course_name||en.version, nMk=OJ1.touched||0;
+  let msg='ยกเลิกใบสอนงานหลักสูตร "'+co+'" ของ '+nm+' ?\n\n';
+  msg+= nMk ? ('⚠ ใบนี้ติ๊กผลสอนไปแล้ว '+nMk+' ข้อ — ผลที่ติ๊กไว้ยังเก็บอยู่ ไม่ถูกลบ\n')
+            : 'ใบนี้ยังไม่ได้ติ๊กสักข้อ\n';
+  msg+='ใบจะถูกเก็บเป็นประวัติว่า "ยกเลิก" และคนนี้จะกลับไปอยู่ในรายการรอเปิดใบ\nเปิดหลักสูตรนี้ใหม่ภายหลังได้';
+  if(!confirm(msg)) return;
+  const why=prompt('เหตุผลที่ยกเลิก (ไม่ใส่ก็ได้) — จะถูกบันทึกในประวัติการใช้งาน','เปิดผิดหลักสูตร')||'';
+  const body=Object.assign(authBody(), { action:'hr_ojt_cancel', enroll_id:en.id, reason:why });
+  let r=await post(body);
+  if(r && r.need_confirm){
+    if(!confirm('ยืนยันอีกครั้ง — ใบนี้ติ๊กผลสอนไปแล้ว '+r.marks+' ข้อ\n\nยกเลิกใบนี้จริงหรือไม่?')) return;
+    r=await post(Object.assign({}, body, { confirm_marks:true }));
+  }
+  if(r && r.ok){ toast('ok', r.msg||'ยกเลิกใบแล้ว'); OJ_VIEW='board'; ojLoad(); }
+  else toast('err', (r&&r.error)||'ยกเลิกไม่สำเร็จ');
+}
 function ojWire(){
   const box=$('oj_one');
   /* ★ 11 ธ.ค. 69 — สลับใบ / เปิดหลักสูตรชุดใหม่ */
@@ -16309,6 +16331,7 @@ function ojWire(){
   box.querySelectorAll('[data-ojredo]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); ojRedo(+b.dataset.ojredo); });
   if($('oj_back')) $('oj_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); };
   if($('oj_print')) $('oj_print').onclick=ojPrint;
+  if($('oj_cancel')) $('oj_cancel').onclick=ojCancelEn;
   box.querySelectorAll('[data-ojsk]').forEach(b=>b.onclick=()=>ojMarkOpen(+b.dataset.ojsk));
   if($('oj_skipbtn')) $('oj_skipbtn').onclick=()=>{ $('oj_skipbox').style.display='block'; };
   if($('oj_skipcancel')) $('oj_skipcancel').onclick=()=>{ $('oj_skipbox').style.display='none'; };
