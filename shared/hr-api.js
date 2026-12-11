@@ -9166,8 +9166,13 @@
     const shifts = shR.data || [];
     const shBy = {}; shifts.forEach(s => { shBy[s.shift_id] = s; });
     const brName = {}; (brR.data || []).forEach(b => { brName[b.branch_id] = b.name; });
-    // ผลัดหลัก = กะที่เป็น main_shift ของตัวเอง → เป็นตัวที่ต้องกดส่งผลัด
-    const mains = shifts.filter(s => s.main_shift && String(s.main_shift) === String(s.shift_id)).map(s => s.shift_id);
+    // ★ 11 ธ.ค. 69 — ผลัดหลักที่ "ต้องกดส่งผลัด" = เช้า / บ่าย / ดึก เท่านั้น
+    //   แก้จากของเดิมที่ใช้แค่ main_shift === shift_id ซึ่งลาก "กะ ผจก. (MNG)" ติดมาด้วย
+    //   MNG เป็นผลัดหลักของตัวเองก็จริง แต่ไม่เคยต้องกดส่งผลัด (checkout_lock = false)
+    //   ผลคือมันขึ้น "ไม่ได้กดส่ง" ทุกวันทุกสาขา ตัวเลขค้างไม่ส่งเลยเพี้ยนทั้งรายงาน
+    //   ตัวคัดที่ตรงกับความหมายจริง: กะที่ "คนในผลัดต้องรอส่งผลัดก่อนจึงออกงานได้"
+    const mains = shifts.filter(s => s.main_shift && String(s.main_shift) === String(s.shift_id)
+                                     && s.checkout_lock !== false).map(s => s.shift_id);
     const _mm = t => { const q = String(t || '').match(/(\d{1,2}):(\d{2})/); return q ? (+q[1] * 60 + +q[2]) : null; };
     const dueMsOf = (d, sid) => {
       const s = shBy[sid]; if (!s || !s.end_time) return null;
@@ -9246,6 +9251,8 @@
     // ค้างอยู่ตอนนี้ (ควรส่งแล้วแต่ยังไม่ส่ง) — เอาไว้ขึ้นแถบเตือนในแอป
     const openMissing = rows.filter(r => r.status === 'missing').slice(0, 60);
     return { ok: true, start, end, days, branch, rows, summary, open_missing: openMissing,
+      // ★ ส่งรายชื่อผลัดที่นับไปด้วย ให้หน้ารายงานโชว์ได้ว่านับผลัดไหนบ้าง — ตรวจทานง่าย ไม่ต้องเดา
+      counted_shifts: mains.map(id => ({ shift_id: id, name: (shBy[id] && shBy[id].name) || id })),
       totals: { n: rows.filter(r => r.status !== 'waiting').length,
                 sent: rows.filter(r => r.status === 'sent').length,
                 missing: rows.filter(r => r.status === 'missing').length,
