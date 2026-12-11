@@ -619,6 +619,12 @@
   .oj-sk.wait{border-left-color:var(--orange);background:var(--orange-soft)}
   /* ★ 11 ธ.ค. 69 — ระดับ 4 สอนแล้วแต่ยังวัดผลไม่ได้ */
   .oj-sk.lv4{border-left-color:#7c5cd6;background:rgba(124,92,214,.07)}
+  /* ★ 11 ธ.ค. 69 — แถวรอยืนยัน: ปุ่มยืนยันรายข้ออยู่นอกการ์ด (การ์ดเป็น <button> อยู่แล้ว) */
+  .oj-wrow{display:flex;align-items:stretch;gap:8px;margin-bottom:8px}
+  .oj-wrow .oj-sk{flex:1;min-width:0;margin-bottom:0}
+  .oj-wrow .oj-okb{flex:none;align-self:center;white-space:nowrap}
+  @media (max-width:520px){ .oj-wrow{flex-direction:column;gap:5px;margin-bottom:12px}
+    .oj-wrow .oj-okb{align-self:flex-end} }
   .oj-sk .no{width:23px;height:23px;flex:none;border-radius:7px;background:var(--bg2);color:var(--muted);
     font-size:11.5px;font-weight:500;display:flex;align-items:center;justify-content:center;margin-top:1px}
   .oj-sk .bd{flex:1;min-width:0}
@@ -15791,7 +15797,7 @@ function ojInit(){
 async function ojLoad(){
   $('oj_one').style.display='none'; $('oj_cfg').style.display='none'; $('oj_body').style.display='';
   const box=$('oj_body'); box.innerHTML='<div class="empty">กำลังโหลด…</div>';
-  const r=await post({ action:'hr_ojt_board', password:pwd, branch_id:($('oj_branch')?$('oj_branch').value:'')||'' });
+  const r=await post(Object.assign({ action:'hr_ojt_board', branch_id:($('oj_branch')?$('oj_branch').value:'')||'' }, authBody()));
   if(!r.ok){ box.innerHTML='<div class="card"><div class="card-b"><div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div></div></div>'; return; }
   OJB=r; ojBoard();
 }
@@ -15885,7 +15891,7 @@ function ojBoard(){
 async function ojOpen(empId){
   $('oj_body').style.display='none'; $('oj_cfg').style.display='none';
   const box=$('oj_one'); box.style.display=''; box.innerHTML='<div class="empty">กำลังโหลด…</div>';
-  const r=await post({ action:'hr_ojt_get', password:pwd, emp_id:empId, open:1 });
+  const r=await post(Object.assign({ action:'hr_ojt_get', emp_id:empId, open:1 }, authBody()));
   if(!r.ok){ box.innerHTML='<div class="card"><div class="card-b"><div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')
     +'</div><div style="text-align:center;margin-top:10px"><button class="btn btn-sm" id="oj_back">กลับ</button></div></div></div>';
     if($('oj_back')) $('oj_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); }; return; }
@@ -16025,9 +16031,16 @@ function ojOne(){
       +'<h3 style="color:var(--orange-d)">รอ ผจก.ยืนยัน ('+wait.length+')</h3>'
       +(r.can_confirm?'<span style="flex:1"></span><button class="btn btn-pri btn-sm" id="oj_confirmall">ยืนยันทั้งหมด</button>':'')
       +'</div><div class="card-b"><div class="jd-n" style="margin-bottom:9px">'
-      +(r.can_confirm?'ผู้ช่วย/หัวหน้าผลัดติ๊กไว้ — ตรวจแล้วกดยืนยัน พนักงานถึงจะเห็นผลและกดรับทราบได้'
+      +(r.can_confirm?'ผู้ช่วย/หัวหน้าผลัดติ๊กไว้ — ตรวจแล้วกดยืนยัน พนักงานถึงจะเห็นผลและกดรับทราบได้<br>'
+                     +'<b>กดยืนยันทีละข้อได้</b> ถ้าอยากตรวจเป็นข้อ ๆ ไม่ต้องเหมารวดเดียว'
                      :'ผลที่คุณติ๊กไว้รอ ผจก.ยืนยัน')+'</div>'
-      +wait.map(ojSkHTML).join('')+'</div></div>';
+      // ★ 11 ธ.ค. 69 — เดิมมีแต่ปุ่ม "ยืนยันทั้งหมด" ปุ่มเดียว ตรวจทีละข้อไม่ได้
+      //   (API รับ skill_id มาตั้งแต่แรกแล้ว แค่หน้าจอไม่เคยมีปุ่มให้กด)
+      //   ปุ่มต้องอยู่นอก .oj-sk เพราะ .oj-sk เป็น <button> — ซ้อนปุ่มในปุ่มไม่ได้
+      +wait.map(s=>r.can_confirm
+          ? ('<div class="oj-wrow">'+ojSkHTML(s)
+             +'<button class="btn btn-pri btn-sm oj-okb" data-ojok="'+s.id+'">ยืนยันข้อนี้</button></div>')
+          : ojSkHTML(s)).join('')+'</div></div>';
   }
 
   // ---- ทั้ง 30 ข้อ ----
@@ -16102,27 +16115,35 @@ function ojWire(){
   if($('oj_skipbtn')) $('oj_skipbtn').onclick=()=>{ $('oj_skipbox').style.display='block'; };
   if($('oj_skipcancel')) $('oj_skipcancel').onclick=()=>{ $('oj_skipbox').style.display='none'; };
   if($('oj_skipsave')) $('oj_skipsave').onclick=async()=>{
-    const r=await post({ action:'hr_ojt_skip', password:pwd, enroll_id:OJ1.en.id,
-      reason:$('oj_skipwhy').value, detail:$('oj_skipdet').value.trim() });
+    const r=await post(Object.assign(authBody(), { action:'hr_ojt_skip', enroll_id:OJ1.en.id,
+      reason:$('oj_skipwhy').value, detail:$('oj_skipdet').value.trim() }));
     if(r.ok){ toast('ok', r.msg||'บันทึกแล้ว'); ojOpen(OJ1.en.emp_id); } else toast('err', r.error||'บันทึกไม่สำเร็จ');
   };
   if($('oj_unskip')) $('oj_unskip').onclick=async()=>{
-    const r=await post({ action:'hr_ojt_skip_undo', password:pwd, enroll_id:OJ1.en.id, work_date:OJ1.today });
+    const r=await post(Object.assign({ action:'hr_ojt_skip_undo', enroll_id:OJ1.en.id, work_date:OJ1.today }, authBody()));
     if(r.ok){ toast('ok','ยกเลิกแล้ว'); ojOpen(OJ1.en.emp_id); } else toast('err', r.error||'ไม่สำเร็จ');
   };
   if($('oj_confirmall')) $('oj_confirmall').onclick=async()=>{
-    const r=await post({ action:'hr_ojt_confirm', password:pwd, enroll_id:OJ1.en.id });
+    const r=await post(Object.assign({ action:'hr_ojt_confirm', enroll_id:OJ1.en.id }, authBody()));
     if(r.ok){ toast('ok','ยืนยันแล้ว'); ojOpen(OJ1.en.emp_id); } else toast('err', r.error||'ไม่สำเร็จ');
   };
+  // ★ 11 ธ.ค. 69 — ยืนยันทีละข้อ
+  box.querySelectorAll('[data-ojok]').forEach(b=>b.onclick=async(ev)=>{
+    ev.stopPropagation();
+    b.disabled=true; const old=b.textContent; b.textContent='กำลังยืนยัน…';
+    const r=await post(Object.assign({ action:'hr_ojt_confirm', enroll_id:OJ1.en.id, skill_id:+b.dataset.ojok }, authBody()));
+    if(r.ok){ toast('ok','ยืนยันข้อนี้แล้ว'); ojOpen(OJ1.en.emp_id); }
+    else { toast('err', r.error||'ไม่สำเร็จ'); b.disabled=false; b.textContent=old; }
+  });
   if($('oj_savetext')) $('oj_savetext').onclick=async()=>{
-    const r=await post({ action:'hr_ojt_update', password:pwd, enroll_id:OJ1.en.id,
-      good_points:$('oj_good').value, improve_points:$('oj_improve').value });
+    const r=await post(Object.assign(authBody(), { action:'hr_ojt_update', enroll_id:OJ1.en.id,
+      good_points:$('oj_good').value, improve_points:$('oj_improve').value }));
     if(r.ok) toast('ok','บันทึกแล้ว'); else toast('err', r.error||'บันทึกไม่สำเร็จ');
   };
   if($('oj_cert')) $('oj_cert').onclick=async()=>{
     if(!confirm('รับรองจบการสอนงานของ '+(OJ1.en.emp_name||OJ1.en.emp_id)+'?\n\nรับรองแล้วจะแก้ผลประเมินไม่ได้อีก')) return;
-    const r=await post({ action:'hr_ojt_certify', password:pwd, enroll_id:OJ1.en.id,
-      good_points:$('oj_good').value, improve_points:$('oj_improve').value, assessor_name:$('oj_assessor').value.trim() });
+    const r=await post(Object.assign(authBody(), { action:'hr_ojt_certify', enroll_id:OJ1.en.id,
+      good_points:$('oj_good').value, improve_points:$('oj_improve').value, assessor_name:$('oj_assessor').value.trim() }));
     if(r.ok){ toast('ok','รับรองแล้ว · คะแนน '+r.score+'/'+r.full); ojOpen(OJ1.en.emp_id); }
     else toast('err', r.error||'รับรองไม่สำเร็จ');
   };
@@ -16156,11 +16177,21 @@ function ojMarkOpen(skillId){
     h+='<div class="oj-hist"><b>ยังไม่เคยประเมินข้อนี้</b><br>บันทึกครั้งแรกจะถูกประทับวันเวลาและชื่อผู้สอนให้อัตโนมัติ</div>';
   }
   $('ojDlgBody').innerHTML=h;
+  // ★ 11 ธ.ค. 69 — ถ้าข้อนี้รอยืนยันอยู่ และคนที่เปิดมีสิทธิ์ยืนยัน ให้กดยืนยันข้อนี้ได้จากในนี้เลย
+  const canOk = !locked && s.need_confirm && OJ1.can_confirm;
   $('ojDlgFoot').innerHTML = locked
     ? '<span class="jd-n">ใบนี้รับรองจบแล้ว แก้ไม่ได้</span>'
     : ('<div style="flex:1" class="jd-n">จะบันทึกเป็น: <b>'+esc(OJ1.actor.name)+'</b> · วันนี้ '+esc(ojD(OJ1.today))+' — ประทับให้อัตโนมัติ'
-       +(OJ1.actor.is_mgr?'':'<br><span style="color:var(--orange-d)">ผลของคุณจะรอ ผจก.ยืนยัน</span>')+'</div>'
+       +(OJ1.actor.is_mgr?'':'<br><span style="color:var(--orange-d)">ผลของคุณจะรอ ผจก.ยืนยัน</span>')
+       +(canOk?('<br><span style="color:var(--orange-d)">ข้อนี้ '+esc(s.taught_by_name||'ผู้สอน')+' ติ๊กไว้ รอยืนยัน</span>'):'')+'</div>'
+       +(canOk?'<button class="btn btn-sec" id="oj_okone">ยืนยันข้อนี้</button>':'')
        +'<button class="btn btn-pri" id="oj_mksave">บันทึกผลประเมิน</button>');
+  if($('oj_okone')) $('oj_okone').onclick=async()=>{
+    const b=$('oj_okone'); b.disabled=true; b.textContent='กำลังยืนยัน…';
+    const r=await post(Object.assign({ action:'hr_ojt_confirm', enroll_id:OJ1.en.id, skill_id:OJ_SEL.id }, authBody()));
+    if(r.ok){ $('ojDlg').classList.remove('show'); toast('ok','ยืนยันข้อนี้แล้ว'); ojOpen(OJ1.en.emp_id); }
+    else { toast('err', r.error||'ไม่สำเร็จ'); b.disabled=false; b.textContent='ยืนยันข้อนี้'; }
+  };
   $('ojDlg').classList.add('show');
   $('ojDlgBody').querySelectorAll('[data-ojlv]').forEach(b=>b.onclick=()=>{
     OJ_LV=+b.dataset.ojlv;
@@ -16168,8 +16199,8 @@ function ojMarkOpen(skillId){
   });
   if($('oj_mksave')) $('oj_mksave').onclick=async()=>{
     if(!OJ_LV){ toast('err','เลือกผลประเมินก่อน — 1/2/3 หรือ "ยังวัดผลไม่ได้"'); return; }
-    const r=await post({ action:'hr_ojt_mark', password:pwd, enroll_id:OJ1.en.id, skill_id:OJ_SEL.id,
-      level:OJ_LV, note:$('oj_note').value.trim() });
+    const r=await post(Object.assign(authBody(), { action:'hr_ojt_mark', enroll_id:OJ1.en.id, skill_id:OJ_SEL.id,
+      level:OJ_LV, note:$('oj_note').value.trim() }));
     if(r.ok){ $('ojDlg').classList.remove('show'); toast('ok', r.msg||'บันทึกแล้ว'); ojOpen(OJ1.en.emp_id); }
     else toast('err', r.error||'บันทึกไม่สำเร็จ');
   };
@@ -16237,7 +16268,7 @@ function ojPrint(){
 async function ojCfgOpen(){
   $('oj_body').style.display='none'; $('oj_one').style.display='none';
   const box=$('oj_cfg'); box.style.display=''; box.innerHTML='<div class="empty">กำลังโหลด…</div>';
-  const r=await post({ action:'hr_ojt_course_get', password:pwd });
+  const r=await post(Object.assign({ action:'hr_ojt_course_get' }, authBody()));
   if(!r.ok){ box.innerHTML='<div class="card"><div class="card-b"><div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div></div></div>'; return; }
   OJCFG=r;
   let h='<div class="toolbar" style="margin-bottom:10px"><button class="btn btn-sec btn-sm" id="ojc_back">‹ กลับ</button>'
@@ -16280,7 +16311,7 @@ async function ojCfgSave(){
       topics:(p[3]||'').split(';').map(x=>x.trim()).filter(Boolean) };
   }).filter(x=>x.day_no);
   if(!skills.length && !plan.length){ toast('err','ยังไม่มีอะไรให้บันทึก'); return; }
-  const r=await post({ action:'hr_ojt_course_save', password:pwd, skills, plan });
+  const r=await post(Object.assign({ action:'hr_ojt_course_save', skills, plan }, authBody()));
   if(r.ok){ toast('ok','บันทึกแล้ว · หัวข้อ '+skills.length+' ข้อ · แผน '+plan.length+' วัน'); ojCfgOpen(); }
   else toast('err', r.error||'บันทึกไม่สำเร็จ');
 }
