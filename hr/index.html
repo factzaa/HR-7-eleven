@@ -617,6 +617,8 @@
   .oj-sk.lv2{border-left-color:var(--green)}
   .oj-sk.lv1{border-left-color:var(--red);background:var(--red-soft)}
   .oj-sk.wait{border-left-color:var(--orange);background:var(--orange-soft)}
+  /* ★ 11 ธ.ค. 69 — ระดับ 4 สอนแล้วแต่ยังวัดผลไม่ได้ */
+  .oj-sk.lv4{border-left-color:#7c5cd6;background:rgba(124,92,214,.07)}
   .oj-sk .no{width:23px;height:23px;flex:none;border-radius:7px;background:var(--bg2);color:var(--muted);
     font-size:11.5px;font-weight:500;display:flex;align-items:center;justify-content:center;margin-top:1px}
   .oj-sk .bd{flex:1;min-width:0}
@@ -629,6 +631,12 @@
   .oj-dot.l1 i.on{background:var(--red)}
   .oj-dot.l2 i.on{background:var(--green)}
   .oj-lv{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0}
+  /* ★ 11 ธ.ค. 69 — ปุ่ม "ยังวัดผลไม่ได้" กินเต็มแถวใต้ 1/2/3 เพื่อไม่ให้ดูเป็นระดับที่ 4 ของสเกล */
+  .oj-lv4{margin:-2px 0 10px}
+  .oj-lv4 .oj-lvb{width:100%;padding:11px 13px;text-align:left}
+  .oj-lv4 .oj-lvb .x{margin-top:0;font-size:12px;line-height:1.6}
+  .oj-lv4 .oj-lvb .x b{font-size:13.5px;color:#7c5cd6}
+  .oj-lv4 .oj-lvb.on{border-color:#7c5cd6;background:rgba(124,92,214,.1)}
   .oj-lvb{appearance:none;border:1.5px solid var(--line2);background:var(--card);color:inherit;font:inherit;
     border-radius:12px;padding:12px 6px;cursor:pointer;text-align:center}
   .oj-lvb .n{display:block;font-size:21px;font-weight:600;line-height:1.2}
@@ -15758,7 +15766,7 @@ function jdWireCfg(sk){
 //     ทุกอย่างมาจากตาราง ojt_skills / ojt_plan_days
 //   หัวใจ: แยก 4 ตัวเลขที่กระดาษรวมเป็นตัวเดียว (ปฏิทิน · เข้ากะ · สอนจริง · เข้ากะแต่ไม่ได้สอน)
 let OJB = null, OJ1 = null, OJCFG = null, OJ_SEL = null, OJ_LV = 0, OJ_VIEW = 'board';
-const OJ_LVT = { 1:'ปรับปรุง', 2:'ปฏิบัติได้ตามมาตรฐาน', 3:'ปฏิบัติได้คล่องแคล่ว' };
+const OJ_LVT = { 1:'ปรับปรุง', 2:'ปฏิบัติได้ตามมาตรฐาน', 3:'ปฏิบัติได้คล่องแคล่ว', 4:'สอนแล้ว · ยังวัดผลไม่ได้' };
 const OJ_ST = { ok:{t:'ตามแผน',c:'ok'}, near:{t:'ใกล้รับรองได้',c:'ok'}, warn:{t:'ตามแผนช้า',c:'warn'},
                 bad:{t:'ต้องเข้าไปดู',c:'bad'}, done:{t:'รับรองแล้ว',c:'ok'} };
 const ojD = d => { const s=String(d||''); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? (+s.slice(8,10))+'/'+(+s.slice(5,7)) : s; };
@@ -15840,6 +15848,7 @@ function ojBoard(){
             +(why?('<div class="jd-n">'+esc(why)+'</div>'):'')+'</td>'
           +'<td><div class="oj-bar" style="width:104px"><i style="width:'+p3+'%"></i></div>'
             +'<div class="jd-n">'+x.done+'/'+x.count+' ข้อ'+(x.lv1?(' · <span style="color:var(--red)">ต้องสอนซ้ำ '+x.lv1+'</span>'):'')
+            +(x.pending?(' · <span style="color:#7c5cd6">รอวัดผลจริง '+x.pending+'</span>'):'')
             +(x.wait_confirm?(' · <span style="color:var(--orange-d)">รอยืนยัน '+x.wait_confirm+'</span>'):'')+'</div></td>'
           +'<td style="text-align:right">'+x.score+'<div class="jd-n">/'+x.full+'</div></td>'
           +'<td><span class="pill '+st.c+'">'+esc(x.st_text)+'</span></td>'
@@ -15886,6 +15895,7 @@ function ojOne(){
   const r=OJ1, box=$('oj_one'), d=r.days;
   const skills=r.skills||[];
   const lv3=skills.filter(x=>x.level===3).length, lv2=skills.filter(x=>x.level===2).length, lv1=skills.filter(x=>x.level===1).length;
+  const lv4=skills.filter(x=>x.pending).length;   // ★ 11 ธ.ค. 69 — รอวัดผลจริง
   const n=skills.length||1;
   let h='';
 
@@ -15921,9 +15931,12 @@ function ojOne(){
   // แถบความคืบหน้า
   h+='<div style="margin-top:13px"><div class="toolbar" style="margin:0 0 4px;padding:0">'
     +'<b style="flex:1;font-size:13.5px;font-weight:500">สมรรถนะ '+skills.length+' ข้อ</b>'
-    +'<span class="jd-n">คล่องแคล่ว '+lv3+' · ตามมาตรฐาน '+lv2+' · ต้องสอนซ้ำ '+lv1+' · ยังไม่สอน '+(skills.length-r.done)+'</span></div>'
+    +'<span class="jd-n">คล่องแคล่ว '+lv3+' · ตามมาตรฐาน '+lv2+' · ต้องสอนซ้ำ '+lv1
+    +(lv4?(' · <span style="color:#7c5cd6">รอวัดผลจริง '+lv4+'</span>'):'')
+    +' · ยังไม่สอน '+(skills.length-(r.touched!=null?r.touched:r.done))+'</span></div>'
     +'<div class="oj-bar3"><i class="f3" style="width:'+(lv3/n*100)+'%"></i><i class="f2" style="width:'+(lv2/n*100)+'%"></i>'
-    +'<i class="f1" style="width:'+(lv1/n*100)+'%"></i></div></div>';
+    +'<i class="f1" style="width:'+(lv1/n*100)+'%"></i>'
+    +'<i style="display:block;height:100%;background:#7c5cd6;width:'+(lv4/n*100)+'%"></i></div></div>';
 
   // แถบวัน
   if((d.states||[]).length){
@@ -15992,6 +16005,19 @@ function ojOne(){
       +redo.map(ojSkHTML).join('')+'</div></div>';
   }
 
+  // ---- ★ 11 ธ.ค. 69 — รอวัดผลจริง (ระดับ 4) ----
+  const pend=skills.filter(x=>x.pending);
+  if(pend.length){
+    h+='<div class="card" style="border-color:#7c5cd6"><div class="card-h" style="background:rgba(124,92,214,.09)">'
+      +'<h3 style="color:#7c5cd6">รอวัดผลจริง ('+pend.length+')</h3>'
+      +'<span class="pill" style="border-color:#7c5cd6;color:#7c5cd6">สอนแล้ว ยังไม่ได้ลงมือ</span></div>'
+      +'<div class="card-b"><div class="jd-n" style="margin-bottom:9px">สอนไปแล้วแต่งานนั้นยังไม่เกิดขึ้นจริงในกะ '
+      +'จึงยังตัดสินไม่ได้ว่าทำได้ระดับไหน — <b>ไม่คิดคะแนนและไม่ถ่วงเปอร์เซ็นต์</b> '
+      +'แต่ยังรับรองจบไม่ได้จนกลับมาประเมินเป็น 1/2/3<br>'
+      +'ถ้าใกล้ครบกำหนดแล้วข้อไหนยังไม่เกิด ให้จัดเวรหรือจัดสถานการณ์ให้ได้ลงมือจริง</div>'
+      +pend.map(ojSkHTML).join('')+'</div></div>';
+  }
+
   // ---- รอ ผจก.ยืนยัน ----
   const wait=skills.filter(x=>x.level>0&&x.need_confirm);
   if(wait.length){
@@ -16020,7 +16046,8 @@ function ojOne(){
   if(r.en.status!=='certified'){
     const c=r.can_certify_check||{};
     const miss=[];
-    if(!c.all_taught) miss.push('สอนให้ครบ '+skills.length+' ข้อ (ตอนนี้ '+r.done+')');
+    if(!c.all_taught) miss.push('วัดผลให้ครบ '+skills.length+' ข้อ (ตอนนี้ '+r.done+')');
+    if(c.no_pending===false) miss.push('ข้อที่ "สอนแล้ว · ยังวัดผลไม่ได้" ต้องรอให้ได้ลงมือจริงแล้วประเมินเป็น 1/2/3 ('+pend.length+' ข้อ)');
     if(!c.no_level1) miss.push('สอนซ้ำข้อที่ได้ระดับ 1 ให้ผ่าน ('+redo.length+' ข้อ)');
     if(!c.no_wait) miss.push('ผจก.ยืนยันข้อที่ค้าง ('+wait.length+' ข้อ)');
     if(!c.score_ok) miss.push('คะแนนรวมถึงเกณฑ์ '+r.cfg.pass+' (ตอนนี้ '+r.score+')');
@@ -16051,12 +16078,14 @@ function ojOne(){
 function ojSkHTML(s){
   const cls = s.need_confirm ? 'wait' : (s.level ? 'lv'+s.level : '');
   const right = s.need_confirm ? '<span class="pill warn">รอ ผจก.ยืนยัน</span>'
+    : s.pending ? '<span class="pill" style="border-color:#7c5cd6;color:#7c5cd6">รอวัดผลจริง</span>'
     : s.level ? (ojDots(s.level)+'<span class="jd-n">'+OJ_LVT[s.level]+'</span>')
     : '<span class="pill">ยังไม่สอน</span>';
   const meta = s.level
     ? ('สอน '+esc(ojD(s.taught_on))+(s.taught_by_name?(' · '+esc(s.taught_by_name)):'')
        +(s.attempt>1?(' · ครั้งที่ '+s.attempt):'')
        +(s.redo?' · <b style="color:var(--red)">ต้องสอนซ้ำ</b>':'')
+       +(s.pending?' · <b style="color:#7c5cd6">ยังไม่เกิดงานจริงให้วัดผล</b>':'')
        +(s.level>0&&!s.need_confirm&&!s.acked?' · <span style="color:var(--orange-d)">รอพนักงานรับทราบ</span>':''))
     : '';
   return '<button type="button" class="oj-sk '+cls+'" data-ojsk="'+s.id+'">'
@@ -16108,12 +16137,21 @@ function ojMarkOpen(skillId){
   let h='<div class="jd-n" style="margin-bottom:9px">'+esc(s.group_name)+(s.hint?(' · '+esc(s.hint)):'')+'</div>';
   h+='<div class="oj-lv">'+[1,2,3].map(i=>'<button type="button" class="oj-lvb s'+i+(OJ_LV===i?' on':'')+'" data-ojlv="'+i+'">'
     +'<span class="n">'+i+'</span><span class="x">'+OJ_LVT[i]+'</span></button>').join('')+'</div>';
-  h+='<div class="field"><label>บันทึกของผู้สอน (ไม่บังคับ)</label><textarea id="oj_note" rows="2">'+esc(s.note||'')+'</textarea></div>';
+  // ★ 11 ธ.ค. 69 — ทางเลือกที่สี่สำหรับ "สอนแล้วแต่งานนั้นยังไม่เกิดขึ้นในกะ"
+  //   แยกออกมาเต็มแถว ไม่ใส่ในแถวเดียวกับ 1/2/3 เพราะมันไม่ใช่ระดับความสามารถ
+  h+='<div class="oj-lv4"><button type="button" class="oj-lvb'+(OJ_LV===4?' on':'')+'" data-ojlv="4">'
+    +'<span class="x"><b>สอนแล้ว · ยังวัดผลไม่ได้</b><br>'
+    +'สอนไปแล้วแต่งานนี้ยังไม่เกิดขึ้นจริงในกะ จึงยังตัดสินไม่ได้ว่าทำได้ระดับไหน '
+    +'(ไม่คิดคะแนน · ข้อนี้จะค้างคิวจนกลับมาวัดผลเป็น 1/2/3)</span></button></div>';
+  h+='<div class="field"><label>บันทึกของผู้สอน'+(OJ_LV===4?' — ควรระบุว่าติดที่อะไร':' (ไม่บังคับ)')+'</label>'
+    +'<textarea id="oj_note" rows="2" placeholder="เช่น สอนวิธีรับของแล้ว แต่รอบนี้รถไม่เข้า">'+esc(s.note||'')+'</textarea></div>';
   if((s.history||[]).length){
     h+='<div class="oj-hist"><b>ประวัติการประเมิน</b><br>'
-      +s.history.map(x=>'ครั้งที่ '+x.attempt+' · '+esc(ojD(x.on))+' · ระดับ '+x.level+' '+OJ_LVT[x.level]
+      +s.history.map(x=>'ครั้งที่ '+x.attempt+' · '+esc(ojD(x.on))+' · '
+        +(Number(x.level)===4?'ยังวัดผลไม่ได้':('ระดับ '+x.level+' '+OJ_LVT[x.level]))
         +(x.by?(' · '+esc(x.by)):'')+(x.note?('<br><span style="opacity:.85">— '+esc(x.note)+'</span>'):'')).join('<br>')
-      +(s.redo?'<br><span style="color:var(--red)">ยังไม่ได้ประเมินซ้ำ</span>':'')+'</div>';
+      +(s.redo?'<br><span style="color:var(--red)">ยังไม่ได้ประเมินซ้ำ</span>':'')
+      +(s.pending?'<br><span style="color:#7c5cd6">ยังรอให้เกิดงานจริงแล้วประเมินใหม่</span>':'')+'</div>';
   }else{
     h+='<div class="oj-hist"><b>ยังไม่เคยประเมินข้อนี้</b><br>บันทึกครั้งแรกจะถูกประทับวันเวลาและชื่อผู้สอนให้อัตโนมัติ</div>';
   }
@@ -16129,7 +16167,7 @@ function ojMarkOpen(skillId){
     $('ojDlgBody').querySelectorAll('[data-ojlv]').forEach(x=>x.classList.toggle('on', x===b));
   });
   if($('oj_mksave')) $('oj_mksave').onclick=async()=>{
-    if(!OJ_LV){ toast('err','เลือกระดับความสามารถก่อน (1/2/3)'); return; }
+    if(!OJ_LV){ toast('err','เลือกผลประเมินก่อน — 1/2/3 หรือ "ยังวัดผลไม่ได้"'); return; }
     const r=await post({ action:'hr_ojt_mark', password:pwd, enroll_id:OJ1.en.id, skill_id:OJ_SEL.id,
       level:OJ_LV, note:$('oj_note').value.trim() });
     if(r.ok){ $('ojDlg').classList.remove('show'); toast('ok', r.msg||'บันทึกแล้ว'); ojOpen(OJ1.en.emp_id); }
@@ -16149,7 +16187,7 @@ function ojPrint(){
     g.items.forEach(s=>{
       rows+='<tr><td class="c">'+s.seq+'</td><td>'+esc(s.title)+'</td>'
         +'<td class="c">'+(s.taught_on?esc(ojD(s.taught_on)):'')+'</td>'
-        +'<td class="c">'+(s.level?(s.level+' — '+OJ_LVT[s.level]):'')+'</td>'
+        +'<td class="c">'+(s.pending?'สอนแล้ว · ยังวัดผลไม่ได้':(s.level?(s.level+' — '+OJ_LVT[s.level]):''))+'</td>'
         +'<td class="c">'+esc(s.taught_by_name||'')+'</td></tr>';
     });
   });
