@@ -12201,7 +12201,13 @@
   //     idle_days  เข้ากะแต่ไม่ได้สอน          → ติดขัดเพราะอะไร (ดูเหตุผลจาก ojt_skip_days)
   //   "วันที่ 12" บนกระดาษไม่เคยตรงกับความจริง เพราะคนใหม่ไม่ได้หยุดตรงวันที่ 7/14/21/28
   const OJT_SKIP_REASONS = ['ร้านยุ่ง', 'ของเข้าเยอะ', 'ผู้สอนคนละผลัด', 'พนักงานใหม่ลา', 'เหตุสุดวิสัยอื่น ๆ'];
-  const OJT_LV = { 1: 'ปรับปรุง', 2: 'ปฏิบัติได้ตามมาตรฐาน', 3: 'ปฏิบัติได้คล่องแคล่ว' };
+  // ★ 11 ธ.ค. 69 — เพิ่มระดับ 4 "สอนแล้ว · ยังวัดผลไม่ได้"
+  //   ของจริงหน้าร้าน: สอนไปแล้วแต่ยังไม่เกิดงานนั้นขึ้นจริงในกะ (เช่น รับของ ปิดร้าน เครื่องเสีย)
+  //   ก่อนหน้านี้ผู้สอนมีแค่ 2 ทางที่ผิดทั้งคู่ — ให้ 2 ไปก่อน (โกหกตัวเลข) หรือปล่อยว่าง (เหมือนยังไม่สอน)
+  //   ระดับ 4 ไม่ใช่คะแนน: ไม่คิดทั้งตัวตั้งและตัวหาร และรับรองจบไม่ได้จนกลับมาวัดผลเป็น 1/2/3
+  const OJT_LV = { 1: 'ปรับปรุง', 2: 'ปฏิบัติได้ตามมาตรฐาน', 3: 'ปฏิบัติได้คล่องแคล่ว', 4: 'สอนแล้ว · ยังวัดผลไม่ได้' };
+  const OJT_MEASURED = lv => { const n = Number(lv) || 0; return n >= 1 && n <= 3; };
+  const OJT_SCORE = ms => (ms || []).reduce((a, m) => a + (OJT_MEASURED(m.level) ? Number(m.level) : 0), 0);
 
   function _ojtMissing(e) {
     const m = String((e && (e.message || e.code)) || '');
@@ -12353,14 +12359,22 @@
           need_confirm: !!(m && !m.confirmed_at),
           acked: !!(m && m.ack_at),
           redo: !!(m && m.level === 1),
+          // ★ 11 ธ.ค. 69 — สอนแล้วแต่ยังไม่เกิดงานจริงให้วัด (ระดับ 4)
+          pending: !!(m && Number(m.level) === 4),
+          measured: !!(m && OJT_MEASURED(m.level)),
           history: logs.filter(l => String(l.skill_id) === String(s.id))
             .map(l => ({ level: l.level, on: l.taught_on, by: l.taught_by_name || '', attempt: l.attempt, note: l.note || '' })),
         };
       });
 
-      const done = skills.filter(x => x.level > 0);
+      // ★ 11 ธ.ค. 69 — "สอนแล้ว" (touched) ≠ "วัดผลแล้ว" (measured)
+      //   done นับเฉพาะที่วัดผลได้จริง เพราะมันคือตัวที่ใช้ตัดสินรับรองจบ
+      //   ส่วนระดับ 4 ตัดออกจากทั้งคะแนนและคะแนนเต็ม (จะไม่ดึงเปอร์เซ็นต์ลงทั้งที่ไม่ใช่ความผิดใคร)
+      const done = skills.filter(x => x.measured);
+      const pending = skills.filter(x => x.pending);
+      const touched = skills.filter(x => x.level > 0);
       const score = done.reduce((a, x) => a + x.level, 0);
-      const full = skills.length * 3;
+      const full = Math.max(0, skills.length - pending.length) * 3;
       const redo = skills.filter(x => x.redo);
       const waitConfirm = skills.filter(x => x.level > 0 && x.need_confirm);
       const waitAck = skills.filter(x => x.level > 0 && !x.acked && !x.need_confirm);
@@ -12369,14 +12383,17 @@
       const planNo = Math.min(course.plan.length || cfg.days, d.teach_days + 1);
       const planToday = course.plan.find(x => x.day_no === planNo) || null;
       const planSeqs = planToday ? (planToday.skill_seqs || []) : [];
+      // ★ 11 ธ.ค. 69 — ข้อที่ "รอวัดผลจริง" เด้งกลับมาอยู่ในรายการวันนี้เหมือนข้อที่ต้องสอนซ้ำ
+      //   ไม่งั้นมันจะเงียบหายไปจนถึงวันรับรองแล้วค่อยมาเซอร์ไพรส์ว่ายังจบไม่ได้
       const suggest = skills.filter(x => planSeqs.includes(x.seq) && x.level === 0)
-        .concat(redo).filter((v, i, a) => a.indexOf(v) === i);
+        .concat(redo).concat(pending).filter((v, i, a) => a.indexOf(v) === i);
 
       // เงื่อนไขรับรอง — ต้องครบทั้งสองอย่างตามที่ตกลงไว้
       const can = { all_taught: done.length === skills.length && skills.length > 0,
         no_level1: redo.length === 0, score_ok: score >= cfg.pass,
-        no_wait: waitConfirm.length === 0 };
-      can.ok = can.all_taught && can.no_level1 && can.score_ok && can.no_wait;
+        no_wait: waitConfirm.length === 0,
+        no_pending: pending.length === 0 };
+      can.ok = can.all_taught && can.no_level1 && can.score_ok && can.no_wait && can.no_pending;
 
       return { ok: true, enrolled: true, emp, en, cfg, today,
         can_mark: true, can_confirm: g.isMgr, can_certify: g.isMgr, is_hq: g.isHq,
@@ -12387,6 +12404,8 @@
         plan: { day_no: planNo, total: course.plan.length, row: planToday, suggest_ids: suggest.map(x => x.id) },
         plan_all: course.plan,
         skills, score, full, done: done.length, count: skills.length,
+        // ★ 11 ธ.ค. 69 — touched = แตะแล้วทุกระดับ (รวมรอวัดผล) · pending = รอวัดผลจริง
+        touched: touched.length, pending: pending.length, pending_ids: pending.map(x => x.id),
         redo_ids: redo.map(x => x.id), wait_confirm: waitConfirm.length, wait_ack: waitAck.length,
         skips, can_certify_check: can, reasons: OJT_SKIP_REASONS };
     } catch (e) { return _ojtMissing(e); }
@@ -12398,7 +12417,7 @@
     const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
     const enrollId = Number(p.enroll_id), skillId = Number(p.skill_id), level = Number(p.level);
     if (!enrollId || !skillId) return { ok: false, error: 'ข้อมูลไม่ครบ' };
-    if (![1, 2, 3].includes(level)) return { ok: false, error: 'เลือกระดับความสามารถ 1 / 2 / 3 ก่อน' };
+    if (![1, 2, 3, 4].includes(level)) return { ok: false, error: 'เลือกผลประเมินก่อน (1 / 2 / 3 หรือ "ยังวัดผลไม่ได้")' };
     const today = bkkToday();
     try {
       const { data: en, error: e0 } = await sb().from('ojt_enrollments').select('*').eq('id', enrollId).maybeSingle();
@@ -12434,7 +12453,9 @@
       await logAct('ประเมินสอนงาน OJT', en.emp_id,
         'ข้อ ' + skillId + ' ระดับ ' + level + ' (' + (OJT_LV[level] || '') + ')' + (attempt > 1 ? ' · ครั้งที่ ' + attempt : ''));
       return { ok: true, level, attempt, need_confirm: !g.isMgr,
-        msg: (level === 1 ? 'บันทึกแล้ว — ข้อนี้จะค้างในคิว "ต้องสอนซ้ำ"' : 'บันทึกแล้ว')
+        msg: (level === 1 ? 'บันทึกแล้ว — ข้อนี้จะค้างในคิว "ต้องสอนซ้ำ"'
+             : level === 4 ? 'บันทึกแล้ว — ข้อนี้จะค้างในคิว "รอวัดผลจริง" และยังรับรองจบไม่ได้จนวัดผลได้'
+             : 'บันทึกแล้ว')
              + (g.isMgr ? '' : ' · รอ ผจก.ยืนยัน') };
     } catch (e) { return _ojtMissing(e); }
   }
@@ -12523,18 +12544,22 @@
       const course = await _ojtCourse(en.version || cfg.version);
       const { data: marks } = await sb().from('ojt_marks').select('skill_id,level,confirmed_at').eq('enroll_id', enrollId);
       const ms = marks || [], n = course.skills.length;
-      const score = ms.reduce((a, m) => a + (Number(m.level) || 0), 0);
+      // ★ 11 ธ.ค. 69 — คะแนนและความครบ นับเฉพาะข้อที่วัดผลได้จริง (ระดับ 4 ไม่นับ)
+      const score = OJT_SCORE(ms);
+      const measured = ms.filter(m => OJT_MEASURED(m.level)).length;
       const bad = [];
       if (!n) bad.push('ยังไม่ได้นำเข้าหัวข้อสมรรถนะ');
-      if (ms.length < n) bad.push('ยังสอนไม่ครบ (' + ms.length + '/' + n + ' ข้อ)');
+      if (measured < n) bad.push('ยังวัดผลไม่ครบ (' + measured + '/' + n + ' ข้อ)');
       const lv1 = ms.filter(m => Number(m.level) === 1).length;
       if (lv1) bad.push('ยังมี ' + lv1 + ' ข้อค้างที่ระดับ 1 — ต้องสอนซ้ำให้ผ่านก่อน');
+      const pend = ms.filter(m => Number(m.level) === 4).length;
+      if (pend) bad.push('ยังมี ' + pend + ' ข้อที่ "สอนแล้ว · ยังวัดผลไม่ได้" — ต้องรอให้พนักงานทำงานนั้นจริงแล้วประเมินเป็น 1/2/3 ก่อน');
       const wait = ms.filter(m => !m.confirmed_at).length;
       if (wait) bad.push('ยังมี ' + wait + ' ข้อรอ ผจก.ยืนยัน');
       if (score < cfg.pass) bad.push('คะแนนรวม ' + score + ' ยังไม่ถึงเกณฑ์ ' + cfg.pass);
       if (bad.length) return { ok: false, error: 'ยังรับรองไม่ได้ — ' + bad.join(' · '), blockers: bad };
 
-      const upd = { status: 'certified', total_score: score, passed_skills: ms.length, skills_count: n,
+      const upd = { status: 'certified', total_score: score, passed_skills: measured, skills_count: n,
         certified_at: new Date().toISOString(), certified_by: g.actor.name,
         assessor_name: String(p.assessor_name || '').slice(0, 120) || null,
         good_points: String(p.good_points || '').slice(0, 1000),
@@ -12618,10 +12643,13 @@
         const dueDate = en.extend_to || en.due_date;
         const calDay = Math.max(1, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(en.start_date + 'T00:00:00Z')) / 86400000) + 1);
         const daysLeft = Math.round((Date.parse(dueDate + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
-        const score = ms.reduce((a, m) => a + (Number(m.level) || 0), 0);
+        // ★ 11 ธ.ค. 69 — ระดับ 4 "รอวัดผลจริง" ไม่นับเป็นวัดผลแล้ว และไม่คิดคะแนน
+        const score = OJT_SCORE(ms);
         const lv1 = ms.filter(m => Number(m.level) === 1).length;
+        const pend = ms.filter(m => Number(m.level) === 4).length;
+        const measured = ms.filter(m => OJT_MEASURED(m.level)).length;
         const wait = ms.filter(m => !m.confirmed_at).length;
-        const left = Math.max(0, n - ms.length);
+        const left = Math.max(0, n - measured);
 
         // สถานะ — บอกให้ตรงว่าต้องทำอะไร ไม่ใช่แค่ % สวย ๆ
         let st = 'ok', stText = 'ตามแผน';
@@ -12630,6 +12658,7 @@
         else if (daysLeft < 0) { st = 'bad'; stText = 'เลยกำหนดแล้ว'; }
         else if (left > 0 && daysLeft >= 0 && left > daysLeft) { st = 'bad'; stText = 'เหลือ ' + daysLeft + ' วัน ไม่ทัน'; }
         else if (left === 0 && lv1 === 0 && !wait) { st = 'near'; stText = 'ใกล้รับรองได้'; }
+        else if (pend > 0 && left === pend && lv1 === 0) { st = 'warn'; stText = 'รอวัดผลจริง ' + pend + ' ข้อ'; }
         else if (d.work_days > 0 && d.teach_days * 2 < d.work_days) { st = 'warn'; stText = 'ตามแผนช้า'; }
 
         const why = {};
@@ -12639,8 +12668,9 @@
           status: en.status, cal_day: calDay, period: en.period_days || cfg.days, days_left: daysLeft,
           work_days: d.work_days, teach_days: d.teach_days,
           idle_days: idle.length, idle_unexplained: idle.filter(x => !sp.some(s => s.work_date === x)).length,
-          skip_why: why, done: ms.length, count: n, score, full: n * 3,
-          lv1, wait_confirm: wait, st, st_text: stText,
+          skip_why: why, done: measured, touched: ms.length, count: n, score,
+          full: Math.max(0, n - pend) * 3,
+          lv1, pending: pend, wait_confirm: wait, st, st_text: stText,
           trainers: [...new Set(ms.map(m => m.taught_by_name).filter(Boolean))] });
       }
 
@@ -12664,8 +12694,8 @@
       const tr = {};
       marks.forEach(m => {
         const k = m.taught_by_name || '—';
-        const o = tr[k] || (tr[k] = { name: k, n: 0, redo: 0 });
-        o.n++; if (Number(m.level) === 1) o.redo++;
+        const o = tr[k] || (tr[k] = { name: k, n: 0, redo: 0, pending: 0 });
+        o.n++; if (Number(m.level) === 1) o.redo++; if (Number(m.level) === 4) o.pending++;
       });
 
       const noCourse = !Object.keys(skCount).length;
