@@ -650,6 +650,33 @@
   .oj-lvb.s1.on{border-color:var(--red);background:var(--red-soft)} .oj-lvb.s1.on .n{color:var(--red)}
   .oj-lvb.s2.on{border-color:var(--green);background:var(--green-soft)} .oj-lvb.s2.on .n{color:var(--green-d)}
   .oj-lvb.s3.on{border-color:var(--ok);background:var(--ok-soft)} .oj-lvb.s3.on .n{color:var(--ok-d)}
+  /* ★ 11 ธ.ค. 69 — กางคู่มือสอนในหน้าสอนงาน */
+  .oj-blk{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:10px;background:var(--card)}
+  .oj-blk > .oj-sk{margin-bottom:0;border-left-width:3px}
+  .oj-acts{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:8px 3px 1px}
+  .oj-les{border:1px solid var(--line);border-left:3px solid var(--pri,#008061);border-radius:10px;
+    padding:11px 13px;margin-top:9px;background:var(--glass)}
+  .oj-lesh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:9px;font-size:13.5px}
+  .oj-lesh .bno{background:var(--pri,#008061);color:#fff;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:600}
+  .oj-lesbox{background:var(--card);border-radius:9px;padding:9px 11px;margin-bottom:8px;font-size:13px;line-height:1.7}
+  .oj-lesbox b{color:var(--pri,#008061)}
+  .oj-step{display:grid;grid-template-columns:132px 1fr;gap:11px;padding:10px 0;border-top:1px solid var(--line)}
+  .oj-step img{width:100%;border-radius:8px;border:1px solid var(--line);display:block;cursor:zoom-in}
+  .oj-step .hd{display:flex;gap:7px;align-items:center;font-size:13.5px;font-weight:600;margin-bottom:3px}
+  .oj-step .nm{background:var(--line2);border-radius:999px;width:21px;height:21px;flex:none;
+    display:inline-flex;align-items:center;justify-content:center;font-size:11.5px}
+  .oj-step .ins{font-size:13px;line-height:1.7}
+  .oj-step .sub{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.6}
+  @media (max-width:560px){ .oj-step{grid-template-columns:1fr} .oj-step img{max-width:260px} }
+  .oj-maprow{border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:9px}
+  .oj-maprow .no{width:23px;height:23px;flex:none;border-radius:7px;background:var(--bg2);color:var(--muted);
+    display:inline-flex;align-items:center;justify-content:center;font-size:11.5px}
+  .oj-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .oj-chip{background:var(--glass);border:1px solid var(--line2);border-radius:999px;padding:3px 10px;font-size:12px}
+  .oj-chip i{font-style:normal;color:var(--muted);cursor:pointer;margin-left:4px;font-weight:600}
+  .oj-chip i:hover{color:var(--red)}
+  .oj-pick{border:1px solid var(--line2);border-radius:10px;padding:9px 11px;margin-top:8px;background:var(--bg2)}
+  .oj-pick .hit{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
   .oj-hist{background:var(--bg2);border-radius:10px;padding:9px 11px;font-size:12px;color:var(--muted);
     line-height:1.7;margin-top:10px}
   /* ★ 3 ธ.ค. 69 — ผังตรวจเชลฟ์ */
@@ -15975,7 +16002,7 @@ function ojOne(){
         +esc((pr.topics||[]).join(' · '))
         +' <span style="color:var(--green-d)">(ผู้สอนติ๊กข้ออื่นก็ได้ ตามงานที่เกิดจริงหน้าร้าน)</span></div>';
     }
-    h+=sug.length ? sug.map(ojSkHTML).join('')
+    h+=sug.length ? sug.map(ojBlk).join('')
       : '<div class="jd-n">แผนวันนี้ไม่ได้ระบุหัวข้อไว้ — เลือกจากรายการ 30 ข้อด้านล่างได้เลย</div>';
 
     // วันนี้ไม่ได้สอน
@@ -16008,7 +16035,7 @@ function ojOne(){
       +'<h3 style="color:var(--red)">ต้องสอนซ้ำ ('+redo.length+')</h3><span class="pill bad">ข้อที่ได้ระดับ 1</span></div>'
       +'<div class="card-b"><div class="jd-n" style="margin-bottom:9px">บนกระดาษ ข้อที่ได้ 1 ตายอยู่ตรงนั้น — '
       +'ในแอปมันค้างคิวจนกว่าจะประเมินใหม่ และเก็บประวัติทุกรอบ</div>'
-      +redo.map(ojSkHTML).join('')+'</div></div>';
+      +redo.map(ojBlk).join('')+'</div></div>';
   }
 
   // ---- ★ 11 ธ.ค. 69 — รอวัดผลจริง (ระดับ 4) ----
@@ -16021,7 +16048,7 @@ function ojOne(){
       +'จึงยังตัดสินไม่ได้ว่าทำได้ระดับไหน — <b>ไม่คิดคะแนนและไม่ถ่วงเปอร์เซ็นต์</b> '
       +'แต่ยังรับรองจบไม่ได้จนกลับมาประเมินเป็น 1/2/3<br>'
       +'ถ้าใกล้ครบกำหนดแล้วข้อไหนยังไม่เกิด ให้จัดเวรหรือจัดสถานการณ์ให้ได้ลงมือจริง</div>'
-      +pend.map(ojSkHTML).join('')+'</div></div>';
+      +pend.map(ojBlk).join('')+'</div></div>';
   }
 
   // ---- รอ ผจก.ยืนยัน ----
@@ -16048,10 +16075,14 @@ function ojOne(){
   skills.forEach(s=>{ const k=s.group_seq+'|'+s.group_name; (gs[k]=gs[k]||{seq:s.group_seq,name:s.group_name,items:[]}).items.push(s); });
   h+='<div class="card"><div class="card-h"><h3>ทั้ง '+skills.length+' ข้อ · '+Object.keys(gs).length+' หมวด</h3>'
     +'<span style="flex:1"></span><span class="jd-n">แตะข้อไหนก็ได้ ไม่ต้องตามลำดับ</span></div><div class="card-b">';
+  // ★ 11 ธ.ค. 69 — เตือนครั้งเดียวต่อใบ ว่ายังมีข้อที่เปิดคู่มือไม่ได้ (ไม่ต้องไปขึ้นทุกแถว)
+  const noLs=skills.filter(x=>!(x.lessons||[]).length).length;
+  if(noLs) h+='<div class="jd-n" style="margin-bottom:9px">ยังไม่ได้ผูกคู่มือกับ '+noLs+' ข้อ — ข้อที่ผูกแล้วจะมีปุ่ม '
+    +'<b>“เปิดคู่มือ”</b> ให้กางเนื้อหามาสอนตรงนี้ได้'+(r.is_hq?' · ผูกเพิ่มได้ที่ปุ่ม “ตั้งค่าหลักสูตร” ด้านบน':'')+'</div>';
   h+=Object.values(gs).sort((a,b)=>a.seq-b.seq).map(g=>{
     const done=g.items.filter(x=>x.level>0).length;
     return '<div class="oj-grp"><div class="oj-grph"><span>'+esc(g.name)+'</span><span class="ln"></span>'
-      +'<span class="jd-n">'+done+'/'+g.items.length+'</span></div>'+g.items.map(ojSkHTML).join('')+'</div>';
+      +'<span class="jd-n">'+done+'/'+g.items.length+'</span></div>'+g.items.map(ojBlk).join('')+'</div>';
   }).join('') || '<div class="empty">ยังไม่ได้นำเข้าหัวข้อสมรรถนะ</div>';
   h+='</div></div>';
 
@@ -16107,8 +16138,95 @@ function ojSkHTML(s){
     +'<span class="rt">'+right+'</span></button>';
 }
 
+// ★ 11 ธ.ค. 69 — กางคู่มือสอนตรงหน้าสอนงาน
+//   เนื้อหาคู่มืออยู่ที่เดิม (course_lessons/course_steps · อ่านผ่าน edge ด้วย cmPost เหมือนเมนูคู่มือ)
+//   ที่เพิ่มคือเส้นเชื่อม ojt_skill_lessons ว่าหัวข้อไหนเปิดบทไหน
+let OJL = { open:{}, cache:{} };
+
+function ojBlk(s){
+  const n=(s.lessons||[]).length;
+  // ไม่มีคู่มือผูกไว้ = ไม่ต้องมีแถบปุ่มให้รก (ตอนเริ่มต้นทั้ง 30 ข้อยังว่าง)
+  if(!n) return ojSkHTML(s);
+  let h='<div class="oj-blk">'+ojSkHTML(s);
+  h+='<div class="oj-acts">'
+    +'<button class="btn btn-sec btn-sm" data-ojles="'+s.id+'">'
+    +(OJL.open[s.id]?'▾ ปิดคู่มือ':('▸ เปิดคู่มือ ('+n+' บท)'))+'</button>'
+    +'<button class="btn btn-sec btn-sm" data-ojslide="'+s.id+'">ฉายสไลด์สอน</button>'
+    +'</div>';
+  h+='<div id="ojles'+s.id+'" style="display:'+(OJL.open[s.id]?'':'none')+'"></div>';
+  return h+'</div>';
+}
+
+function ojLesHTML(r){
+  const L=r.lesson, S=r.steps||[];
+  let h='<div class="oj-les">';
+  h+='<div class="oj-lesh"><span class="bno">บท '+esc(L.lesson_no)+'</span><b>'+esc(L.title)+'</b>'
+    +'<span class="jd-n" style="margin-left:auto">'+S.length+' ขั้นตอน</span></div>';
+  if(L.summary)     h+='<div class="oj-lesbox"><b>บทนี้สอนอะไร</b><br>'+esc(L.summary)+'</div>';
+  if(L.when_to_use) h+='<div class="oj-lesbox"><b>ใช้เมื่อไหร่</b><br>'+esc(L.when_to_use)+'</div>';
+  if(S.length){
+    h+=S.map(x=>{
+      const bits=[]; if(x.screen) bits.push('หน้าจอ: '+esc(x.screen)); if(x.note) bits.push('หมายเหตุ: '+esc(x.note));
+      return '<div class="oj-step"><div>'
+        +(x.image_url?('<img loading="lazy" src="'+esc(x.image_url)+'" onclick="lightbox(this)" alt="ขั้นตอนที่ '+x.step_no+'">'):'')
+        +'</div><div><div class="hd"><span class="nm">'+x.step_no+'</span>'+esc(x.heading||('ขั้นตอนที่ '+x.step_no))+'</div>'
+        +'<div class="ins">'+esc(x.instruction)+'</div>'
+        +(bits.length?('<div class="sub">'+bits.join(' · ')+'</div>'):'')+'</div></div>';
+    }).join('');
+  }else{
+    h+='<div class="jd-n" style="padding:6px 0;font-style:italic">บทนี้เป็นเนื้อหาแนวคิด ไม่มีขั้นตอนกดเครื่อง</div>';
+  }
+  const ca=String(L.cautions||'').split('\n').map(x=>x.replace(/^[•\-\s]+/,'').trim()).filter(Boolean);
+  if(ca.length) h+='<div style="font-size:13px;font-weight:600;margin:14px 0 5px">เงื่อนไขและข้อควรระวัง</div>'
+    +'<ul style="margin:0;padding-left:19px;font-size:13px;line-height:1.75">'
+    +ca.map(c=>'<li style="margin-bottom:3px">'+esc(c)+'</li>').join('')+'</ul>';
+  return h+'</div>';
+}
+
+async function ojLesGet(lessonId){
+  if(OJL.cache[lessonId]) return OJL.cache[lessonId];
+  const r=await cmPost({ mode:'course_read', act:'lesson', lesson_id:lessonId });
+  if(r&&r.ok) OJL.cache[lessonId]=r;
+  return r;
+}
+
+async function ojLesToggle(skillId){
+  const s=(OJ1.skills||[]).find(x=>x.id===skillId); if(!s) return;
+  const box=$('ojles'+skillId); if(!box) return;
+  OJL.open[skillId]=!OJL.open[skillId];
+  const btn=document.querySelector('[data-ojles="'+skillId+'"]');
+  const n=(s.lessons||[]).length;
+  if(btn) btn.textContent=OJL.open[skillId]?'▾ ปิดคู่มือ':('▸ เปิดคู่มือ ('+n+' บท)');
+  if(!OJL.open[skillId]){ box.style.display='none'; return; }
+  box.style.display='';
+  if(box.dataset.loaded==='1') return;
+  box.innerHTML='<div class="jd-n" style="padding:10px 2px">กำลังเปิดคู่มือ…</div>';
+  const parts=[];
+  for(const L of (s.lessons||[])){
+    const r=await ojLesGet(L.lesson_id);
+    parts.push((r&&r.ok) ? ojLesHTML(r)
+      : '<div class="oj-les"><div class="oj-lesh"><span class="bno">บท '+esc(L.lesson_no||'—')+'</span>'
+        +'<b>'+esc(L.lesson_title||'')+'</b></div>'
+        +'<div class="jd-n">เปิดบทนี้ไม่ได้ — อาจถูกนำเข้าใหม่จนรหัสบทเปลี่ยน ให้ผูกใหม่ที่หน้าตั้งค่าหลักสูตร</div></div>');
+  }
+  box.innerHTML=parts.join(''); box.dataset.loaded='1';
+}
+
+// ฉายสไลด์ — ใช้โหมดสไลด์ของเมนูคู่มือเดิมทั้งดุ้น แค่ป้อนบทของหัวข้อนี้เข้าไป
+async function ojSlide(skillId){
+  const s=(OJ1.skills||[]).find(x=>x.id===skillId); if(!s||!(s.lessons||[]).length) return;
+  try{ mrInit(); }catch(e){}
+  toast('ok','กำลังเตรียมสไลด์…');
+  const r=await ojLesGet(s.lessons[0].lesson_id);
+  if(!r||!r.ok){ toast('err','เปิดบทนี้ไม่ได้ — ให้ผูกใหม่ที่หน้าตั้งค่าหลักสูตร'); return; }
+  MR.cur=r; MR.order=s.lessons.map(x=>x.lesson_id);   // จบบทแล้วไปบทถัดไปของหัวข้อนี้
+  msOpen();
+}
+
 function ojWire(){
   const box=$('oj_one');
+  box.querySelectorAll('[data-ojles]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); ojLesToggle(+b.dataset.ojles); });
+  box.querySelectorAll('[data-ojslide]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); ojSlide(+b.dataset.ojslide); });
   if($('oj_back')) $('oj_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); };
   if($('oj_print')) $('oj_print').onclick=ojPrint;
   box.querySelectorAll('[data-ojsk]').forEach(b=>b.onclick=()=>ojMarkOpen(+b.dataset.ojsk));
@@ -16288,9 +16406,155 @@ async function ojCfgOpen(){
     +'<textarea id="ojc_pl" rows="14" style="width:100%;font-family:ui-monospace,monospace;font-size:12.5px">'
     +esc(r.plan.map(d=>d.day_no+' | '+(d.title||'')+' | '+(d.skill_seqs||[]).join(',')+' | '+(d.topics||[]).join(';')).join('\n'))
     +'</textarea></div></div>';
+  // ★ 11 ธ.ค. 69 — แผงผูกคู่มือกับหัวข้อสอนงาน (สำนักงานเท่านั้น)
+  if(r.is_hq) h+='<div class="card" id="ojm_card"><div class="card-h"><h3>ผูกคู่มือกับหัวข้อสอนงาน</h3>'
+    +'<span class="pill">สำนักงาน/เจ้าของเท่านั้น</span><span style="flex:1"></span>'
+    +'<button class="btn btn-sec btn-sm" id="ojm_guess">ให้ระบบเดาให้ทุกข้อที่ยังว่าง</button>'
+    +'<button class="btn btn-pri btn-sm" id="ojm_save">บันทึกการผูก</button></div>'
+    +'<div class="card-b"><div class="jd-n" style="margin-bottom:10px">'
+    +'ผูกแล้ว หน้าสอนงานจะมีปุ่ม <b>“เปิดคู่มือ”</b> กางเนื้อหาพร้อมภาพขั้นตอนให้สอนได้ตรงนั้น และ <b>“ฉายสไลด์สอน”</b> ขึ้นจอได้<br>'
+    +'ปุ่ม “ให้ระบบเดา” แค่<b>เสนอ</b>บทที่ชื่อใกล้เคียง — <b>ต้องตรวจเองก่อนบันทึกเสมอ</b> ผูกผิดแปลว่าสอนผิด</div>'
+    +'<div id="ojm_body"><div class="empty" style="padding:10px">กำลังโหลดสารบัญคู่มือ…</div></div></div></div>';
+
   box.innerHTML=h;
   $('ojc_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); };
   $('ojc_save').onclick=ojCfgSave;
+  if(r.is_hq) ojmInit(r.skills||[]);
+}
+
+// ================= ผูกคู่มือกับหัวข้อสอนงาน =================
+let OJM = { idx:[], rows:[], dirty:{}, pick:0, ready:false };
+
+async function ojmInit(skills){
+  OJM.rows = skills.map(s=>({ id:s.id, seq:s.seq, title:s.title, group:s.group_name,
+    lessons:(s.lessons||[]).map(x=>({ lesson_id:x.lesson_id, lesson_no:x.lesson_no, lesson_title:x.lesson_title })),
+    guess:false }));
+  OJM.dirty={}; OJM.pick=0;
+  $('ojm_guess').onclick=ojmGuessAll;
+  $('ojm_save').onclick=ojmSave;
+  ojmDraw();
+  if(!OJM.ready){
+    const j=await cmPost({ mode:'course_read', act:'index' });
+    OJM.idx = (j&&j.ok) ? (j.lessons||[]) : [];
+    OJM.ready = true;
+    ojmDraw();
+  }
+}
+
+// คะแนนความใกล้เคียงแบบ n-gram — ภาษาไทยไม่มีช่องว่าง ตัดคำไม่ได้ง่าย ๆ
+//   จึงนับว่าชิ้นส่วนยาว 5 ตัวอักษรของชื่อหัวข้อ ไปโผล่ในชื่อบท/ส่วนกี่ชิ้น
+function ojmScore(skillTitle, L){
+  const a=String(skillTitle||'').replace(/\s+/g,'');
+  const b=(String(L.title||'')+' '+String(L.section||'')).replace(/\s+/g,'');
+  if(a.length<5||!b) return 0;
+  let n=0; const seen={};
+  for(let i=0;i+5<=a.length;i++){ const g=a.slice(i,i+5); if(seen[g]) continue; seen[g]=1; if(b.indexOf(g)>=0) n++; }
+  return n;
+}
+function ojmGuessFor(row){
+  if(!OJM.idx.length) return [];
+  return OJM.idx.map(L=>({ L, sc:ojmScore(row.title,L) }))
+    .filter(x=>x.sc>=2).sort((a,b)=>b.sc-a.sc).slice(0,2)
+    .map(x=>({ lesson_id:x.L.id, lesson_no:x.L.lesson_no||'', lesson_title:x.L.title||'' }));
+}
+function ojmGuessAll(){
+  if(!OJM.ready){ toast('err','สารบัญคู่มือยังโหลดไม่เสร็จ'); return; }
+  let n=0;
+  OJM.rows.forEach(r=>{ if(r.lessons.length) return;
+    const g=ojmGuessFor(r); if(!g.length) return;
+    r.lessons=g; r.guess=true; OJM.dirty[r.id]=1; n++; });
+  ojmDraw();
+  toast(n?'ok':'err', n?('เดาให้ '+n+' ข้อ — ตรวจแล้วกดบันทึก'):'ไม่เจอบทที่ใกล้เคียงพอให้เดา');
+}
+
+function ojmDraw(){
+  const box=$('ojm_body'); if(!box) return;
+  const nAll=OJM.rows.length, nOk=OJM.rows.filter(r=>r.lessons.length&&!r.guess).length;
+  const nG=OJM.rows.filter(r=>r.guess).length, nNo=OJM.rows.filter(r=>!r.lessons.length).length;
+  let h='<div style="display:flex;gap:7px;flex-wrap:wrap;font-size:12.5px;margin-bottom:10px">'
+    +'<span class="pill ok">ผูกแล้ว '+nOk+'</span>'
+    +(nG?'<span class="pill warn">ระบบเดาให้ '+nG+' — ยังไม่บันทึก</span>':'')
+    +(nNo?'<span class="pill bad">ยังไม่มีคู่มือ '+nNo+'</span>':'')
+    +'<span class="pill">ทั้งหมด '+nAll+' ข้อ</span>'
+    +(OJM.ready?('<span class="jd-n">สารบัญคู่มือ '+OJM.idx.length+' บท</span>'):'<span class="jd-n">กำลังโหลดสารบัญ…</span>')
+    +'</div>';
+  h+=OJM.rows.map(r=>{
+    const tag=r.guess?'<span class="pill warn">ระบบเดาให้ — ยังไม่ยืนยัน</span>'
+      :r.lessons.length?'<span class="pill ok">ผูกแล้ว</span>':'<span class="pill bad">ยังไม่มีคู่มือ</span>';
+    return '<div class="oj-maprow"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+      +'<span class="no">'+r.seq+'</span><b style="flex:1;min-width:150px;font-size:13.5px">'+esc(r.title)+'</b>'+tag+'</div>'
+      +'<div class="oj-chips">'
+      +(r.lessons.length
+        ? r.lessons.map((x,i)=>'<span class="oj-chip">'+esc((x.lesson_no?('บท '+x.lesson_no+' '):'')+(x.lesson_title||('#'+x.lesson_id)))
+            +' <i data-ojmdel="'+r.id+'|'+i+'" title="ถอดบทนี้ออก">×</i></span>').join('')
+        : '<span class="jd-n">— ยังไม่ผูกบทไหน —</span>')
+      +'<button class="btn btn-sec btn-sm" data-ojmadd="'+r.id+'">+ ค้นคู่มือมาผูก</button>'
+      +(r.guess?'<button class="btn btn-pri btn-sm" data-ojmok="'+r.id+'">ยืนยันที่เดา</button>':'')
+      +'</div>'
+      +(OJM.pick===r.id?ojmPickHTML(r):'')
+      +'</div>';
+  }).join('');
+  box.innerHTML=h;
+  box.querySelectorAll('[data-ojmdel]').forEach(b=>b.onclick=()=>{
+    const [id,i]=b.dataset.ojmdel.split('|'); const r=OJM.rows.find(x=>String(x.id)===id);
+    r.lessons.splice(+i,1); OJM.dirty[r.id]=1; if(!r.lessons.length) r.guess=false; ojmDraw();
+  });
+  box.querySelectorAll('[data-ojmok]').forEach(b=>b.onclick=()=>{
+    const r=OJM.rows.find(x=>String(x.id)===b.dataset.ojmok); r.guess=false; OJM.dirty[r.id]=1; ojmDraw();
+  });
+  box.querySelectorAll('[data-ojmadd]').forEach(b=>b.onclick=()=>{
+    OJM.pick = (String(OJM.pick)===b.dataset.ojmadd) ? 0 : +b.dataset.ojmadd; ojmDraw();
+    const i=$('ojm_q'); if(i) i.focus();
+  });
+  const q=$('ojm_q');
+  if(q){ q.oninput=()=>ojmPickDraw(); ojmPickDraw(); }
+}
+
+function ojmPickHTML(r){
+  return '<div class="oj-pick"><div class="field" style="margin:0">'
+    +'<input id="ojm_q" type="search" placeholder="พิมพ์คำในชื่อบท เช่น ซาลาเปา · FIFO · รับสินค้า">'
+    +'</div><div id="ojm_hits"></div></div>';
+}
+function ojmPickDraw(){
+  const r=OJM.rows.find(x=>x.id===OJM.pick); const hits=$('ojm_hits'); if(!r||!hits) return;
+  if(!OJM.ready){ hits.innerHTML='<div class="jd-n" style="padding:7px 0">กำลังโหลดสารบัญคู่มือ…</div>'; return; }
+  const q=String(($('ojm_q')||{}).value||'').trim().replace(/\s+/g,'');
+  const have=new Set(r.lessons.map(x=>String(x.lesson_id)));
+  let list;
+  if(q.length>=2){
+    list=OJM.idx.filter(L=>((L.title||'')+(L.section||'')+(L.lesson_no||'')).replace(/\s+/g,'').indexOf(q)>=0).slice(0,12);
+  }else{
+    list=OJM.idx.map(L=>({L,sc:ojmScore(r.title,L)})).filter(x=>x.sc>0)
+      .sort((a,b)=>b.sc-a.sc).slice(0,8).map(x=>x.L);
+  }
+  hits.innerHTML=(q.length>=2?'':'<div class="jd-n" style="padding:6px 0">บทที่ชื่อใกล้เคียงกับหัวข้อนี้ — หรือพิมพ์ค้นเองด้านบน</div>')
+    +(list.length?list.map(L=>'<div class="hit"><span style="flex:1;min-width:0">'
+        +'<b>บท '+esc(L.lesson_no||'')+'</b> '+esc(L.title||'')
+        +'<span class="jd-n"> · '+esc(L.section||'')+' · '+(L.step_count||0)+' ขั้นตอน</span></span>'
+        +(have.has(String(L.id))
+          ? '<span class="pill ok">ผูกแล้ว</span>'
+          : '<button class="btn btn-sec btn-sm" data-ojmpick="'+L.id+'">ผูก</button>')
+        +'</div>').join('')
+      :'<div class="jd-n" style="padding:7px 0">ไม่เจอบทที่ตรง — ลองคำสั้นลง</div>');
+  hits.querySelectorAll('[data-ojmpick]').forEach(b=>b.onclick=()=>{
+    const L=OJM.idx.find(x=>String(x.id)===b.dataset.ojmpick); if(!L) return;
+    if(r.lessons.length>=12){ toast('err','ผูกได้ไม่เกิน 12 บทต่อข้อ'); return; }
+    r.lessons.push({ lesson_id:L.id, lesson_no:L.lesson_no||'', lesson_title:L.title||'' });
+    r.guess=false; OJM.dirty[r.id]=1; ojmDraw();
+  });
+}
+
+async function ojmSave(){
+  const ids=Object.keys(OJM.dirty);
+  if(!ids.length){ toast('err','ยังไม่มีอะไรเปลี่ยน'); return; }
+  const rows=OJM.rows.filter(r=>OJM.dirty[r.id]).map(r=>({ skill_id:r.id, lessons:r.lessons }));
+  const guessing=OJM.rows.filter(r=>r.guess&&OJM.dirty[r.id]).length;
+  if(guessing && !confirm('ยังมี '+guessing+' ข้อที่เป็นของที่ระบบเดาให้และยังไม่ได้กดยืนยัน\nบันทึกเลยไหม?')) return;
+  const b=$('ojm_save'); b.disabled=true; b.textContent='กำลังบันทึก…';
+  const r=await post(Object.assign({ action:'hr_ojt_map_save', rows }, authBody()));
+  b.disabled=false; b.textContent='บันทึกการผูก';
+  if(r.ok){ toast('ok', r.msg||'บันทึกแล้ว'); OJM.dirty={}; OJM.rows.forEach(x=>x.guess=false); ojmDraw(); }
+  else toast('err', r.error||'บันทึกไม่สำเร็จ');
 }
 async function ojCfgSave(){
   const skLines=$('ojc_sk').value.split('\n').map(x=>x.trim()).filter(Boolean);
