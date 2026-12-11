@@ -4937,8 +4937,11 @@
     const id=String(empId||'').trim();
     if(!id) return { enrolled:false };
     try{
-      const { data:en, error:e0 }=await sb.from('ojt_enrollments').select('*').eq('emp_id', id).maybeSingle();
-      if(e0 || !en) return { enrolled:false };            // ยังไม่ได้ติดตั้ง/ยังไม่เปิดใบ → หน้าลงเวลาต้องไม่พัง
+      // ★ 11 ธ.ค. 69 — คนหนึ่งมีใบสอนงานได้หลายใบ (พนักงานร้าน / ผู้ช่วย)
+      //   หน้าพนักงานโชว์ใบที่ยังไม่จบก่อน ถ้าจบหมดแล้วโชว์ใบล่าสุด
+      const { data:ens, error:e0 }=await sb.from('ojt_enrollments').select('*').eq('emp_id', id).order('id');
+      if(e0 || !ens || !ens.length) return { enrolled:false };   // ยังไม่ได้ติดตั้ง/ยังไม่เปิดใบ → หน้าลงเวลาต้องไม่พัง
+      const en = ens.find(x=>x.status!=='certified') || ens[ens.length-1];
       const ver=en.version||'2026', today=bangkokDate();
       const [skR, plR, mkR, atR, spR]=await Promise.all([
         sb.from('ojt_skills').select('id,seq,group_seq,group_name,title').eq('version',ver).eq('active',true).order('seq'),
