@@ -2526,8 +2526,9 @@ function wireGoods(){
 //   ของเดิมติ๊กได้เฉพาะหน้า HR/ผจก. ซึ่งต้องมี PIN ผจก. ผู้ช่วย/หัวหน้าผลัดจึงติ๊กไม่ได้
 //   ทั้งที่เป็นคนสอนจริง · กติกาเดิมคงไว้: ผจก.ติ๊ก = ยืนยันเลย · คนอื่นติ๊ก = รอ ผจก.ยืนยัน
 let OJB=null, OJ1=null, OJ_SEL=null, OJ_LV=0, OJ_PHOTOS=[];
-const OJ_LVT={1:'ปรับปรุง',2:'ปฏิบัติได้ตามมาตรฐาน',3:'ปฏิบัติได้คล่องแคล่ว'};
-const OJ_LVC={1:['#fee2e2','#b91c1c'],2:['#dcfce7','#166534'],3:['#dbeafe','#1e40af']};
+// ★ 11 ธ.ค. 69 — ระดับ 4 = สอนแล้วแต่งานนั้นยังไม่เกิดจริงในกะ จึงยังวัดผลไม่ได้ (ไม่คิดคะแนน)
+const OJ_LVT={1:'ปรับปรุง',2:'ปฏิบัติได้ตามมาตรฐาน',3:'ปฏิบัติได้คล่องแคล่ว',4:'สอนแล้ว · ยังวัดผลไม่ได้'};
+const OJ_LVC={1:['#fee2e2','#b91c1c'],2:['#dcfce7','#166534'],3:['#dbeafe','#1e40af'],4:['#efe9fb','#6d4bc4']};
 async function refreshOjtBtn(){
   const b=$('bOjt'); if(!b||!EMP) return;
   let r=null; try{ r=await window.HR.ojtTeachBoard(EMP.emp_id); }catch(e){ b.style.display='none'; return; }
@@ -2561,7 +2562,8 @@ async function renderOjtBoard(){
     return '<div class="card" style="border-left:3px solid '+(x.taught_today?'#16a34a':(late?'#dc2626':'#e08a3c'))+'">'
       +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><div style="font-weight:600;flex:1">'+esc(x.emp_name)+'</div>'
       +(x.taught_today?'<span class="pill ok">สอนแล้ววันนี้</span>':'<span class="pill warn">ยังไม่ได้สอนวันนี้</span>')+'</div>'
-      +'<div class="muted" style="font-size:12.5px;line-height:1.7">ประเมินแล้ว '+x.done+'/'+x.count+' ข้อ ('+pct+'%)'
+      +'<div class="muted" style="font-size:12.5px;line-height:1.7">วัดผลแล้ว '+x.done+'/'+x.count+' ข้อ ('+pct+'%)'
+      +(x.pending?(' · <span style="color:#6d4bc4">รอวัดผลจริง '+x.pending+' ข้อ</span>'):'')
       +(x.wait_confirm?(' · <span style="color:#b45309">รอ ผจก.ยืนยัน '+x.wait_confirm+' ข้อ</span>'):'')
       +'<br>ครบกำหนด '+esc(beD(x.due_date))+' '+(late?('<b style="color:#b91c1c">เลยมาแล้ว '+Math.abs(x.days_left)+' วัน</b>'):('<b>เหลือ '+x.days_left+' วัน</b>'))
       +(x.trainer_name?('<br>ผู้สอนหลัก: '+esc(x.trainer_name)):'')+'</div>'
@@ -2577,7 +2579,8 @@ async function openOjt1(id){
   let r=null; try{ r=await window.HR.ojtTeachGet(EMP.emp_id, id); }catch(e){ $('oj1_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
   OJ1=r;
   $('oj1_nm').textContent=r.en.emp_name;
-  $('oj1_sub').textContent='ประเมินแล้ว '+r.done+'/'+r.count+' ข้อ · ครบกำหนด '+beD(r.en.due_date);
+  $('oj1_sub').textContent='วัดผลแล้ว '+r.done+'/'+r.count+' ข้อ'
+    +(r.pending?(' · รอวัดผลจริง '+r.pending+' ข้อ'):'')+' · ครบกำหนด '+beD(r.en.due_date);
   let h='';
   if(r.plan_total) h+='<div class="card" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;line-height:1.6">'
     +'<div style="font-weight:700;font-size:13.5px">แผนวันที่ '+r.plan_day+'/'+r.plan_total+(r.plan_title?(' — '+esc(r.plan_title)):'')+'</div>'
@@ -2589,7 +2592,7 @@ async function openOjt1(id){
   (r.skills||[]).forEach(s=>{ const k=s.group_seq+'|'+s.group_name; (gs[k]=gs[k]||[]).push(s); });
   Object.keys(gs).sort((a,b)=>Number(a.split('|')[0])-Number(b.split('|')[0])).forEach(k=>{
     const list=gs[k], nm=k.split('|')[1]||'หัวข้ออื่น';
-    const nDone=list.filter(x=>x.mark).length;
+    const nDone=list.filter(x=>x.mark&&Number(x.mark.level)>=1&&Number(x.mark.level)<=3).length;
     h+='<h3 class="sec">'+esc(nm)+' <span class="pill '+(nDone===list.length?'ok':'muted2')+'" style="font-size:11px">'+nDone+'/'+list.length+'</span></h3>';
     h+=list.map(s=>{
       const m=s.mark, today=(r.today_seqs||[]).includes(s.seq);
@@ -2599,7 +2602,8 @@ async function openOjt1(id){
         +'<div style="flex:1"><div style="font-weight:600;font-size:13.5px">'+s.seq+'. '+esc(s.title)+(today&&!m?' <span class="pill" style="background:#dbeafe;color:#1e40af;font-size:10.5px">แผนวันนี้</span>':'')+'</div>'
         +(s.hint?('<div class="muted" style="font-size:12px;margin-top:2px">'+esc(s.hint)+'</div>'):'')+'</div></div>'
         +(m?('<div style="margin-top:6px;font-size:12.5px;line-height:1.7">'
-            +'<span style="display:inline-block;padding:1px 9px;border-radius:999px;font-weight:700;background:'+c[0]+';color:'+c[1]+'">'+m.level+' · '+esc(m.level_text)+'</span>'
+            +'<span style="display:inline-block;padding:1px 9px;border-radius:999px;font-weight:700;background:'+c[0]+';color:'+c[1]+'">'
+              +(Number(m.level)===4?esc(m.level_text):(m.level+' · '+esc(m.level_text)))+'</span>'
             +(m.confirmed?'<span class="pill ok" style="margin-left:5px;font-size:11px">ผจก.ยืนยันแล้ว</span>':'<span class="pill warn" style="margin-left:5px;font-size:11px">รอ ผจก.ยืนยัน</span>')
             +(m.attempt>1?('<span class="pill muted2" style="margin-left:5px;font-size:11px">ครั้งที่ '+m.attempt+'</span>'):'')
             +'<div class="muted">'+esc(beD(m.taught_on))+' · โดย '+esc(m.by||'—')+(m.acked?' · พนักงานรับทราบแล้ว':'')+'</div>'
@@ -2645,7 +2649,14 @@ function ojPaintLv(){
     const on=OJ_LV===n, c=OJ_LVC[n];
     return '<button type="button" data-ojlv="'+n+'" style="text-align:left;padding:10px 12px;border-radius:11px;border:2px solid '+(on?c[1]:'#e2e8f0')+';background:'+(on?c[0]:'#fff')+';font:inherit;cursor:pointer">'
       +'<b style="color:'+(on?c[1]:'#0f172a')+'">ระดับ '+n+' — '+OJ_LVT[n]+'</b></button>';
-  }).join('');
+  }).join('')
+  // ★ 11 ธ.ค. 69 — ทางเลือกสำหรับ "สอนแล้วแต่ยังไม่ได้ลงมือจริง" แยกใต้เส้น ไม่ใช่ระดับที่ 4 ของสเกล
+  +'<div style="border-top:1px dashed #e2e8f0;margin:4px 0 1px"></div>'
+  +(()=>{ const on=OJ_LV===4, c=OJ_LVC[4];
+    return '<button type="button" data-ojlv="4" style="text-align:left;padding:10px 12px;border-radius:11px;border:2px solid '+(on?c[1]:'#e2e8f0')+';background:'+(on?c[0]:'#fff')+';font:inherit;cursor:pointer">'
+      +'<b style="color:'+(on?c[1]:'#0f172a')+'">สอนแล้ว · ยังวัดผลไม่ได้</b>'
+      +'<div class="muted" style="font-size:11.5px;line-height:1.6;margin-top:2px">สอนไปแล้วแต่งานนี้ยังไม่เกิดขึ้นจริงในกะ '
+      +'จึงยังตัดสินไม่ได้ว่าทำได้ระดับไหน — ไม่คิดคะแนน แต่ข้อนี้จะค้างคิวจนกลับมาประเมินเป็น 1/2/3</div></button>'; })();
   $('ojd_lv').querySelectorAll('[data-ojlv]').forEach(b=>b.onclick=()=>{ OJ_LV=Number(b.dataset.ojlv); ojPaintLv(); });
 }
 function ojPaintBar(){
@@ -2654,12 +2665,13 @@ function ojPaintBar(){
 }
 async function ojSave(){
   if(!OJ_SEL) return;
-  if(!OJ_LV){ toast('err','เลือกระดับความสามารถ 1 / 2 / 3 ก่อน'); return; }
+  if(!OJ_LV){ toast('err','เลือกผลประเมินก่อน — 1 / 2 / 3 หรือ "ยังวัดผลไม่ได้"'); return; }
   const btn=$('ojd_save'); btn.disabled=true; btn.textContent='กำลังบันทึก…';
   try{
     const r=await window.HR.ojtTeachMark({ empId:EMP.emp_id, enroll_id:OJ1.en.id, skill_id:OJ_SEL.id,
       level:OJ_LV, note:$('ojd_note').value.trim(), photos:OJ_PHOTOS });
-    toast('ok', r.need_confirm?'บันทึกแล้ว — รอ ผจก.ยืนยัน':'บันทึกแล้ว');
+    toast('ok', (OJ_LV===4?'บันทึกแล้ว — ข้อนี้จะค้างคิว "รอวัดผลจริง"':'บันทึกแล้ว')
+      +(r.need_confirm?' · รอ ผจก.ยืนยัน':''));
     $('ojDlg').style.display='none';
     await openOjt1(OJ1.en.id);
     refreshOjtBtn();
