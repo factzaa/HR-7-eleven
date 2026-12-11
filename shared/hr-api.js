@@ -577,6 +577,7 @@
         case 'hr_ojt_update':        return await hrOjtUpdate(p.data || p, p);
         case 'hr_ojt_course_get':    return await hrOjtCourseGet(p.data || p, p);
         case 'hr_ojt_course_save':   return await hrOjtCourseSave(p.data || p, p);
+        case 'hr_ojt_map_save':      return await hrOjtMapSave(p.data || p, p);
         case 'hr_goals_get':         return await hrGoalsGet(p.data, p);
         case 'hr_goals_save':        return await hrGoalsSave(p.data, p);
         case 'hr_goals_due':         return await hrGoalsDue(p.data, p);
@@ -12266,6 +12267,26 @@
     return out;
   }
 
+  // ---------- ★ 11 ธ.ค. 69 — เส้นเชื่อม "หัวข้อสอนงาน ↔ บทคู่มือ" ----------
+  //   คืนเป็น { [skill_id]: [{lesson_id, lesson_no, lesson_title}] }
+  //   ยังไม่ได้รัน ojt_skill_lessons_20261211.sql → คืน {} เปล่า ๆ ไม่ให้ทั้งหน้าพัง
+  async function _ojtLessonMap(skillIds) {
+    const out = {};
+    if (!skillIds || !skillIds.length) return out;
+    try {
+      const { data, error } = await sb().from('ojt_skill_lessons')
+        .select('skill_id,lesson_id,lesson_no,lesson_title,sort')
+        .in('skill_id', skillIds).order('sort');
+      if (error) return out;
+      (data || []).forEach(r => {
+        (out[r.skill_id] = out[r.skill_id] || []).push({
+          lesson_id: r.lesson_id, lesson_no: r.lesson_no || '', lesson_title: r.lesson_title || '',
+        });
+      });
+    } catch (e) { /* ยังไม่ได้ติดตั้งตาราง = ยังไม่มีคู่มือผูก */ }
+    return out;
+  }
+
   // ---------- อ่านหลักสูตร (หัวข้อ + แผนรายวัน) ----------
   async function _ojtCourse(version) {
     const [sk, pl] = await Promise.all([
@@ -12348,9 +12369,11 @@
       const dueDate = en.extend_to || en.due_date;
       const daysLeft = Math.round((Date.parse(dueDate + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
 
+      const lsMap = await _ojtLessonMap(course.skills.map(s => s.id));
       const skills = course.skills.map(s => {
         const m = byId[s.id] || null;
-        return { id: s.id, seq: s.seq, group_seq: s.group_seq, group_name: s.group_name,
+        return { lessons: lsMap[s.id] || [],      // ★ 11 ธ.ค. 69 — บทคู่มือที่ผูกกับข้อนี้
+          id: s.id, seq: s.seq, group_seq: s.group_seq, group_name: s.group_name,
           title: s.title, hint: s.hint || '', need_photo: !!s.need_photo,
           level: m ? m.level : 0, taught_on: m ? m.taught_on : null,
           taught_by_name: m ? (m.taught_by_name || '') : '', shift: m ? (m.shift || '') : '',
@@ -12713,7 +12736,50 @@
     const cfg = await _ojtCfg();
     try {
       const c = await _ojtCourse(String((p && p.version) || cfg.version));
-      return { ok: true, cfg, skills: c.skills, plan: c.plan, is_hq: g.isHq };
+      // ★ 11 ธ.ค. 69 — ส่งเส้นเชื่อมคู่มือไปด้วย หน้าตั้งค่าจะได้วาดได้เลยไม่ต้องยิงซ้ำ
+      const lsMap = await _ojtLessonMap(c.skills.map(s => s.id));
+      return { ok: true, cfg, is_hq: g.isHq, plan: c.plan,
+        skills: c.skills.map(s => Object.assign({}, s, { lessons: lsMap[s.id] || [] })),
+        lesson_map_ready: true };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
+  // ================= ผูก/ถอดบทคู่มือกับหัวข้อสอนงาน (สำนักงานเท่านั้น) =================
+  //   p.rows = [{ skill_id, lessons:[{lesson_id, lesson_no, lesson_title}] }, ...]
+  //   เขียนแบบ "แทนที่ทั้งข้อ" เฉพาะข้อที่ส่งมา — ข้อที่ไม่ได้ส่งมาไม่ถูกแตะ
+  //   จึงบันทึกทีละข้อก็ได้ ยกชุดก็ได้ โดยไม่ต้องกลัวลบของคนอื่นทิ้ง
+  async function hrOjtMapSave(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    if (!g.isHq) return { ok: false, error: 'ผูกคู่มือกับหัวข้อสอนงานได้เฉพาะสำนักงาน' };
+    const rows = Array.isArray(p.rows) ? p.rows : [];
+    if (!rows.length) return { ok: false, error: 'ไม่มีอะไรให้บันทึก' };
+    if (rows.length > 200) return { ok: false, error: 'ส่งมาเกินครั้งละ 200 ข้อ' };
+    try {
+      let nLink = 0, nClear = 0;
+      for (const r of rows) {
+        const sid = Number(r && r.skill_id);
+        if (!sid) continue;
+        const ls = (Array.isArray(r.lessons) ? r.lessons : [])
+          .map(x => ({ lesson_id: Number(x && x.lesson_id),
+                       lesson_no: String((x && x.lesson_no) || '').slice(0, 20),
+                       lesson_title: String((x && x.lesson_title) || '').slice(0, 300) }))
+          .filter(x => x.lesson_id)
+          .filter((x, i, a) => a.findIndex(y => y.lesson_id === x.lesson_id) === i)   // กันผูกบทซ้ำในข้อเดียว
+          .slice(0, 12);
+        const { error: eDel } = await sb().from('ojt_skill_lessons').delete().eq('skill_id', sid);
+        if (eDel) return _ojtMissing(eDel);
+        if (!ls.length) { nClear++; continue; }
+        const ins = ls.map((x, i) => ({ skill_id: sid, lesson_id: x.lesson_id,
+          lesson_no: x.lesson_no, lesson_title: x.lesson_title, sort: i + 1, by_name: g.actor.name }));
+        const { error: eIns } = await sb().from('ojt_skill_lessons').insert(ins);
+        if (eIns) return _ojtMissing(eIns);
+        nLink += ins.length;
+      }
+      await logAct('ผูกคู่มือกับหัวข้อสอนงาน', null,
+        'แก้ ' + rows.length + ' ข้อ · ผูก ' + nLink + ' บท' + (nClear ? (' · ถอดออก ' + nClear + ' ข้อ') : ''));
+      return { ok: true, skills: rows.length, links: nLink, cleared: nClear,
+        msg: 'บันทึกแล้ว — ผูกคู่มือ ' + nLink + ' บท ใน ' + rows.length + ' ข้อ' };
     } catch (e) { return _ojtMissing(e); }
   }
   async function hrOjtCourseSave(p, auth) {
