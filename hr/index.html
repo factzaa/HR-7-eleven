@@ -2186,7 +2186,7 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
 <div id="view_subreport" class="container" style="display:none">
   <div class="toolbar">
     <div style="flex:1">
-      <div style="font-size:13.5px;color:var(--muted)">ผลัดหลัก (เช้า/บ่าย/ดึก) ที่มีคนจัดเวร · นับว่า <b>ค้างไม่ส่ง</b> เมื่อเลยเวลาเลิกกะไปแล้ว 1 ชม.</div>
+      <div style="font-size:13.5px;color:var(--muted)">นับเฉพาะ <b id="sr_shifts">ผลัดหลัก</b> ที่มีคนจัดเวร · นับว่า <b>ค้างไม่ส่ง</b> เมื่อเลยเวลาเลิกกะไปแล้ว 1 ชม. · กะ ผจก. และกะย่อยไม่นับ</div>
     </div>
     <select id="sr_days" style="padding:8px 12px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
       <option value="7">7 วันล่าสุด</option>
@@ -26051,6 +26051,9 @@ async function loadSubReport(){
   const r=await post({ action:'hr_shift_submit_report', ...authBody(),
     days:Number($('sr_days').value)||30, branch:(MGR_MODE?MGR_BRANCH:($('sr_branch').value||null)) });
   if(!r.ok){ body.innerHTML='<div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div>'; return; }
+  // ★ 11 ธ.ค. 69 — บอกให้เห็นว่ารายงานนี้นับผลัดไหนบ้าง (ต้องเป็น เช้า/บ่าย/ดึก เท่านั้น)
+  if($('sr_shifts')) $('sr_shifts').textContent = (r.counted_shifts||[]).length
+    ? ('ผลัด' + r.counted_shifts.map(s=>s.name).join(' / ')) : 'ผลัดหลัก';
   SUBREP=r; renderSubReport();
 }
 function _srTime(t){ try{ return new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
