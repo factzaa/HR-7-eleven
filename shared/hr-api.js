@@ -579,6 +579,7 @@
         case 'hr_ojt_course_save':   return await hrOjtCourseSave(p.data || p, p);
         case 'hr_ojt_map_save':      return await hrOjtMapSave(p.data || p, p);
         case 'hr_ojt_course_meta':   return await hrOjtCourseMeta(p.data || p, p);
+        case 'hr_ojt_cancel':        return await hrOjtCancel(p.data || p, p);
         case 'hr_goals_get':         return await hrGoalsGet(p.data, p);
         case 'hr_goals_save':        return await hrGoalsSave(p.data, p);
         case 'hr_goals_due':         return await hrGoalsDue(p.data, p);
@@ -12352,16 +12353,19 @@
       const mine = mine0 || [];
       const wantVer = String(p.version || '').trim();
       let en = null;
+      // ★ 11 ธ.ค. 69 — ใบที่ยกเลิกแล้วไม่ถูกหยิบมาแสดงเอง (เปิดตรง ๆ ด้วย enroll_id ยังดูได้)
+      const live = mine.filter(x => x.status !== 'cancelled');
       if (p.enroll_id) en = mine.find(x => String(x.id) === String(p.enroll_id)) || null;
-      else if (wantVer) en = mine.find(x => String(x.version) === wantVer) || null;
-      else en = mine.find(x => x.status !== 'certified') || mine[mine.length - 1] || null;
+      else if (wantVer) en = live.find(x => String(x.version) === wantVer) || null;
+      else en = live.find(x => x.status !== 'certified') || live[live.length - 1] || null;
 
       // เปิดใบให้เมื่อผู้สอนเปิดดูครั้งแรก (ไม่สร้างเงียบ ๆ ตอนอ่านรายการรวม)
       if (!en && p.open) {
         if (!emp.start_date) return { ok: false, error: 'พนักงานคนนี้ยังไม่มีวันเริ่มงานในระบบ — ใส่วันเริ่มงานก่อน' };
         const co = wantVer ? _ojtCourseOf(courses, wantVer) : _ojtCourseForPos(courses, emp.position);
         if (!co) return { ok: false, error: 'ยังไม่ได้ตั้งหลักสูตรสอนงานในระบบ' };
-        if (mine.some(x => String(x.version) === String(co.version)))
+        const dead = mine.find(x => String(x.version) === String(co.version) && x.status === 'cancelled');
+        if (live.some(x => String(x.version) === String(co.version)))
           return { ok: false, error: 'เปิดใบหลักสูตร "' + co.name + '" ให้คนนี้ไปแล้ว' };
 
         // ★ ด่านเงื่อนไข: หลักสูตรขั้นสูงต้องผ่านชุดพื้นฐานและรับรองจบก่อน
@@ -12387,9 +12391,23 @@
           due_date: _ojtAddDays(emp.start_date, co.period_days), status: 'open',
           created_by: g.actor.name, trainer_emp: g.isHq ? null : g.actor.emp_id,
           trainer_name: g.isHq ? null : g.actor.name };
-        const { data: ins, error: e2 } = await sb().from('ojt_enrollments').insert(row).select('*').maybeSingle();
+        let ins, e2;
+        if (dead) {
+          // ★ 11 ธ.ค. 69 — เคยเปิดแล้วยกเลิกไว้ → ปลุกใบเดิมกลับมา ไม่สร้างแถวใหม่ซ้อน
+          //   (unique (emp_id, version) ไม่ยอมให้มีสองแถวอยู่แล้ว)
+          const patch = { status: 'open', start_date: row.start_date, period_days: row.period_days,
+                          due_date: row.due_date, extend_to: null };
+          const r2 = await sb().from('ojt_enrollments').update(patch).eq('id', dead.id);
+          e2 = r2.error; ins = e2 ? null : Object.assign({}, dead, patch);
+          if (!e2) await logAct('เปิดใบสอนงานที่เคยยกเลิกไว้ใหม่', empId, 'หลักสูตร ' + co.name + ' โดย ' + g.actor.name);
+        } else {
+          const r1 = await sb().from('ojt_enrollments').insert(row).select('*').maybeSingle();
+          ins = r1.data; e2 = r1.error;
+        }
         if (e2) return _ojtMissing(e2);
-        en = ins; mine.push(ins);
+        en = ins;
+        if (dead) { const i = mine.findIndex(x => x.id === dead.id); if (i >= 0) mine[i] = ins; }
+        else mine.push(ins);
         await logAct('เปิดใบสอนงาน OJT', empId,
           (emp.nickname || emp.name || empId) + ' · หลักสูตร ' + co.name + ' · ครบกำหนด ' + row.due_date);
       }
@@ -12493,12 +12511,13 @@
       return { ok: true, enrolled: true, emp, en, cfg, today,
         // ★ 11 ธ.ค. 69 — หลักสูตรของใบนี้ + ใบอื่นของคนเดียวกัน (ไว้สลับดู) + ชุดที่ตำแหน่งนี้ควรได้
         course_name: myCo.name, course_pass: myCo.pass_score || 0, courses,
-        my_enrollments: mine.map(x => ({ id: x.id, version: x.version, status: x.status,
+        my_enrollments: mine.filter(x => x.status !== 'cancelled' || String(x.id) === String(en.id))
+          .map(x => ({ id: x.id, version: x.version, status: x.status,
           name: (_ojtCourseOf(courses, x.version) || {}).name || x.version,
           certified_at: x.certified_at || null })),
         next_course: (() => {
           // ชุดถัดไปที่ "เปิดได้แล้ว" (ยังไม่เคยเปิด + ผ่านเงื่อนไขก่อนหน้าแล้ว)
-          const have = new Set(mine.map(x => String(x.version)));
+          const have = new Set(mine.filter(x => x.status !== 'cancelled').map(x => String(x.version)));
           return courses.filter(c => !have.has(String(c.version)))
             .map(c => ({ version: c.version, name: c.name,
               ready: !c.requires_version
@@ -12690,6 +12709,50 @@
   }
 
   // ================= แก้ข้อมูลหัวใบ (ผู้สอนหลัก · All Learning · ขยายเวลา) =================
+  // ================= ยกเลิกใบสอนงานที่เปิดผิด =================
+  //   ★ 11 ธ.ค. 69 — ของจริง: กดเปิดใบผิดหลักสูตรแล้วไม่มีทางถอย ต้องไปแก้ที่ฐานข้อมูล
+  //   ไม่ลบแถวทิ้ง — เปลี่ยนสถานะเป็น cancelled เก็บไว้เป็นประวัติว่าเคยเปิดแล้วยกเลิก
+  //   เปิดใบหลักสูตรเดิมใหม่ภายหลังได้ ระบบจะปลุกใบที่ยกเลิกไว้กลับมา (ดู hrOjtGet)
+  //   สิทธิ์: สำนักงานยกเลิกได้ทุกใบ · ผจก. ยกเลิกได้เฉพาะสาขาตัวเองและ "ยังไม่ติ๊กสักข้อ"
+  //          (ใบที่สอนไปแล้วมีหลักฐานการสอนอยู่ ไม่ควรให้ใครลบทิ้งง่าย ๆ)
+  async function hrOjtCancel(p, auth) {
+    p = p || {};
+    const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
+    const enrollId = Number(p.enroll_id);
+    if (!enrollId) return { ok: false, error: 'ข้อมูลไม่ครบ' };
+    try {
+      const { data: en, error: e0 } = await sb().from('ojt_enrollments')
+        .select('*').eq('id', enrollId).maybeSingle();
+      if (e0) return _ojtMissing(e0);
+      if (!en) return { ok: false, error: 'ไม่พบใบสอนงาน' };
+      if (!g.isHq && String(en.branch_id) !== String(g.actor.branch_id))
+        return { ok: false, error: 'ยกเลิกได้เฉพาะใบของสาขาตัวเอง' };
+      if (en.status === 'certified')
+        return { ok: false, error: 'ใบนี้รับรองจบไปแล้ว ยกเลิกไม่ได้ — ถ้าผิดจริงให้สำนักงานแก้ที่ฐานข้อมูล' };
+      if (en.status === 'cancelled') return { ok: true, already: true, msg: 'ใบนี้ยกเลิกไปแล้ว' };
+
+      const { data: mk } = await sb().from('ojt_marks').select('id').eq('enroll_id', enrollId);
+      const nMark = (mk || []).length;
+      if (nMark > 0 && !g.isHq)
+        return { ok: false, error: 'ใบนี้ติ๊กผลสอนไปแล้ว ' + nMark + ' ข้อ — ยกเลิกได้เฉพาะสำนักงาน' };
+      if (nMark > 0 && p.confirm_marks !== true)
+        return { ok: false, need_confirm: true, marks: nMark,
+          error: 'ใบนี้ติ๊กผลสอนไปแล้ว ' + nMark + ' ข้อ — ยืนยันอีกครั้งถึงจะยกเลิกได้' };
+
+      const reason = String(p.reason || '').slice(0, 300);
+      const { error } = await sb().from('ojt_enrollments')
+        .update({ status: 'cancelled' }).eq('id', enrollId);
+      if (error) return _ojtMissing(error);
+      const cos = await _ojtCourses();
+      const coName = (_ojtCourseOf(cos, en.version) || {}).name || en.version;
+      await logAct('ยกเลิกใบสอนงาน OJT', en.emp_id,
+        'หลักสูตร ' + coName + (nMark ? (' · มีผลติ๊กค้าง ' + nMark + ' ข้อ') : ' · ยังไม่ได้ติ๊กสักข้อ')
+        + ' โดย ' + g.actor.name + (reason ? (' · เหตุผล: ' + reason) : ''));
+      return { ok: true, marks: nMark,
+        msg: 'ยกเลิกใบหลักสูตร "' + coName + '" แล้ว' + (nMark ? (' (ผลที่ติ๊กไว้ ' + nMark + ' ข้อ ยังเก็บไว้)') : '') };
+    } catch (e) { return _ojtMissing(e); }
+  }
+
   async function hrOjtUpdate(p, auth) {
     p = p || {};
     const g = await _ojtActor(auth); if (g.err) return { ok: false, error: g.err };
@@ -12730,7 +12793,8 @@
       if (brFilter) q = q.eq('branch_id', brFilter);
       const { data: ens, error: e0 } = await q;
       if (e0) return _ojtMissing(e0);
-      const list = ens || [];
+      // ★ 11 ธ.ค. 69 — ใบที่ยกเลิกแล้วไม่ต้องโผล่ในหน้ารวม (คนนั้นจะกลับไปอยู่ในรายการ "ยังไม่เปิดใบ")
+      const list = (ens || []).filter(x => x.status !== 'cancelled');
       const ids = list.map(x => x.id);
 
       const [skR, mkR, spR, brR] = await Promise.all([
