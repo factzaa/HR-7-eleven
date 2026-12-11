@@ -4929,7 +4929,9 @@
   // ★ 3 ธ.ค. 69 — คนใหม่เห็นแผนของตัวเองก่อนเข้ากะ และกดรับทราบผลรายข้อ
   //   กระดาษมีลายเซ็นพนักงานแค่ท้ายใบใบเดียว ตอนทุกอย่างจบไปแล้ว
   //   ⚠ หัวข้ออยู่ในตาราง ojt_skills (ลิขสิทธิ์ CP ALL) ไม่มีข้อความใดอยู่ในโค้ดนี้
-  const OJT_LV_TH = { 1:'ปรับปรุง', 2:'ปฏิบัติได้ตามมาตรฐาน', 3:'ปฏิบัติได้คล่องแคล่ว' };
+  // ★ 11 ธ.ค. 69 — ระดับ 4 = สอนแล้วแต่ยังไม่เกิดงานจริงให้วัดผล (ไม่คิดคะแนน · รับรองจบไม่ได้)
+  const OJT_LV_TH = { 1:'ปรับปรุง', 2:'ปฏิบัติได้ตามมาตรฐาน', 3:'ปฏิบัติได้คล่องแคล่ว', 4:'สอนแล้ว · ยังวัดผลไม่ได้' };
+  const OJT_MEASURED = lv => { const n=Number(lv)||0; return n>=1 && n<=3; };
 
   async function ojtMine(empId){
     const id=String(empId||'').trim();
@@ -4955,8 +4957,8 @@
       const gm={};
       skills.forEach(s=>{
         const k=s.group_seq+'|'+s.group_name;
-        const o=gm[k]||(gm[k]={ group_seq:s.group_seq, name:s.group_name, n:0, lv3:0, lv2:0, lv1:0 });
-        o.n++; const m=byId[s.id]; if(m) o['lv'+m.level]++;
+        const o=gm[k]||(gm[k]={ group_seq:s.group_seq, name:s.group_name, n:0, lv3:0, lv2:0, lv1:0, lv4:0 });
+        o.n++; const m=byId[s.id]; if(m && o['lv'+m.level]!=null) o['lv'+m.level]++;
       });
 
       // วันสอนที่เท่าไร — นับจากวันที่สอนจริง ไม่ใช่วันปฏิทิน
@@ -4983,10 +4985,14 @@
         plan_title:row?(row.title||''):'', plan_topics:row?(row.topics||[]):[],
         plan_rest:!!(row&&row.is_rest), plan_review:!!(row&&row.is_review),
         today_skills:skills.filter(s=>seqs.includes(s.seq))
-          .map(s=>({ seq:s.seq, title:s.title, done:!!byId[s.id] })),
-        done:marks.length, count:skills.length,
-        score:marks.reduce((a,m)=>a+(Number(m.level)||0),0), full:skills.length*3,
+          .map(s=>({ seq:s.seq, title:s.title, done:!!(byId[s.id]&&OJT_MEASURED(byId[s.id].level)),
+                     pending:!!(byId[s.id]&&Number(byId[s.id].level)===4) })),
+        // ★ 11 ธ.ค. 69 — done/score/full นับเฉพาะข้อที่วัดผลได้จริง · ระดับ 4 ตัดออกทั้งตัวตั้งและตัวหาร
+        done:marks.filter(m=>OJT_MEASURED(m.level)).length, touched:marks.length, count:skills.length,
+        score:marks.reduce((a,m)=>a+(OJT_MEASURED(m.level)?Number(m.level):0),0),
+        full:Math.max(0, skills.length - marks.filter(m=>Number(m.level)===4).length)*3,
         redo:skills.filter(s=>byId[s.id]&&byId[s.id].level===1).map(s=>({seq:s.seq,title:s.title})),
+        pending:skills.filter(s=>byId[s.id]&&Number(byId[s.id].level)===4).map(s=>({seq:s.seq,title:s.title})),
         groups:Object.values(gm).sort((a,b)=>a.group_seq-b.group_seq),
         ack, certified_at:en.certified_at, total_score:en.total_score };
     }catch(e){ return { enrolled:false }; }
@@ -5084,7 +5090,9 @@
       return { enroll_id:e.id, emp_id:e.emp_id, emp_name:e.emp_name||e.emp_id,
         start_date:e.start_date, due_date:due,
         days_left: Math.round((Date.parse(due+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000),
-        done:ms.length, count:nSkill[e.version||'2026']||0,
+        done:ms.filter(m=>OJT_MEASURED(m.level)).length, touched:ms.length,
+        pending:ms.filter(m=>Number(m.level)===4).length,
+        count:nSkill[e.version||'2026']||0,
         wait_confirm: ms.filter(m=>!m.confirmed_at).length,
         taught_today: ms.some(m=>String(m.taught_on)===today),
         trainer_name:e.trainer_name||'' };
@@ -5126,7 +5134,8 @@
                       attempt:m.attempt||1, confirmed:!!m.confirmed_at, confirmed_by:m.confirmed_by||'',
                       acked:!!m.ack_at } : null };
       }),
-      done:marks.length, count:skills.length,
+      done:marks.filter(m=>OJT_MEASURED(m.level)).length, touched:marks.length, count:skills.length,
+      pending:marks.filter(m=>Number(m.level)===4).length,
       wait_confirm: marks.filter(m=>!m.confirmed_at).length,
     };
   }
@@ -5135,7 +5144,7 @@
     const t = await _ojtTeacher(empId);
     if(!t.can_teach) throw new Error('ติ๊กผลสอนงานได้เฉพาะผู้จัดการร้าน ผู้ช่วยผู้จัดการร้าน หัวหน้าผลัด และผู้คุมผลัดของวันนั้น');
     const lv=Number(level);
-    if(![1,2,3].includes(lv)) throw new Error('เลือกระดับความสามารถ 1 / 2 / 3 ก่อน');
+    if(![1,2,3,4].includes(lv)) throw new Error('เลือกผลประเมินก่อน (1 / 2 / 3 หรือ "ยังวัดผลไม่ได้")');
     const { data:en } = await sb.from('ojt_enrollments').select('*').eq('id', Number(enroll_id)).maybeSingle();
     if(!en) throw new Error('ไม่พบใบสอนงาน');
     if(String(en.branch_id||'')!==String(t.branch||'')) throw new Error('ใบนี้เป็นของสาขาอื่น');
@@ -5172,7 +5181,8 @@
       shift:row.shift, note:row.note, attempt }); }catch(e){}
     try{ await sb.from('ojt_skip_days').delete().eq('enroll_id', en.id).eq('work_date', t.today); }catch(e){}
     try{ await sb.from('activity_log').insert({ action:'ประเมินสอนงาน OJT (หน้างาน)', emp_id:en.emp_id,
-      detail:'ข้อ '+(sk.seq||sk.id)+' ระดับ '+lv+(attempt>1?(' · ครั้งที่ '+attempt):''), actor:who }); }catch(e){}
+      detail:'ข้อ '+(sk.seq||sk.id)+' '+(lv===4?'สอนแล้ว · ยังวัดผลไม่ได้':('ระดับ '+lv))
+        +(attempt>1?(' · ครั้งที่ '+attempt):''), actor:who }); }catch(e){}
     return { ok:true, level:lv, attempt, need_confirm: !(t.can_confirm||t.is_mgr) };
   }
 
