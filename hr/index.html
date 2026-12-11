@@ -653,6 +653,7 @@
   /* ★ 11 ธ.ค. 69 — กางคู่มือสอนในหน้าสอนงาน */
   .oj-blk{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:10px;background:var(--card)}
   .oj-blk > .oj-sk{margin-bottom:0;border-left-width:3px}
+  .oj-blk.redo{border-color:var(--red);background:var(--red-soft)}
   .oj-acts{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:8px 3px 1px}
   .oj-les{border:1px solid var(--line);border-left:3px solid var(--pri,#008061);border-radius:10px;
     padding:11px 13px;margin-top:9px;background:var(--glass)}
@@ -16201,13 +16202,18 @@ let OJL = { open:{}, cache:{} };
 
 function ojBlk(s){
   const n=(s.lessons||[]).length;
-  // ไม่มีคู่มือผูกไว้ = ไม่ต้องมีแถบปุ่มให้รก (ตอนเริ่มต้นทั้ง 30 ข้อยังว่าง)
-  if(!n) return ojSkHTML(s);
-  let h='<div class="oj-blk">'+ojSkHTML(s);
+  // ★ 11 ธ.ค. 69 — ข้อที่ไม่ผ่าน (ระดับ 1) ต้องมีปุ่ม "ทบทวนใหม่" เสมอ แม้ยังไม่ได้ผูกคู่มือ
+  const needRedo = !!s.redo && !(OJ1.en && OJ1.en.status==='certified');
+  // ไม่มีคู่มือผูกไว้และไม่ต้องทบทวน = ไม่ต้องมีแถบปุ่มให้รก (ตอนเริ่มต้นทั้ง 30 ข้อยังว่าง)
+  if(!n && !needRedo) return ojSkHTML(s);
+  let h='<div class="oj-blk'+(needRedo?' redo':'')+'">'+ojSkHTML(s);
   h+='<div class="oj-acts">'
-    +'<button class="btn btn-sec btn-sm" data-ojles="'+s.id+'">'
-    +(OJL.open[s.id]?'▾ ปิดคู่มือ':('▸ เปิดคู่มือ ('+n+' บท)'))+'</button>'
-    +'<button class="btn btn-sec btn-sm" data-ojslide="'+s.id+'">ฉายสไลด์สอน</button>'
+    +(needRedo?('<button class="btn btn-warn btn-sm" data-ojredo="'+s.id+'">↻ ทบทวนใหม่'
+       +(s.attempt>1?(' · ครั้งที่ '+(Number(s.attempt)+1)):'')+'</button>'):'')
+    +(n?('<button class="btn btn-sec btn-sm" data-ojles="'+s.id+'">'
+       +(OJL.open[s.id]?'▾ ปิดคู่มือ':('▸ เปิดคู่มือ ('+n+' บท)'))+'</button>'
+       +'<button class="btn btn-sec btn-sm" data-ojslide="'+s.id+'">ฉายสไลด์สอน</button>'):'')
+    +(needRedo&&!n?'<span class="jd-n" style="flex:1;min-width:140px">ข้อนี้ยังไม่ได้ผูกคู่มือ — สอนจากของจริงหน้าร้านแล้วประเมินใหม่</span>':'')
     +'</div>';
   h+='<div id="ojles'+s.id+'" style="display:'+(OJL.open[s.id]?'':'none')+'"></div>';
   return h+'</div>';
@@ -16268,6 +16274,16 @@ async function ojLesToggle(skillId){
   box.innerHTML=parts.join(''); box.dataset.loaded='1';
 }
 
+// ★ 11 ธ.ค. 69 — ทบทวนข้อที่ไม่ผ่าน: กางคู่มือให้อ่านทบทวน แล้วเปิดแผ่นประเมินใหม่ในทีเดียว
+//   จงใจล้างระดับที่เลือกไว้ (ไม่ค้างระดับ 1 เดิม) เพื่อให้ผู้สอนตัดสินใหม่จริง ๆ ไม่ใช่กดผ่านไป
+let OJ_REDO = 0;
+async function ojRedo(skillId){
+  const s=(OJ1.skills||[]).find(x=>x.id===skillId); if(!s) return;
+  if((s.lessons||[]).length && !OJL.open[skillId]) await ojLesToggle(skillId);
+  OJ_REDO = skillId;
+  ojMarkOpen(skillId);
+}
+
 // ฉายสไลด์ — ใช้โหมดสไลด์ของเมนูคู่มือเดิมทั้งดุ้น แค่ป้อนบทของหัวข้อนี้เข้าไป
 async function ojSlide(skillId){
   const s=(OJ1.skills||[]).find(x=>x.id===skillId); if(!s||!(s.lessons||[]).length) return;
@@ -16290,6 +16306,7 @@ function ojWire(){
   });
   box.querySelectorAll('[data-ojles]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); ojLesToggle(+b.dataset.ojles); });
   box.querySelectorAll('[data-ojslide]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); ojSlide(+b.dataset.ojslide); });
+  box.querySelectorAll('[data-ojredo]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); ojRedo(+b.dataset.ojredo); });
   if($('oj_back')) $('oj_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); };
   if($('oj_print')) $('oj_print').onclick=ojPrint;
   box.querySelectorAll('[data-ojsk]').forEach(b=>b.onclick=()=>ojMarkOpen(+b.dataset.ojsk));
@@ -16333,10 +16350,15 @@ function ojWire(){
 // ---------- แผ่นให้คะแนน ----------
 function ojMarkOpen(skillId){
   const s=(OJ1.skills||[]).find(x=>x.id===skillId); if(!s) return;
-  OJ_SEL=s; OJ_LV=s.level||0;
+  /* ★ 11 ธ.ค. 69 — โหมดทบทวน: ไม่ค้างระดับเดิมไว้ ผู้สอนต้องเลือกใหม่เอง */
+  const isRedo = (OJ_REDO===skillId);
+  OJ_REDO = 0;
+  OJ_SEL=s; OJ_LV=isRedo?0:(s.level||0);
   $('ojDlgTitle').textContent=s.seq+'. '+s.title;
   const locked=OJ1.en.status==='certified';
   let h='<div class="jd-n" style="margin-bottom:9px">'+esc(s.group_name)+(s.hint?(' · '+esc(s.hint)):'')+'</div>';
+  if(isRedo) h+='<div class="oj-note amber" style="margin:0 0 10px"><b>กำลังทบทวนข้อนี้ — ประเมินครั้งที่ '+((Number(s.attempt)||1)+1)+'</b><br>'
+    +'ครั้งก่อนได้ระดับ 1 (ปรับปรุง) · สอนซ้ำแล้วเลือกผลใหม่ตามที่ทำได้จริง — ผลเก่ายังเก็บไว้ในประวัติทั้งหมด</div>';
   h+='<div class="oj-lv">'+[1,2,3].map(i=>'<button type="button" class="oj-lvb s'+i+(OJ_LV===i?' on':'')+'" data-ojlv="'+i+'">'
     +'<span class="n">'+i+'</span><span class="x">'+OJ_LVT[i]+'</span></button>').join('')+'</div>';
   // ★ 11 ธ.ค. 69 — ทางเลือกที่สี่สำหรับ "สอนแล้วแต่งานนั้นยังไม่เกิดขึ้นในกะ"
