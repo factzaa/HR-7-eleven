@@ -677,6 +677,18 @@
   .oj-chip i:hover{color:var(--red)}
   .oj-pick{border:1px solid var(--line2);border-radius:10px;padding:9px 11px;margin-top:8px;background:var(--bg2)}
   .oj-pick .hit{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
+  /* ★ 11 ธ.ค. 69 — หลักสูตรแยกตามตำแหน่ง */
+  .oj-cosw{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+  .oj-cotab{appearance:none;border:1.5px solid var(--line2);background:var(--card);color:inherit;font:inherit;
+    border-radius:10px;padding:7px 12px;cursor:pointer;font-size:13px;line-height:1.45;text-align:left}
+  .oj-cotab i{display:block;font-style:normal;font-size:11px;color:var(--muted)}
+  .oj-cotab.on{border-color:var(--pri,#008061);background:var(--ok-soft)}
+  .oj-cotab.on i{color:var(--ok-d)}
+  .oj-cotab.new{border-style:dashed;color:var(--pri,#008061)}
+  .oj-cotab.lock{cursor:not-allowed;opacity:.6;background:var(--bg2)}
+  .oj-elig{display:flex;gap:9px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);
+    border-radius:11px;padding:9px 12px;margin-bottom:8px;background:var(--card)}
+  .oj-elig.lock{border-color:var(--red);background:var(--red-soft)}
   .oj-hist{background:var(--bg2);border-radius:10px;padding:9px 11px;font-size:12px;color:var(--muted);
     line-height:1.7;margin-top:10px}
   /* ★ 3 ธ.ค. 69 — ผังตรวจเชลฟ์ */
@@ -15798,7 +15810,7 @@ function jdWireCfg(sk){
 //   ⚠ หัวข้อเป็นลิขสิทธิ์ CP ALL/ปัญญธารา — ไม่มีข้อความหัวข้อใดอยู่ในไฟล์นี้
 //     ทุกอย่างมาจากตาราง ojt_skills / ojt_plan_days
 //   หัวใจ: แยก 4 ตัวเลขที่กระดาษรวมเป็นตัวเดียว (ปฏิทิน · เข้ากะ · สอนจริง · เข้ากะแต่ไม่ได้สอน)
-let OJB = null, OJ1 = null, OJCFG = null, OJ_SEL = null, OJ_LV = 0, OJ_VIEW = 'board';
+let OJB = null, OJ1 = null, OJCFG = null, OJ_SEL = null, OJ_LV = 0, OJ_VIEW = 'board', OJ_MULTICO = false;
 const OJ_LVT = { 1:'ปรับปรุง', 2:'ปฏิบัติได้ตามมาตรฐาน', 3:'ปฏิบัติได้คล่องแคล่ว', 4:'สอนแล้ว · ยังวัดผลไม่ได้' };
 const OJ_ST = { ok:{t:'ตามแผน',c:'ok'}, near:{t:'ใกล้รับรองได้',c:'ok'}, warn:{t:'ตามแผนช้า',c:'warn'},
                 bad:{t:'ต้องเข้าไปดู',c:'bad'}, done:{t:'รับรองแล้ว',c:'ok'} };
@@ -15831,6 +15843,8 @@ async function ojLoad(){
 function ojBoard(){
   const r=OJB, box=$('oj_body');
   const multi=!($('oj_branch')&&$('oj_branch').value);
+  // ★ 11 ธ.ค. 69 — มีหลักสูตรมากกว่าชุดเดียวเมื่อไหร่ ค่อยโชว์คอลัมน์หลักสูตร ไม่งั้นรกเปล่า ๆ
+  OJ_MULTICO = ((r.courses||[]).length > 1);
   let h='';
 
   h+='<div class="oj-note"><b>หน้านี้ต่างจากกระดาษตรงไหน</b> — ใบ OJT บนกระดาษกรอกวันที่ย้อนหลังทีเดียวตอนท้าย '
@@ -15862,7 +15876,7 @@ function ojBoard(){
   }else{
     h+='<div class="card"><div class="card-h"><h3>พนักงานใหม่ที่ยังสอนงานอยู่ ('+r.rows.length+')</h3></div>'
       +'<div class="tablewrap"><table><thead><tr>'
-      +'<th>พนักงาน</th>'+(multi?'<th>สาขา</th>':'')
+      +'<th>พนักงาน</th>'+(multi?'<th>สาขา</th>':'')+(OJ_MULTICO?'<th>หลักสูตร</th>':'')
       +'<th style="text-align:right">วันที่</th><th style="text-align:right">เข้ากะ</th>'
       +'<th style="text-align:right">สอนจริง</th><th style="text-align:right">ไม่ได้สอน</th>'
       +'<th>สมรรถนะ</th><th style="text-align:right">คะแนน</th><th>สถานะ</th><th></th></tr></thead><tbody>'
@@ -15873,6 +15887,7 @@ function ojBoard(){
         return '<tr'+(x.st==='bad'?' style="background:var(--red-soft)"':'')+'>'
           +'<td><b>'+esc(x.emp_name||x.emp_id)+'</b><div class="jd-n">'+esc(x.emp_id)+'</div></td>'
           +(multi?('<td>'+esc(x.branch_name)+'</td>'):'')
+          +(OJ_MULTICO?('<td><span class="pill">'+esc(x.course_name||'—')+'</span></td>'):'')
           +'<td style="text-align:right'+(x.days_left<2?';color:var(--red);font-weight:500':'')+'">'+x.cal_day+'/'+x.period+'</td>'
           +'<td style="text-align:right">'+x.work_days+'</td>'
           +'<td style="text-align:right">'+x.teach_days+'</td>'
@@ -15885,7 +15900,7 @@ function ojBoard(){
             +(x.wait_confirm?(' · <span style="color:var(--orange-d)">รอยืนยัน '+x.wait_confirm+'</span>'):'')+'</div></td>'
           +'<td style="text-align:right">'+x.score+'<div class="jd-n">/'+x.full+'</div></td>'
           +'<td><span class="pill '+st.c+'">'+esc(x.st_text)+'</span></td>'
-          +'<td><button class="btn btn-sm" data-ojopen="'+esc(x.emp_id)+'">เปิด</button></td></tr>';
+          +'<td><button class="btn btn-sm" data-ojopen="'+esc(x.emp_id)+'" data-ojver="'+esc(x.version||'')+'">เปิด</button></td></tr>';
       }).join('')+'</tbody></table></div></div>';
   }
 
@@ -15893,11 +15908,18 @@ function ojBoard(){
   if((r.eligible||[]).length){
     h+='<div class="card" style="margin-top:12px;border-color:var(--orange)"><div class="card-h" style="background:var(--orange-soft)">'
       +'<h3 style="color:var(--orange-d)">พนักงานใหม่ที่ยังไม่ได้เปิดใบสอนงาน ('+r.eligible.length+')</h3></div><div class="card-b">'
-      +'<div class="jd-n" style="margin-bottom:9px">เริ่มงานไม่เกิน '+(r.cfg?r.cfg.within:45)+' วัน และยังไม่มีใบ — กดเปิดแล้วเริ่มติ๊กได้เลย</div>'
-      +'<div style="display:flex;gap:7px;flex-wrap:wrap">'
-      +r.eligible.map(e=>'<button class="btn btn-sm" data-ojopen="'+esc(e.emp_id)+'">'
-        +esc(e.name)+' <span class="jd-n">· เริ่ม '+esc(ojD(e.start_date))+(multi?(' · '+esc(e.branch_name)):'')+'</span></button>').join('')
-      +'</div></div></div>';
+      +'<div class="jd-n" style="margin-bottom:9px">เริ่มงานไม่เกิน '+(r.cfg?r.cfg.within:45)+' วัน และยังขาดหลักสูตรที่ตำแหน่งนี้ควรได้ — กดเปิดแล้วเริ่มติ๊กได้เลย</div>'
+      // ★ 11 ธ.ค. 69 — บอกไปเลยว่าจะเปิดหลักสูตรชุดไหนให้ และคนที่ยังไม่ผ่านพื้นฐานติดอยู่ตรงไหน
+      +r.eligible.map(e=>'<div class="oj-elig'+(e.ready===false?' lock':'')+'">'
+        +'<div style="flex:1;min-width:150px"><b style="font-size:13.5px">'+esc(e.name)+'</b>'
+        +'<div class="jd-n">เริ่ม '+esc(ojD(e.start_date))+(multi?(' · '+esc(e.branch_name)):'')
+        +(e.position?(' · '+esc(e.position)):'')+'</div></div>'
+        +'<span class="pill'+(e.ready===false?' bad':'')+'">'+esc(e.course_name||'—')+'</span>'
+        +(e.ready===false
+          ? ('<div class="jd-n" style="flex-basis:100%;color:var(--red)">เปิดไม่ได้ — ต้องผ่านหลักสูตร <b>'+esc(e.blocked_by)+'</b> ก่อน ('+esc(e.blocked_why)+')</div>')
+          : ('<button class="btn btn-pri btn-sm" data-ojopen="'+esc(e.emp_id)+'" data-ojver="'+esc(e.version||'')+'">เปิดใบ</button>'))
+        +'</div>').join('')
+      +'</div></div>';
   }
 
   // ---- สถิติผู้สอน ----
@@ -15911,17 +15933,32 @@ function ojBoard(){
   }
 
   box.innerHTML=h;
-  box.querySelectorAll('[data-ojopen]').forEach(b=>b.onclick=()=>ojOpen(b.dataset.ojopen));
+  box.querySelectorAll('[data-ojopen]').forEach(b=>b.onclick=()=>ojOpen(b.dataset.ojopen, b.dataset.ojver||''));
 }
 
 // ---------- หน้าสอนงานรายคน ----------
-async function ojOpen(empId){
+async function ojOpen(empId, version, skipPrereq){
   $('oj_body').style.display='none'; $('oj_cfg').style.display='none';
   const box=$('oj_one'); box.style.display=''; box.innerHTML='<div class="empty">กำลังโหลด…</div>';
-  const r=await post(Object.assign({ action:'hr_ojt_get', emp_id:empId, open:1 }, authBody()));
-  if(!r.ok){ box.innerHTML='<div class="card"><div class="card-b"><div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')
-    +'</div><div style="text-align:center;margin-top:10px"><button class="btn btn-sm" id="oj_back">กลับ</button></div></div></div>';
-    if($('oj_back')) $('oj_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); }; return; }
+  const req={ action:'hr_ojt_get', emp_id:empId, open:1 };
+  if(version) req.version=version;
+  if(skipPrereq) req.skip_prereq=true;
+  const r=await post(Object.assign(req, authBody()));
+  if(!r.ok){
+    // ★ 11 ธ.ค. 69 — ติดเงื่อนไข "ต้องผ่านหลักสูตรพื้นฐานก่อน" — อธิบายให้ชัด ไม่ใช่ error ลอย ๆ
+    box.innerHTML='<div class="card"'+(r.need_prereq?' style="border-color:var(--orange)"':'')+'><div class="card-b">'
+      +'<div class="'+(r.need_prereq?'oj-note amber':'empty')+'">'+esc(r.error||'โหลดไม่สำเร็จ')
+      +(r.need_prereq?'<br><span class="jd-n">ผู้ช่วยคือคนที่ต้องคุมงานให้คนอื่น ถ้าพื้นฐานตัวเองยังไม่ผ่านก็คุมไม่ได้จริง</span>':'')+'</div>'
+      +'<div class="toolbar" style="justify-content:center;margin-top:10px">'
+      +'<button class="btn btn-sm" id="oj_back">กลับ</button>'
+      +((r.need_prereq&&OJB&&OJB.is_hq)?'<button class="btn btn-warn btn-sm" id="oj_skippre">ข้ามเงื่อนไขนี้ (สำนักงาน)</button>':'')
+      +'</div></div></div>';
+    if($('oj_back')) $('oj_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); };
+    if($('oj_skippre')) $('oj_skippre').onclick=()=>{
+      if(!confirm('เปิดหลักสูตรนี้ทั้งที่ยังไม่ผ่านชุดพื้นฐาน?\n\nระบบจะบันทึกไว้ในประวัติว่าใครเป็นคนข้าม')) return;
+      ojOpen(empId, version, true);
+    };
+    return; }
   OJ1=r; ojOne();
 }
 function ojOne(){
@@ -15941,9 +15978,28 @@ function ojOne(){
   h+='<div class="card"><div class="card-h">'
     +'<h3>'+esc(r.en.emp_name||r.emp.name)+' · '+esc(r.en.emp_id)+'</h3>'
     +'<span class="pill">'+esc((DATA.branches||[]).reduce((a,b)=>String(b.branch_id)===String(r.en.branch_id)?b.name:a, r.en.branch_id))+'</span>'
+    /* ★ 11 ธ.ค. 69 — บอกให้ชัดว่ากำลังดูหลักสูตรชุดไหน */
+    +(r.course_name?('<span class="pill info">หลักสูตร '+esc(r.course_name)+'</span>'):'')
     +(certified?'<span class="pill ok">รับรองแล้ว '+esc(ojD(String(r.en.certified_at||'').slice(0,10)))+'</span>'
                :'<span class="pill warn">ยังไม่ครบ</span>')
     +'</div><div class="card-b">';
+
+  /* ★ 11 ธ.ค. 69 — คนหนึ่งมีได้หลายใบ ใบละหลักสูตร: แถบสลับใบ + ชุดถัดไปที่เปิดได้ */
+  const myEn=(r.my_enrollments||[]), nextCo=(r.next_course||[]);
+  if(myEn.length>1 || nextCo.length){
+    h+='<div class="oj-cosw">';
+    myEn.forEach(x=>{
+      h+='<button type="button" class="oj-cotab'+(String(x.id)===String(r.en.id)?' on':'')+'" data-ojsw="'+esc(x.version)+'">'
+        +esc(x.name)+(x.status==='certified'?' <i>✓ จบแล้ว</i>':' <i>กำลังสอน</i>')+'</button>';
+    });
+    nextCo.forEach(c=>{
+      h+=c.ready
+        ? ('<button type="button" class="oj-cotab new" data-ojnew="'+esc(c.version)+'">+ เปิดหลักสูตร '+esc(c.name)+'</button>')
+        : ('<span class="oj-cotab lock" title="ต้องผ่านหลักสูตร '+esc(c.requires_name)+' ก่อน">'
+           +esc(c.name)+' <i>ล็อก — ต้องผ่าน '+esc(c.requires_name)+' ก่อน</i></span>');
+    });
+    h+='</div>';
+  }
 
   h+='<div class="oj-cnt">'
     +'<div class="c due"><div class="l">ครบกำหนด '+d.period+' วัน</div><div class="v">'+d.cal_day+' <small>/ '+d.period+'</small></div>'
@@ -16225,6 +16281,13 @@ async function ojSlide(skillId){
 
 function ojWire(){
   const box=$('oj_one');
+  /* ★ 11 ธ.ค. 69 — สลับใบ / เปิดหลักสูตรชุดใหม่ */
+  box.querySelectorAll('[data-ojsw]').forEach(b=>b.onclick=()=>ojOpen(OJ1.en.emp_id, b.dataset.ojsw));
+  box.querySelectorAll('[data-ojnew]').forEach(b=>b.onclick=()=>{
+    const nm=b.textContent.replace('+ เปิดหลักสูตร ','').trim();
+    if(!confirm('เปิดใบสอนงานหลักสูตร "'+nm+'" ให้ '+(OJ1.en.emp_name||OJ1.en.emp_id)+'?\n\nใบเดิมยังอยู่เป็นประวัติ ไม่ถูกลบ')) return;
+    ojOpen(OJ1.en.emp_id, b.dataset.ojnew);
+  });
   box.querySelectorAll('[data-ojles]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); ojLesToggle(+b.dataset.ojles); });
   box.querySelectorAll('[data-ojslide]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); ojSlide(+b.dataset.ojslide); });
   if($('oj_back')) $('oj_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); };
@@ -16383,14 +16446,49 @@ function ojPrint(){
 }
 
 // ---------- ตั้งค่าหลักสูตร (สำนักงาน) ----------
-async function ojCfgOpen(){
+async function ojCfgOpen(ver){
   $('oj_body').style.display='none'; $('oj_one').style.display='none';
   const box=$('oj_cfg'); box.style.display=''; box.innerHTML='<div class="empty">กำลังโหลด…</div>';
-  const r=await post(Object.assign({ action:'hr_ojt_course_get' }, authBody()));
+  const req={ action:'hr_ojt_course_get' };
+  if(ver) req.version=ver;
+  const r=await post(Object.assign(req, authBody()));
   if(!r.ok){ box.innerHTML='<div class="card"><div class="card-b"><div class="empty">'+esc(r.error||'โหลดไม่สำเร็จ')+'</div></div></div>'; return; }
   OJCFG=r;
+  const COS=r.courses||[], CO=r.course||null;
   let h='<div class="toolbar" style="margin-bottom:10px"><button class="btn btn-sec btn-sm" id="ojc_back">‹ กลับ</button>'
-    +'<span style="flex:1"></span><span class="jd-n">รุ่นหลักสูตร '+esc(r.cfg.version)+'</span></div>';
+    +'<span style="flex:1"></span><span class="jd-n">ชุดที่กำลังแก้: <b>'+esc(CO?CO.name:r.version)+'</b></span></div>';
+
+  /* ★ 11 ธ.ค. 69 — เลือกหลักสูตรที่จะแก้ (คนละชุดมีหัวข้อ/แผน/เกณฑ์ของตัวเอง) */
+  if(COS.length>1 || CO){
+    h+='<div class="card" style="margin-bottom:10px"><div class="card-h"><h3>หลักสูตรในระบบ</h3>'
+      +'<span class="jd-n" style="margin-left:auto">กดเพื่อสลับไปแก้ชุดนั้น</span></div><div class="card-b">'
+      +'<div class="oj-cosw">'
+      +COS.map(c=>'<button type="button" class="oj-cotab'+(String(c.version)===String(r.version)?' on':'')+'" data-ojcv="'+esc(c.version)+'">'
+        +esc(c.name)+'<i>'+c.period_days+' วัน'+(c.pass_score?(' · ผ่าน '+c.pass_score):'')
+        +(c.requires_version?(' · ต้องผ่าน '+esc((COS.find(x=>x.version===c.requires_version)||{}).name||c.requires_version)+' ก่อน'):'')
+        +'</i></button>').join('')
+      +'</div>';
+    if(CO){
+      h+='<div style="border-top:1px dashed var(--line2);margin-top:10px;padding-top:11px">'
+        +'<div class="jd-n" style="margin-bottom:9px">ตั้งค่าของชุด <b>'+esc(CO.name)+'</b></div>'
+        +'<div class="pb-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px">'
+        +'<div class="field" style="margin:0"><label>ชื่อหลักสูตร</label><input id="ojcm_name" type="text" value="'+esc(CO.name)+'"></div>'
+        +'<div class="field" style="margin:0"><label>ระยะเวลา (วัน)</label><input id="ojcm_days" type="number" min="1" max="365" value="'+(CO.period_days||30)+'"></div>'
+        +'<div class="field" style="margin:0"><label>คะแนนรวมขั้นต่ำที่ผ่าน</label><input id="ojcm_pass" type="number" min="0" value="'+(CO.pass_score||0)+'"></div>'
+        +'<div class="field" style="margin:0"><label>ต้องผ่านหลักสูตรนี้ก่อน</label><select id="ojcm_req">'
+        +'<option value="">— ไม่มีเงื่อนไข —</option>'
+        +COS.filter(c=>String(c.version)!==String(CO.version)).map(c=>'<option value="'+esc(c.version)+'"'
+          +(String(CO.requires_version||'')===String(c.version)?' selected':'')+'>'+esc(c.name)+'</option>').join('')
+        +'</select></div></div>'
+        +'<div class="field" style="margin:9px 0 0"><label>ใช้กับตำแหน่งไหน (คั่นด้วยจุลภาค — ต้องสะกดตรงกับทะเบียนพนักงาน)</label>'
+        +'<input id="ojcm_pos" type="text" value="'+esc((CO.for_positions||[]).join(', '))+'"></div>'
+        +'<div class="toolbar" style="padding:0;margin-top:9px"><span class="jd-n" style="flex:1">'
+        +'คนที่ตำแหน่งไม่ตรงชุดไหนเลย จะได้ชุดตั้งต้น</span>'
+        +'<button class="btn btn-pri btn-sm" id="ojcm_save">บันทึกตั้งค่าชุดนี้</button></div>';
+      h+='</div>';
+    }
+    h+='</div></div>';
+  }
   h+='<div class="oj-note bad"><b>เนื้อหาในหน้านี้เป็นลิขสิทธิ์ CP ALL / ปัญญธารา</b> — ใช้สอนงานภายในร้านเท่านั้น '
     +'ระบบเก็บไว้ในฐานข้อมูล ไม่อยู่ในโค้ดและไม่ขึ้น GitHub</div>';
   h+='<div class="card"><div class="card-h"><h3>หัวข้อสมรรถนะ ('+r.skills.length+' ข้อ)</h3>'
@@ -16419,6 +16517,18 @@ async function ojCfgOpen(){
   box.innerHTML=h;
   $('ojc_back').onclick=()=>{ OJ_VIEW='board'; ojLoad(); };
   $('ojc_save').onclick=ojCfgSave;
+  /* ★ 11 ธ.ค. 69 — สลับชุด + บันทึกทะเบียนหลักสูตร */
+  box.querySelectorAll('[data-ojcv]').forEach(b=>b.onclick=()=>ojCfgOpen(b.dataset.ojcv));
+  if($('ojcm_save')) $('ojcm_save').onclick=async()=>{
+    const bt=$('ojcm_save'); bt.disabled=true; bt.textContent='กำลังบันทึก…';
+    const res=await post(Object.assign({ action:'hr_ojt_course_meta', version:r.version,
+      name:$('ojcm_name').value.trim(), period_days:+$('ojcm_days').value,
+      pass_score:+$('ojcm_pass').value, requires_version:$('ojcm_req').value,
+      for_positions:$('ojcm_pos').value.split(',').map(x=>x.trim()).filter(Boolean) }, authBody()));
+    bt.disabled=false; bt.textContent='บันทึกตั้งค่าชุดนี้';
+    if(res.ok){ toast('ok', res.msg||'บันทึกแล้ว'); ojCfgOpen(r.version); }
+    else toast('err', res.error||'บันทึกไม่สำเร็จ');
+  };
   if(r.is_hq) ojmInit(r.skills||[]);
 }
 
@@ -16575,8 +16685,9 @@ async function ojCfgSave(){
       topics:(p[3]||'').split(';').map(x=>x.trim()).filter(Boolean) };
   }).filter(x=>x.day_no);
   if(!skills.length && !plan.length){ toast('err','ยังไม่มีอะไรให้บันทึก'); return; }
-  const r=await post(Object.assign({ action:'hr_ojt_course_save', skills, plan }, authBody()));
-  if(r.ok){ toast('ok','บันทึกแล้ว · หัวข้อ '+skills.length+' ข้อ · แผน '+plan.length+' วัน'); ojCfgOpen(); }
+  const ver=(OJCFG&&OJCFG.version)||'';
+  const r=await post(Object.assign({ action:'hr_ojt_course_save', skills, plan, version:ver }, authBody()));
+  if(r.ok){ toast('ok','บันทึกแล้ว · หัวข้อ '+skills.length+' ข้อ · แผน '+plan.length+' วัน'); ojCfgOpen(ver); }
   else toast('err', r.error||'บันทึกไม่สำเร็จ');
 }
 
