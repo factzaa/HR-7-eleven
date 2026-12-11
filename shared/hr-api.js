@@ -482,6 +482,7 @@
         case 'hr_closed_ack':        return await hrClosedAck(p);
         case 'hr_shift_submits':     return await hrShiftSubmits(p);
         case 'hr_shift_daylog':      return await hrShiftDayLog(p);
+        case 'hr_shift_submit_report': return await hrShiftSubmitReport(p);   // ★ 11 ธ.ค. 69 — ใครส่งผลัด/ไม่ส่ง
         case 'hr_task_proxy_submit': return await hrTaskProxySubmit(p);
         case 'hr_checkout_override': return await hrCheckoutOverride(p);
         case 'hr_checkout_override_list': return await hrCheckoutOverrideList(p);
@@ -9128,6 +9129,127 @@
     for (let i = 0; i < days; i++) daysList.push(addDays(end, -i));
     const noSubmit = daysList.filter(d => !rows.some(r => r.work_date === d && r.submitted_at));
     return { ok: true, start, end, days, branch, rows, top_undone: topUndone, top_back: topBack, no_submit: noSubmit };
+  }
+
+  // ============================================================
+  // ★ 11 ธ.ค. 69 — รายงาน "ใครส่งผลัด / ใครไม่ส่ง"
+  // ------------------------------------------------------------
+  // ทำไมต้องมี: รายงานสิ้นผลัดเข้าไลน์ได้ "สองทาง" — กดปุ่มส่งผลัด หรือ ตัวตั้งเวลายิงเอง
+  //   เห็นรายงานในไลน์จึงไม่ได้แปลว่ามีคนกดส่งผลัด และไม่มีหน้าไหนเลยที่เห็นภาพนี้
+  //   เคสจริง: ผลัดดึก 08747 ไม่มีแถวส่งผลัดเลยตั้งแต่ 6 ธ.ค. แต่รายงานเข้าไลน์ทุกเช้า
+  //   ผลคือคนทั้งผลัดกดออกงานไม่ได้ → ระบบปิดกะให้ 23 จาก 32 กะ (72%) และ OT ถูกตัดเป็น 0
+  // กติกา "ค้างไม่ส่ง": เลยเวลาเลิกกะ + 1 ชม. แล้วยังไม่มีแถวใน shift_submits
+  //   กะดึกเลิกเช้าวันถัดไป จึงคิดวันเลิกให้ถูก ไม่งั้นกะดึกของ "วันนี้" จะถูกนับว่าค้างทั้งที่ยังไม่ถึงเวลา
+  // ============================================================
+  async function hrShiftSubmitReport(p) {
+    p = p || {};
+    const me = await _tsActor(p);
+    if (me.role === 'invalid') return { ok: false, error: 'PIN ไม่ถูกต้อง' };
+    const branch = (me.role === 'mgr') ? me.branch_id : (String(p.branch || '') || null);
+    const end = String(p.end || '') || bkkToday();
+    const days = Math.max(1, Math.min(90, Number(p.days || 30)));
+    const start = addDays(end, -(days - 1));
+    const nowMs = Date.now();
+
+    let qSc = sb().from('schedules').select('work_date,branch_id,shift_id,emp_id,note').gte('work_date', start).lte('work_date', end);
+    let qSu = sb().from('shift_submits').select('*').gte('work_date', start).lte('work_date', end);
+    let qLd = sb().from('shift_leads').select('work_date,branch_id,shift_id,emp_id,emp_name').gte('work_date', start).lte('work_date', end);
+    let qAt = sb().from('attendance').select('work_date,branch_id,shift_id,emp_id,check_in,check_out,auto_closed,ot_hours').gte('work_date', start).lte('work_date', end);
+    if (branch) { qSc = qSc.eq('branch_id', branch); qSu = qSu.eq('branch_id', branch); qLd = qLd.eq('branch_id', branch); qAt = qAt.eq('branch_id', branch); }
+    const [scR, suR, ldR, atR, shR, brR] = await Promise.all([
+      fetchPaged(() => qSc.order('id')).then(d => ({ data: d })),
+      qSu, qLd,
+      fetchPaged(() => qAt.order('id')).then(d => ({ data: d })),
+      sb().from('shifts').select('shift_id,name,start_time,end_time,main_shift,checkout_lock').order('start_time'),
+      sb().from('branches').select('branch_id,name'),
+    ]);
+    const shifts = shR.data || [];
+    const shBy = {}; shifts.forEach(s => { shBy[s.shift_id] = s; });
+    const brName = {}; (brR.data || []).forEach(b => { brName[b.branch_id] = b.name; });
+    // ผลัดหลัก = กะที่เป็น main_shift ของตัวเอง → เป็นตัวที่ต้องกดส่งผลัด
+    const mains = shifts.filter(s => s.main_shift && String(s.main_shift) === String(s.shift_id)).map(s => s.shift_id);
+    const _mm = t => { const q = String(t || '').match(/(\d{1,2}):(\d{2})/); return q ? (+q[1] * 60 + +q[2]) : null; };
+    const dueMsOf = (d, sid) => {
+      const s = shBy[sid]; if (!s || !s.end_time) return null;
+      const st = _mm(s.start_time), en = _mm(s.end_time);
+      const overnight = (st != null && en != null && en <= st);
+      const endDate = overnight ? addDays(d, 1) : d;
+      return new Date(endDate + 'T' + String(s.end_time).slice(0, 5) + ':00+07:00').getTime() + 3600000;   // +1 ชม. ผ่อนผัน
+    };
+    const key = (d, b, s) => d + '|' + (b || '') + '|' + (s || '');
+    const subBy = {}; (suR.data || []).forEach(x => { subBy[key(x.work_date, x.branch_id, x.shift_id)] = x; });
+    const ldBy = {}; (ldR.data || []).forEach(x => { ldBy[key(x.work_date, x.branch_id, x.shift_id)] = x; });
+
+    // จักรวาลของรายงาน = วัน|สาขา|ผลัดหลัก ที่ "มีคนถูกจัดเวร" จริง
+    const need = {};
+    (scR.data || []).forEach(s => {
+      if (!s.shift_id) return;
+      const sh = shBy[s.shift_id]; if (!sh) return;
+      const grp = String(sh.main_shift || s.shift_id);
+      if (!mains.includes(grp)) return;
+      const k = key(s.work_date, s.branch_id, grp);
+      (need[k] = need[k] || { staff: new Set() }).staff.add(s.emp_id);
+    });
+    // ผลที่ตามมา: คนในผลัดนั้นถูกระบบปิดกะให้กี่คน (เฉพาะกะที่ติดประตู)
+    const hit = {};
+    (atR.data || []).forEach(a => {
+      if (!a.shift_id || !a.check_in) return;
+      const sh = shBy[a.shift_id]; if (!sh || sh.checkout_lock === false) return;
+      const k = key(a.work_date, a.branch_id, String(sh.main_shift || a.shift_id));
+      const o = hit[k] = hit[k] || { n: 0, auto: 0, open: 0 };
+      o.n++;
+      if (a.auto_closed) o.auto++;
+      if (!a.check_out) o.open++;
+    });
+
+    const rows = Object.keys(need).map(k => {
+      const [d, br, sh] = k.split('|');
+      const sub = subBy[k] || null, lead = ldBy[k] || null;
+      const due = dueMsOf(d, sh);
+      const overdue = !sub && due != null && nowMs > due;
+      const h = hit[k] || { n: 0, auto: 0, open: 0 };
+      let lateMin = null;
+      if (sub && due != null) lateMin = Math.round((new Date(sub.submitted_at).getTime() - due) / 60000);
+      return {
+        work_date: d, branch_id: br, branch_name: brName[br] || br || '—',
+        shift_id: sh, shift_name: (shBy[sh] && shBy[sh].name) || sh,
+        end_time: String((shBy[sh] || {}).end_time || '').slice(0, 5),
+        staff_count: need[k].staff.size,
+        lead_name: lead ? (lead.emp_name || lead.emp_id) : '', lead_emp_id: lead ? lead.emp_id : '',
+        submitted: !!sub,
+        submitted_at: sub ? sub.submitted_at : null,
+        submit_by: sub ? (sub.emp_name || '') : '',
+        submit_total: sub ? sub.total : null, submit_done: sub ? sub.done : null, submit_closed: sub ? sub.closed : null,
+        submit_note: sub ? String(sub.note || '').trim() : '',
+        late_min: lateMin,                                   // + = ส่งช้ากว่ากำหนด · − = ส่งก่อน
+        due_passed: due != null && nowMs > due,
+        status: sub ? 'sent' : (overdue ? 'missing' : 'waiting'),
+        att_count: h.n, auto_closed: h.auto, still_open: h.open,
+      };
+    }).sort((x, y) => (x.work_date < y.work_date ? 1 : x.work_date > y.work_date ? -1 : 0)
+      || String(x.branch_id).localeCompare(String(y.branch_id))
+      || String(x.shift_id).localeCompare(String(y.shift_id)));
+
+    // สรุปรายสาขา × ผลัด
+    const sum = {};
+    rows.forEach(r => {
+      if (r.status === 'waiting') return;                    // ยังไม่ถึงกำหนด ไม่เอามาคิด %
+      const k = r.branch_id + '|' + r.shift_id;
+      const o = sum[k] = sum[k] || { branch_id: r.branch_id, branch_name: r.branch_name,
+        shift_id: r.shift_id, shift_name: r.shift_name, n: 0, sent: 0, missing: 0, auto_closed: 0, late: 0 };
+      o.n++;
+      if (r.status === 'sent') { o.sent++; if (r.late_min != null && r.late_min > 0) o.late++; }
+      else o.missing++;
+      o.auto_closed += r.auto_closed;
+    });
+    const summary = Object.values(sum).sort((a, b) => (b.missing / Math.max(1, b.n)) - (a.missing / Math.max(1, a.n)));
+    // ค้างอยู่ตอนนี้ (ควรส่งแล้วแต่ยังไม่ส่ง) — เอาไว้ขึ้นแถบเตือนในแอป
+    const openMissing = rows.filter(r => r.status === 'missing').slice(0, 60);
+    return { ok: true, start, end, days, branch, rows, summary, open_missing: openMissing,
+      totals: { n: rows.filter(r => r.status !== 'waiting').length,
+                sent: rows.filter(r => r.status === 'sent').length,
+                missing: rows.filter(r => r.status === 'missing').length,
+                auto_closed: rows.reduce((s, r) => s + r.auto_closed, 0) } };
   }
 
   async function hrCheckoutOverride(p) {
