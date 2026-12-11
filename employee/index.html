@@ -1052,6 +1052,7 @@ async function refreshOjtCard(){
     h+='<div style="font-size:12.5px;color:'+fg+';margin-top:3px">'
       +'วันสอนที่ <b>'+r.plan_day+'</b>'+(r.plan_total?(' จาก '+r.plan_total):'')
       +' · ผ่าน <b>'+r.done+'/'+r.count+'</b> ข้อ · คะแนน '+r.score+'/'+r.full
+      +((r.pending||[]).length?(' · รอได้ลงมือจริง '+r.pending.length):'')
       +'<br>เหลือ '+(r.days_left>=0?('<b>'+r.days_left+' วัน</b> ถึงครบกำหนด'):'<b>เลยกำหนดแล้ว</b>')+'</div>'
       +'<div style="height:8px;border-radius:999px;background:#fff;overflow:hidden;margin-top:8px;border:1px solid '+bd+'33">'
       +'<div style="height:100%;width:'+pct+'%;background:'+bd+'"></div></div>';
@@ -1071,7 +1072,7 @@ async function refreshOjtCard(){
 
 function openOjt(){
   const r=OJT; if(!r) return;
-  const LV={1:'ปรับปรุง',2:'ปฏิบัติได้ตามมาตรฐาน',3:'ปฏิบัติได้คล่องแคล่ว'};
+  const LV={1:'ปรับปรุง',2:'ปฏิบัติได้ตามมาตรฐาน',3:'ปฏิบัติได้คล่องแคล่ว',4:'สอนแล้ว · ยังวัดผลไม่ได้'};
   const D=d=>{ const s=String(d||''); return /^\d{4}-\d{2}-\d{2}$/.test(s)?((+s.slice(8,10))+'/'+(+s.slice(5,7))):s; };
   let h='';
 
@@ -1097,7 +1098,8 @@ function openOjt(){
       +'<div style="font-size:11.5px;color:#6b7280;line-height:1.6;margin-bottom:8px">ผู้สอนประเมินแล้ว — กดรับทราบแปลว่าได้คุยกันเรื่องผลนี้แล้ว ถ้ายังไม่เข้าใจให้ถามผู้สอนก่อน</div>'
       +r.ack.map(a=>'<div style="display:flex;gap:9px;align-items:flex-start;padding:9px 0;border-top:1px solid #f1f1f3">'
         +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;line-height:1.5">'+escOj(a.title)+'</div>'
-        +'<div style="font-size:11.5px;color:#6b7280;line-height:1.6">ระดับ '+a.level+' ('+escOj(a.level_text)+') · '
+        +'<div style="font-size:11.5px;color:#6b7280;line-height:1.6">'
+        +(Number(a.level)===4?escOj(a.level_text):('ระดับ '+a.level+' ('+escOj(a.level_text)+')'))+' · '
         +escOj(a.by)+' · '+escOj(D(a.on))+(a.note?('<br>— '+escOj(a.note)):'')+'</div></div>'
         +'<button type="button" data-ojack="'+a.mark_id+'" style="flex:none;padding:7px 13px;border:1.5px solid #1b7a42;'
         +'border-radius:9px;background:#1b7a42;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer">รับทราบ</button>'
@@ -1110,10 +1112,11 @@ function openOjt(){
       +(r.plan_title?('<b>'+escOj(r.plan_title)+'</b> — '):'')
       +escOj((r.plan_topics||[]).join(' · '))+'</div>'
       +(r.today_skills||[]).map(x=>'<div style="display:flex;gap:9px;padding:8px 10px;border:1px solid #e7e9ee;'
-        +'border-left:4px solid '+(x.done?'#16a34a':'#d6d9e0')+';border-radius:10px;margin-bottom:6px;font-size:13.5px">'
+        +'border-left:4px solid '+(x.done?'#16a34a':(x.pending?'#7c5cd6':'#d6d9e0'))+';border-radius:10px;margin-bottom:6px;font-size:13.5px">'
         +'<span style="color:#6b7280;font-size:11.5px;min-width:16px">'+x.seq+'</span>'
         +'<span style="flex:1">'+escOj(x.title)+'</span>'
-        +(x.done?'<span style="color:#16a34a;font-size:11.5px">ผ่านแล้ว</span>':'')+'</div>').join('')
+        +(x.done?'<span style="color:#16a34a;font-size:11.5px">ผ่านแล้ว</span>'
+          :(x.pending?'<span style="color:#6d4bc4;font-size:11.5px">รอได้ลงมือจริง</span>':''))+'</div>').join('')
       +'</div>';
   }
 
@@ -1123,6 +1126,17 @@ function openOjt(){
       +'<div style="font-size:12.5px;color:#991b1b;line-height:1.7;margin-top:3px">'
       +r.redo.map(x=>escOj(x.title)).join('<br>')+'</div>'
       +'<div style="font-size:11.5px;color:#991b1b;margin-top:5px;opacity:.9">ไม่ใช่เรื่องเสียหาย — ผู้สอนจะสอนซ้ำแล้วประเมินใหม่ให้</div></div>';
+  }
+
+  // ★ 11 ธ.ค. 69 — ข้อที่สอนแล้วแต่ยังไม่ได้ลงมือจริง (ไม่ใช่ความผิดพนักงาน ไม่คิดคะแนน)
+  if((r.pending||[]).length){
+    h+='<div style="margin-top:13px;border:1.5px solid #7c5cd6;background:#f5f2fd;border-radius:12px;padding:10px 12px">'
+      +'<div style="font-weight:700;color:#5b3ca8;font-size:13.5px">สอนแล้ว · รอได้ลงมือจริง ('+r.pending.length+')</div>'
+      +'<div style="font-size:12.5px;color:#5b3ca8;line-height:1.7;margin-top:3px">'
+      +r.pending.map(x=>escOj(x.title)).join('<br>')+'</div>'
+      +'<div style="font-size:11.5px;color:#5b3ca8;margin-top:5px;opacity:.9">'
+      +'ผู้สอนสอนให้แล้ว แต่งานนี้ยังไม่เกิดขึ้นในกะที่ผ่านมา จึงยังให้คะแนนไม่ได้ '
+      +'— ไม่ถูกหักคะแนน และยังไม่ต้องกังวล เมื่อได้ทำจริงผู้สอนจะประเมินให้</div></div>';
   }
 
   if((r.groups||[]).length){
@@ -1135,7 +1149,8 @@ function openOjt(){
           +'<div style="height:8px;border-radius:999px;background:#eef0f3;overflow:hidden;display:flex;margin-top:3px">'
           +'<i style="display:block;height:100%;width:'+p(g.lv3)+'%;background:#16a34a"></i>'
           +'<i style="display:block;height:100%;width:'+p(g.lv2)+'%;background:#1b7a42"></i>'
-          +'<i style="display:block;height:100%;width:'+p(g.lv1)+'%;background:#dc2626"></i></div></div>';
+          +'<i style="display:block;height:100%;width:'+p(g.lv1)+'%;background:#dc2626"></i>'
+          +'<i style="display:block;height:100%;width:'+p(g.lv4||0)+'%;background:#7c5cd6"></i></div></div>';
       }).join('')+'</div>';
   }
 
