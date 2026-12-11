@@ -4913,12 +4913,32 @@
       const myAttD = dedFrom > cyc.start ? myAtt.filter(a => String(a.work_date || '') >= dedFrom) : myAtt;
       const myLate = [];
       myAttD.forEach(a => { myLate.push(a.late_min || 0); if (a.check_in2) myLate.push(a.late_min2 || 0); });
+      let _lateDedC = 0;
       tiers.forEach(t => {
         const r = ruleByKind[t.kind]; if (!r) return;
         const hits = myLate.filter(m => t.test(m));
-        if (hits.length) { const sum = r.points * hits.length; autoDeduct += sum; items.push({ label: r.label, count: hits.length, points: sum, source: 'auto' }); }
+        if (hits.length) { const sum = r.points * hits.length; autoDeduct += sum; _lateDedC += sum; items.push({ label: r.label, count: hits.length, points: sum, source: 'auto' }); }
       });
       myLate.forEach(m => { if (m > 0) { late_count++; late_total += m; } });
+
+      // ★ 11 ธ.ค. 69 — ชุดตัวเลข "ทั้งรอบ" (ไม่ตัดด้วย dedFrom) สำหรับ "พนักงานดีเด่น" เท่านั้น
+      //   dedFrom = วันเริ่มนับโทษ ตั้งใจไม่ย้อนหลัง เพราะกระทบเงิน (เบี้ยวินัย/โบนัส) ต้องเป็นธรรม
+      //   แต่รางวัลเป็นการ "ให้" ไม่ใช่ "ลงโทษ" — ถ้าใช้เลขที่ตัดแล้วจะได้ผลเพี้ยนหนัก
+      //   เจอของจริง 11 ธ.ค. 69: คนสายทั้งรอบ 9 ครั้ง บัตรโชว์ 0 ครั้ง · วินัยจริง 69 บัตรโชว์ 100
+      //   แล้วผ่านประตู "สายไม่เกิน 1 ครั้ง" ไปเฉย ๆ → ต้องตัดสินรางวัลจากพฤติกรรมทั้งรอบ
+      let late_count_all = late_count, late_total_all = late_total, _lateDedA = _lateDedC;
+      const _clip = dedFrom > cyc.start;
+      if (_clip) {
+        const myLateAll = [];
+        myAtt.forEach(a => { myLateAll.push(a.late_min || 0); if (a.check_in2) myLateAll.push(a.late_min2 || 0); });
+        late_count_all = 0; late_total_all = 0; _lateDedA = 0;
+        myLateAll.forEach(m => { if (m > 0) { late_count_all++; late_total_all += m; } });
+        tiers.forEach(t => {
+          const r = ruleByKind[t.kind]; if (!r) return;
+          const n = myLateAll.filter(m => t.test(m)).length;
+          if (n) _lateDedA += r.points * n;
+        });
+      }
 
       // ขาดและไม่แจ้ง (จัดเวรไว้ + ผ่านไปแล้ว + ไม่มา + ไม่ลา) — ถ่วง day_value เหมือนหน้าวินัย
       const ra = ruleByKind['auto_absent_no_notify'];
@@ -4930,10 +4950,19 @@
       const absDays = Object.keys(mySchedMap).filter(d => d < today && d >= dedFrom && !workedSet.has(d) && !onLeave(d)
         && (!e.start_date || d >= e.start_date) && (!e.end_date || d <= e.end_date));
       const absWeighted = Math.round(absDays.reduce((s, d) => s + dvOf(mySchedMap[d]), 0) * 10) / 10;
+      let _absDedC = 0;
       if (ra && absWeighted > 0) {
         const sum = Math.round(ra.points * absWeighted);
-        autoDeduct += sum;
+        autoDeduct += sum; _absDedC = sum;
         items.push({ label: ra.label, count: absWeighted, points: sum, source: 'auto' });
+      }
+      // ★ 11 ธ.ค. 69 — ขาดงาน "ทั้งรอบ" (ดูเหตุผลที่ late_count_all)
+      let absent_count_all = absWeighted, _absDedA = _absDedC;
+      if (_clip) {
+        const absDaysAll = Object.keys(mySchedMap).filter(d => d < today && !workedSet.has(d) && !onLeave(d)
+          && (!e.start_date || d >= e.start_date) && (!e.end_date || d <= e.end_date));
+        absent_count_all = Math.round(absDaysAll.reduce((s, d) => s + dvOf(mySchedMap[d]), 0) * 10) / 10;
+        _absDedA = (ra && absent_count_all > 0) ? Math.round(ra.points * absent_count_all) : 0;
       }
 
       // ★ วันทำงานไม่ถึงเกณฑ์ขั้นต่ำ → หักคะแนน (เครดิตควบตามตารางเวร ให้ตรงกับหน้าเงินเดือน)
@@ -4952,6 +4981,11 @@
     //   ทำให้คนที่ถูก "บวกคะแนนความดี" เสียโบนัสวินัยทั้งก้อน
     let score = Math.min(start, start + autoDeduct + manualDeduct);
       if (score < 0) score = 0;
+      // ★ 11 ธ.ค. 69 — คะแนน "ทั้งรอบ" ไม่เข้าแบนด์/ไม่คิดเงิน ใช้เฉพาะตัดสินรางวัลพนักงานดีเด่น
+      let score_all = _clip
+        ? Math.min(start, start + (autoDeduct - _lateDedC - _absDedC + _lateDedA + _absDedA) + manualDeduct)
+        : score;
+      if (score_all < 0) score_all = 0;
       const band = bandFor(score);
       // ★ 10 ธ.ค. 69 — ตัดเบี้ยวินัยถ้าเข้าเกณฑ์ตักเตือนในรอบ (ดูคำอธิบายหัวฟังก์ชัน)
       const _bLate = discLateCnt > 0 && late_count >= discLateCnt && (discLateTot <= 0 || late_total > discLateTot);
@@ -4966,6 +5000,8 @@
         start, score, auto_deduct: autoDeduct, manual_deduct: manualDeduct, total_deduct: autoDeduct + manualDeduct,
         items,
         late_count, late_total, absent_count: absWeighted,     // สแนปช็อตตัวเลขหลักฐาน (ใช้ตอนออกใบเตือน)
+        // ★ 11 ธ.ค. 69 — ชุด "ทั้งรอบ" ไม่ตัดด้วย disc_count_from · ห้ามเอาไปคิดเงิน ใช้ตัดสินรางวัลเท่านั้น
+        late_count_all, late_total_all, absent_count_all, score_all, clipped: _clip,
         days_worked, min_work_days: minWD, below_min,           // วันทำงาน + เกณฑ์ขั้นต่ำ + ไม่ถึงเกณฑ์
         ended: !!(e.end_date && String(e.end_date) < today),    // สิ้นสุดการทำงานแล้ว (ไว้ซ่อนจากหน้าคะแนน/วินัย)
         band_label: band ? band.label : '', band_color: band ? band.color : '#475569',
@@ -9926,14 +9962,22 @@
       const shifts = Number(s.days_worked || 0);
       const thin = shifts < CARD_MIN_SHIFTS;
       const everN = (everSet[String(e.emp_id)] || { size: 0 }).size;   // ★ วันทำงานสะสม
-      const lateN = Number(s.late_count || 0), absN = Number(s.absent_count || 0);
+      // ★ 11 ธ.ค. 69 — รางวัลพนักงานดีเด่นต้องตัดสินจาก "ทั้งรอบ" ไม่ใช่เลขที่ถูก disc_count_from ตัด
+      //   ของเดิม (v362) เอาเลขหักโทษที่ตัดแล้วมาหารด้วย days_worked ที่นับทั้งรอบ → เพี้ยนทั้งด้าน
+      //   ตรงต่อเวลา · เหรียญ · แถบล่างบัตร · และประตูคัดเลือก (สายทั้งรอบ 9 ครั้งยังผ่าน)
+      //   ส่วนการตัดเงิน/แบนด์ ยังใช้ score (ตัดด้วย disc_count_from) เหมือนเดิม ไม่แตะ
+      const lateN = Number(s.late_count_all != null ? s.late_count_all : (s.late_count || 0));
+      const absN  = Number(s.absent_count_all != null ? s.absent_count_all : (s.absent_count || 0));
       const t = tk[e.emp_id] || { total: 0, back: 0 };
       const myEx = ex[e.emp_id] ? Object.keys(ex[e.emp_id]).map(k => ex[e.emp_id][k]) : [];
       const exFirstAll = myEx.length > 0 && myEx.every(a => a.passed === true);
       const help = Number(helpN[e.emp_id] || 0);
       const assist = Number(assistN[e.emp_id] || 0);
       const full = Number(s.start != null ? s.start : 100);
-      const sc = (s.score != null) ? Number(s.score) : null;
+      // sc = คะแนนวินัยทั้งรอบ (ใช้ตัดสินรางวัล) · scPay = คะแนนที่หน้าวินัย/เงินเดือนใช้
+      const sc = (s.score_all != null) ? Number(s.score_all) : ((s.score != null) ? Number(s.score) : null);
+      const scPay = (s.score != null) ? Number(s.score) : null;
+      const scClipped = s.clipped === true && scPay != null && scPay !== sc;
 
       // ---- เหรียญ ----
       const medals = [];
@@ -9970,7 +10014,7 @@
       if (t.total >= CARD_MIN_TASKS) axes.push({ k: 'quality', label: 'คุณภาพงานในกะ', w: 20, v: (1 - t.back / t.total) * 100,
         why: 'งานในกะ ' + t.total + ' ใบ · ถูกตีกลับ ' + t.back + ' ใบ' });
       if (sc != null && full > 0)    axes.push({ k: 'disc',    label: 'วินัย',          w: 20, v: Math.min(100, sc / full * 100),
-        why: 'คะแนนวินัย ' + sc + '/' + full });
+        why: 'คะแนนวินัย ' + sc + '/' + full + (scClipped ? (' (นับทั้งรอบ · หน้าวินัยโชว์ ' + scPay + ' เพราะนับโทษจากวันเริ่มกติกาใหม่)') : '') });
       if (myEx.length)         axes.push({ k: 'know',   label: 'ความรู้ (แบบทดสอบ)', w: 10, v: exFirstAll ? 100 : (exPassFirst / myEx.length) * 100,
         why: 'สอบผ่านตั้งแต่ครั้งแรก ' + exPassFirst + '/' + myEx.length + ' ชุด' });
       // ★ 9 พ.ย. 69 — ใช้ assist (7 อย่าง) แทน help (2 อย่าง) · เต็ม 100 ที่ 8 ครั้งในรอบ
@@ -10049,7 +10093,8 @@
       //   จึงไม่ได้เปิดกว้างเกิน แค่ทำให้ข้อผ่อนผันที่เขียนไว้ทำงานได้จริง
       //   ปรับได้ที่ app_settings key='star_min_score' (ใส่ 100 = กลับไปบังคับเต็มเหมือนเดิม)
       const _discGate = Math.min(full, starMinScore > 0 ? starMinScore : full);
-      if (sc == null || sc < _discGate) bk('score', 'คะแนนวินัยต่ำกว่าเกณฑ์ (' + (sc == null ? '—' : sc) + '/' + _discGate + ')',
+      if (sc == null || sc < _discGate) bk('score', 'คะแนนวินัยต่ำกว่าเกณฑ์ (' + (sc == null ? '—' : sc) + '/' + _discGate + ')'
+        + (scClipped ? ' · นับทั้งรอบ' : ''),
         (sc != null && absN > 0)
           ? ('ขาด ' + _discGate + ' ลบ ' + sc + ' = ' + Math.round((_discGate - sc) * 10) / 10 + ' คะแนน · ถ้ายื่นใบลาย้อนหลังสำหรับวันที่ป่วย คะแนนที่ถูกหักจะคืนให้')
           : ('ขาดอีก ' + (sc == null ? '—' : Math.round((_discGate - sc) * 10) / 10) + ' คะแนนถึงเกณฑ์ · คะแนนที่หักไปแล้วในรอบนี้คืนไม่ได้ นอกจากกรณียื่นใบลาย้อนหลัง'),
@@ -10064,6 +10109,8 @@
         is_manager: e.is_manager === true,
         is_new: !!(e.start_date && String(e.start_date) >= cyc.start),
         score: sc, score_full: full, band_label: s.band_label || '', band_color: s.band_color || '',
+        // ★ 11 ธ.ค. 69 — score = ทั้งรอบ (ใช้ตัดสินรางวัล) · score_pay = ที่หน้าวินัย/เงินเดือนใช้
+        score_pay: scPay, score_clipped: scClipped,
         shifts, late_count: lateN, absent_count: absN, days_ever: everN,
         tasks_total: t.total, tasks_back: t.back,
         medals, star: medals.length >= 3, tone, foot, thin,
