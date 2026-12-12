@@ -6772,7 +6772,12 @@ async function openDiscTimeline(empId){
                   </div></div>`;
               };
               // ① ออกใบเตือน/บันทึกดำเนินการ — มีแถวนี้อยู่คือเสร็จแล้ว
-              let out = st(1,'ออกเอกสาร / บันทึกดำเนินการ','done', fmt(i.at)+' · โดย '+esc(i.by||'สำนักงาน'));
+              let out = st(1,'ออกเอกสาร / บันทึกดำเนินการ','done', fmt(i.at)+' · โดย '+esc(i.by||'สำนักงาน'),
+                /* ★ 12 ธ.ค. 69 — ออกผิดขั้นแล้วต้องแก้ได้ในที่เดิม ไม่ต้องลบแล้วออกใหม่
+                   แก้ได้เฉพาะก่อนพนักงานกดรับทราบ · สำนักงานเท่านั้น */
+                (isLadder && !i.ack_at && !i.doc_at && !MGR_MODE)
+                  ? `<div style="margin-top:5px"><button class="btn btn-sec btn-sm" onclick="discStepOpen('${esc(String(i.id))}','${esc(empId)}')">เปลี่ยนขั้นใบนี้</button>
+                     <span style="font-size:11.5px;color:var(--muted);margin-left:6px">แก้ใบเดิม ไม่ได้ออกใบใหม่</span></div>` : '');
               // ② พนักงานกดรับทราบในแอป
               if(!i.need_ack) out += st(2,'พนักงานกดรับทราบในแอป','na','รายการนี้ไม่ต้องให้พนักงานรับทราบ');
               else if(i.ack_at) out += st(2,'พนักงานกดรับทราบในแอป','done', fmt(i.ack_at), i.ack_note?`<div style="font-size:12px;color:var(--muted);margin-top:2px">ความเห็นพนักงาน: ${esc(i.ack_note)}</div>`:'');
@@ -6815,6 +6820,41 @@ async function openDiscTimeline(empId){
 //   ฝั่งพนักงาน (แอปรับส่งผลัด) ไม่มีหน้าจอเซ็น — กดรับทราบแบบเดิม
 // ======================================================================
 let DSIG_ID=null, DSIG_EMP=null, DSIG_DIRTY=false;
+
+/* ★ 12 ธ.ค. 69 — เปลี่ยนขั้นใบวินัยในที่เดิม
+   ของจริง: ระบบคิดขั้นให้เป็น "ลายลักษณ์อักษร" แต่ HR พิจารณาแล้วเห็นว่าควรเป็น "ออกใบเตือน"
+   เดิมไม่มีทางแก้ ต้องลบแล้วออกใหม่ ซึ่งทำให้ประวัติขาดช่วง และวันที่ออกเอกสารเปลี่ยนไปด้วย */
+const DSTEP_OPT=[['verbal','ตักเตือนด้วยวาจา','ขั้น 1'],['written','ตักเตือนลายลักษณ์อักษร','ขั้น 2'],['warning','ออกใบเตือน','ขั้น 3']];
+function discStepOpen(id, empId){
+  const i=(window.DTL_LAST&&window.DTL_LAST.items||[]).find(x=>String(x.id)===String(id))||{};
+  const cur=i.type||'';
+  openModal('เปลี่ยนขั้นใบวินัย',
+     '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:#92400e;line-height:1.65">'
+      +'แก้<b>ใบเดิม</b> ไม่ได้ออกใบใหม่ — วันที่ออกเอกสาร ผู้ออก และประวัติยังอยู่ครบ<br>'
+      +'แก้ได้เฉพาะก่อนพนักงานกดรับทราบ ถ้าเซ็นไปแล้วต้องยกเลิกใบและออกใบใหม่'
+     +'</div>'
+     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">ใบนี้ตอนนี้คือ <b style="color:var(--text)">'+esc(i.label||cur)+'</b></div>'
+     +'<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:12px">'
+      +DSTEP_OPT.map(([k,l,n])=>'<label style="display:flex;gap:9px;align-items:center;cursor:pointer;padding:7px 2px'+(k===cur?';opacity:.5':'')+'">'
+        +'<input type="radio" name="dstep" value="'+k+'" style="width:auto"'+(k===cur?' disabled':'')+'>'
+        +'<span style="font-size:14px"><b>'+esc(l)+'</b> <span style="color:var(--muted);font-size:12px">'+n+(k===cur?' · ขั้นปัจจุบัน':'')+'</span></span></label>').join('')
+     +'</div>'
+     +'<div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:5px">เหตุผลที่เปลี่ยน (บันทึกในประวัติการใช้งาน)</div>'
+     +'<input id="dstep_note" placeholder="เช่น พิจารณาแล้วเป็นการทำผิดซ้ำคำเตือน" style="width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font:inherit;font-size:14px;box-sizing:border-box;margin-bottom:12px">'
+     +'<div id="dstep_err" style="display:none;color:var(--red);font-size:13px;font-weight:600;margin-bottom:10px"></div>'
+     +'<button class="btn btn-pri" id="dstep_go" style="width:100%">เปลี่ยนขั้นใบนี้</button>');
+  $('dstep_go').onclick=async()=>{
+    const pick=document.querySelector('input[name=dstep]:checked');
+    const err=$('dstep_err');
+    if(!pick){ err.textContent='เลือกขั้นที่ต้องการก่อน'; err.style.display='block'; return; }
+    const btn=$('dstep_go'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>';
+    const r=await post(Object.assign(authBody(), { action:'hr_disc_step_change', password:pwd,
+      id:id, action_type:pick.value, note:$('dstep_note').value.trim() }));
+    if(r&&r.ok){ toast('ok', r.msg||'เปลี่ยนขั้นแล้ว'); openDiscTimeline(empId); }
+    else { err.textContent=(r&&r.error)||'เปลี่ยนไม่สำเร็จ'; err.style.display='block';
+           btn.disabled=false; btn.textContent='เปลี่ยนขั้นใบนี้'; }
+  };
+}
 
 // ★ เปิดหน้าเซ็นจากการ์ดโดยตรง — ต้องโหลดไทม์ไลน์ก่อน เพราะเอกสารดึงรายละเอียดจาก DTL_LAST
 async function discSignFromCard(id, empId){
@@ -7190,8 +7230,9 @@ async function openWarningView(wid){
     + '<div class="es-dsec">ส่วนที่ ' + (prior ? '4' : '3') + ' — คำเตือนและผลของการฝ่าฝืน</div>'
     + '<div class="es-note" style="line-height:1.8">'
       + 'บริษัทฯ จึงออกหนังสือตักเตือนฉบับนี้เพื่อให้พนักงานรับทราบและปรับปรุงแก้ไขพฤติกรรมการปฏิบัติงานให้เป็นไปตามระเบียบข้อบังคับเกี่ยวกับการทำงาน '
-      + 'หากพนักงานยังคงกระทำผิดซ้ำในลักษณะเดียวกันหรือลักษณะอื่นใดอีก บริษัทฯ จะพิจารณาดำเนินการทางวินัยในขั้นที่สูงขึ้นตามลำดับ '
-      + 'ซึ่งอาจถึงขั้น<b>เลิกจ้างโดยไม่จ่ายค่าชดเชย</b>ตามพระราชบัญญัติคุ้มครองแรงงาน มาตรา 119 (4)'
+      + '<b>หากพนักงานฝ่าฝืนระเบียบข้อบังคับเกี่ยวกับการทำงานหรือคำสั่งอันชอบด้วยกฎหมายในเรื่องเดียวกันนี้ซ้ำอีก ภายในกำหนดหนึ่งปีนับแต่วันที่กระทำผิดตามหนังสือฉบับนี้</b> '
+      + 'บริษัทฯ อาจพิจารณา<b>เลิกจ้างโดยไม่จ่ายค่าชดเชย</b> ตามพระราชบัญญัติคุ้มครองแรงงาน พ.ศ. 2541 <b>มาตรา 119 (4)</b> '
+      + 'และหากเป็นการฝ่าฝืนในเรื่องอื่น บริษัทฯ จะพิจารณาดำเนินการทางวินัยในขั้นที่สูงขึ้นตามลำดับ'
       + '</div>'
     + '<div class="es-note" style="margin-top:6px"><b>สถานะการรับทราบในระบบ:</b> ' + ackTxt + '</div>'
 
@@ -19922,8 +19963,38 @@ function buildAckDocHtml(d){
     +'</table>';
   h+='<div class="es-dsec">เหตุแห่งการตักเตือน</div>'
     +'<table class="es-dt"><tr><td style="padding:8px 10px;line-height:1.7">'+reason+'</td></tr></table>';
+
+  /* ★ 12 ธ.ค. 69 — หัวใจของ ม.119(4) คือ "มีหนังสือเตือนอยู่ก่อน แล้วทำผิดซ้ำเรื่องเดิมภายใน 1 ปี"
+     เอกสารเดิมไม่เคยอ้างฉบับก่อนหน้าเลย ทั้งที่เป็นข้อเท็จจริงที่ต้องมีในหนังสือ
+     ctx มาจาก hr_disc_doc_data (ถ้าไม่มี เอกสารยังออกได้เหมือนเดิม) */
+  const ctx=d._ctx||null, rp=ctx&&ctx.repeat_of, bd=x=>((typeof beDate==='function'&&x)?beDate(x):(x||''));
+  if(rp){
+    h+='<div class="es-dsec">การกระทำผิดซ้ำคำเตือน</div>'
+      +'<table class="es-dt">'
+      +'<tr><td class="k" style="width:30%">หนังสือเตือนฉบับก่อนหน้า</td><td><b>'+esc(rp.level_name)+'</b> ลงวันที่ <b>'+esc(bd(rp.at))+'</b></td></tr>'
+      +'<tr><td class="k">เรื่องที่ถูกเตือน</td><td>'+esc(rp.topic_th)+' — '+esc(String(rp.reason||'').slice(0,220))+'</td></tr>'
+      +'<tr><td class="k">หนังสือฉบับนั้นมีผลถึง</td><td>'+esc(bd(rp.expires_on))+(rp.still_valid?'':' <b style="color:#b91c1c">(พ้นกำหนด 1 ปีแล้ว)</b>')+'</td></tr>'
+      +'</table>'
+      +(rp.still_valid
+        ? '<div class="es-note" style="margin-top:6px;line-height:1.85">การกระทำตามเอกสารฉบับนี้เป็น<b>การฝ่าฝืนระเบียบข้อบังคับเกี่ยวกับการทำงานในเรื่องเดียวกันซ้ำอีก</b> ภายในกำหนดหนึ่งปีนับแต่หนังสือเตือนฉบับข้างต้น</div>'
+        : '<div class="es-note" style="margin-top:6px;line-height:1.85">หนังสือเตือนฉบับข้างต้นพ้นกำหนดหนึ่งปีแล้ว การตักเตือนครั้งนี้จึงนับเป็นการเตือนรอบใหม่</div>');
+  }
+  const HS=(ctx&&ctx.history)||[];
+  if(HS.length>1){
+    h+='<div class="es-dsec">ประวัติการดำเนินการทางวินัยย้อนหลัง '+((ctx&&ctx.history_months)||12)+' เดือน</div>'
+      +'<table class="es-dt"><tr><td class="k" style="width:18%">วันที่</td><td class="k" style="width:28%">ขั้น</td><td class="k">เรื่อง</td></tr>'
+      +HS.map(x=>'<tr><td>'+esc(bd(x.at))+'</td><td'+(String(x.id)===String(d.id)?' style="font-weight:700"':'')+'>'+esc(x.level_name)
+        +(String(x.id)===String(d.id)?' (ฉบับนี้)':'')+'</td><td>'+esc(x.topic_th)+' — '+esc(String(x.reason||'').slice(0,140))+'</td></tr>').join('')
+      +'</table>';
+  }
+
   h+='<div class="es-dsec">คำเตือนและผลของการฝ่าฝืน</div>'
-    +'<div class="es-note" style="line-height:1.85">บริษัทฯ ขอตักเตือนให้พนักงานปรับปรุงแก้ไขพฤติกรรมการปฏิบัติงานให้เป็นไปตามระเบียบข้อบังคับเกี่ยวกับการทำงาน หากยังคงกระทำผิดซ้ำในลักษณะเดียวกันหรือลักษณะอื่นใดอีก บริษัทฯ จะพิจารณาดำเนินการทางวินัยในขั้นที่สูงขึ้นตามลำดับ ซึ่งอาจถึงขั้น<b>เลิกจ้างโดยไม่จ่ายค่าชดเชย</b>ตามพระราชบัญญัติคุ้มครองแรงงาน มาตรา 119 (4)</div>';
+    +'<div class="es-note" style="line-height:1.85">บริษัทฯ ขอตักเตือนให้พนักงานปรับปรุงแก้ไขพฤติกรรมการปฏิบัติงานให้เป็นไปตามระเบียบข้อบังคับเกี่ยวกับการทำงาน '
+      +'<b>หากพนักงานฝ่าฝืนระเบียบข้อบังคับเกี่ยวกับการทำงานหรือคำสั่งอันชอบด้วยกฎหมายในเรื่องเดียวกันนี้ซ้ำอีก ภายในกำหนดหนึ่งปีนับแต่วันที่กระทำผิดตามหนังสือฉบับนี้</b> '
+      +'บริษัทฯ อาจพิจารณา<b>เลิกจ้างโดยไม่จ่ายค่าชดเชย</b> ตามพระราชบัญญัติคุ้มครองแรงงาน พ.ศ. 2541 <b>มาตรา 119 (4)</b> '
+      +'และหากเป็นการฝ่าฝืนในเรื่องอื่น บริษัทฯ จะพิจารณาดำเนินการทางวินัยในขั้นที่สูงขึ้นตามลำดับ'
+      +(ctx&&ctx.next_step?('<br><b>ขั้นถัดไปหากกระทำผิดซ้ำ:</b> '+esc(ctx.next_step)):'')
+    +'</div>';
   h+='<div class="es-note" style="margin-top:8px;line-height:1.9"><b>คำรับทราบของพนักงาน:</b> ข้าพเจ้าได้อ่านและรับทราบข้อความในหนังสือฉบับนี้แล้ว และจะปรับปรุงแก้ไขตามที่บริษัทฯ ตักเตือน</div>';
   h+='<div class="es-sign">'
     +'<div><div class="ln"></div>(............................................)<br>ผู้ตักเตือน / ฝ่ายบุคคล<br>วันที่ ........./........./.........</div>'
@@ -20054,6 +20125,11 @@ async function asstDlAckForm(d){
   toast('ok','กำลังสร้างใบเซ็นรับทราบ…');
   try{
     if(typeof loadDocSettings==='function'){ try{ await loadDocSettings(); }catch(_e){} }
+    /* ★ 12 ธ.ค. 69 — ดึงหนังสือเตือนฉบับก่อนหน้า + ประวัติ 12 เดือน มาใส่ในเอกสาร */
+    if(d.id && !d._ctx){ try{
+      const c=await post(Object.assign(authBody(), { action:'hr_disc_doc_data', password:pwd, id:d.id }));
+      if(c&&c.ok) d._ctx={ repeat_of:c.repeat_of, history:c.history, history_months:c.history_months, next_step:c.next_step };
+    }catch(_e){} }
     const wrap=document.createElement('div'); wrap.style.cssText='position:fixed;left:-99999px;top:0;width:794px;background:#fff;padding:30px 32px';   // A4 กว้างจริง
     wrap.className='force-light';
     wrap.innerHTML=buildAckDocHtml(d); document.body.appendChild(wrap);
