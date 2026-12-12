@@ -464,6 +464,9 @@ function ensureDiscOverlay(){
     +'<div id="discStep" style="font-size:12.5px;color:#64748b;font-weight:600;margin-bottom:6px"></div>'
     +'<div id="discBadge" style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:800;margin-bottom:10px"></div>'
     +'<div id="discLadder" style="background:#faf5ff;border:1px solid #ede9fe;border-radius:10px;padding:9px 11px;margin-bottom:12px;display:none"></div>'
+    /* ★ 12 ธ.ค. 69 — แถบ "ทำผิดซ้ำหนังสือเตือนฉบับก่อน" + ผลตามกฎหมาย · ต้องเห็นก่อนกดรับทราบ */
+    +'<div id="discRepeat" style="background:#fef2f2;border:1.5px solid #fecaca;border-left:5px solid #dc2626;border-radius:10px;padding:11px 13px;margin-bottom:12px;display:none"></div>'
+    +'<div id="discHist" style="background:#f8fafc;border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:9px 11px;margin-bottom:12px;display:none"></div>'
     +'<div id="discBox" style="border:1px solid var(--line,#e2e8f0);border-radius:12px;padding:12px;margin-bottom:12px">'
       +'<div style="font-size:12px;color:#64748b;font-weight:700;margin-bottom:4px">สาเหตุ</div>'
       +'<div id="discReason" style="font-size:15px;line-height:1.6;white-space:pre-wrap;font-weight:600"></div>'
@@ -474,11 +477,31 @@ function ensureDiscOverlay(){
     +'<div id="discBy" style="font-size:12px;color:#94a3b8;margin-bottom:12px"></div>'
     +'<textarea id="discNote" rows="2" placeholder="ความเห็นของคุณ (ไม่บังคับ)" style="width:100%;padding:9px 11px;border:1.5px solid var(--line,#e2e8f0);border-radius:9px;font:inherit;font-size:14px;resize:vertical;margin-bottom:10px"></textarea>'
     +'<div id="discErr" style="display:none;color:#dc2626;font-size:13.5px;font-weight:600;margin-bottom:10px"></div>'
+    /* ★ 12 ธ.ค. 69 — ใบเตือน (ขั้น 3) ต้องติ๊กยืนยันว่าเข้าใจผลก่อน ปุ่มรับทราบจึงจะกดได้ */
+    +'<label id="discConfirmWrap" for="discUnderstand" style="display:none;align-items:flex-start;gap:9px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;padding:11px 12px;margin-bottom:11px;cursor:pointer">'
+      +'<input type="checkbox" id="discUnderstand" style="width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:#b91c1c">'
+      +'<span style="font-size:13.5px;line-height:1.6;font-weight:600;color:#78350f">ข้าพเจ้าเข้าใจว่าหากกระทำผิดในเรื่องเดิมซ้ำอีก บริษัทอาจพิจารณา<b>เลิกจ้างโดยไม่จ่ายค่าชดเชย</b> ตาม พ.ร.บ.คุ้มครองแรงงาน มาตรา 119 (4)</span>'
+    +'</label>'
     +'<button id="discAckBtn" style="width:100%;padding:14px;border:0;border-radius:12px;background:#0f172a;color:#fff;font-size:16px;font-weight:800;cursor:pointer">✓ ข้าพเจ้ารับทราบแล้ว</button>'
     +'<div style="text-align:center;font-size:11.5px;color:#94a3b8;margin-top:10px">ระบบจะบันทึกวันเวลาและอุปกรณ์ที่กดรับทราบไว้เป็นหลักฐาน</div>'
     +'</div>';
   document.body.appendChild(o);
   document.getElementById('discAckBtn').onclick=discDoAck;
+  const cb=document.getElementById('discUnderstand');
+  if(cb) cb.onchange=discGate;
+}
+/* ปุ่มรับทราบกดได้เมื่อไหร่ — ใบเตือนขั้น 3 ต้องติ๊กยืนยันก่อน */
+function discGate(){
+  const a=DISC_QUEUE[DISC_IDX]; if(!a) return;
+  const need=(a.action_type==='warning');
+  const cb=document.getElementById('discUnderstand');
+  const btn=document.getElementById('discAckBtn');
+  if(!btn) return;
+  const okNow = !need || (cb && cb.checked);
+  btn.disabled=!okNow;
+  btn.style.opacity=okNow?'1':'.45';
+  btn.style.cursor=okNow?'pointer':'not-allowed';
+  btn.textContent = okNow ? '✓ ข้าพเจ้ารับทราบแล้ว' : 'ติ๊กยืนยันความเข้าใจด้านบนก่อน';
 }
 
 function discRender(){
@@ -505,6 +528,48 @@ function discRender(){
       ld.style.display='block';
     }).catch(()=>{});
   }
+  /* ★ 12 ธ.ค. 69 — ช่องติ๊กยืนยัน (ใบเตือนขั้น 3) · ตั้งสถานะปุ่มก่อนโหลดประวัติ กันกดทันทีแล้วข้ามด่าน */
+  const cw=document.getElementById('discConfirmWrap'), cb=document.getElementById('discUnderstand');
+  if(cb) cb.checked=false;
+  if(cw) cw.style.display = (a.action_type==='warning') ? 'flex' : 'none';
+  /* ★ แถบ "ทำผิดซ้ำหนังสือเตือนฉบับก่อน" + ประวัติวินัย 12 เดือน */
+  const rp=document.getElementById('discRepeat'), hs=document.getElementById('discHist');
+  if(rp) rp.style.display='none';
+  if(hs) hs.style.display='none';
+  if(rp && a.action_type!=='probation' && window.HR && window.HR.myDiscContext){
+    window.HR.myDiscContext(EMP.emp_id, a.id).then(ctx=>{
+      if(!ctx || DISC_QUEUE[DISC_IDX]!==a) return;
+      const _bd=d=>{ try{ return (typeof beDate==='function')?beDate(d):d; }catch(e){ return d||''; } };
+      const _today=()=>{ try{ return window.HR.bangkokDate(); }catch(e){ return new Date().toISOString().slice(0,10); } };
+      const r=ctx.repeat_of;
+      if(r){
+        const valid = r.expires_on >= _today();
+        rp.innerHTML='<div style="font-size:13px;font-weight:800;color:#b91c1c;margin-bottom:5px">'
+          +'<svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> '
+          +'เรื่องนี้คุณถูกเตือนเป็นหนังสือไปแล้ว</div>'
+          +'<div style="font-size:13px;line-height:1.7;color:#7f1d1d">'
+          +'<b>'+esc(r.level_name)+'</b> ลงวันที่ <b>'+esc(_bd(r.at))+'</b> เรื่อง <b>'+esc(r.topic_th)+'</b>'
+          +'<div style="margin-top:4px;color:#991b1b">“'+esc(String(r.reason).slice(0,160))+'”</div>'
+          +'<div style="margin-top:7px;padding-top:7px;border-top:1px dashed #fecaca">'
+          +(valid
+            ? 'หนังสือฉบับนั้นยังมีผลถึง <b>'+esc(_bd(r.expires_on))+'</b> — ครั้งนี้จึงเป็น<b>การกระทำผิดซ้ำคำเตือน</b> ซึ่งตาม พ.ร.บ.คุ้มครองแรงงาน <b>มาตรา 119 (4)</b> นายจ้างอาจเลิกจ้างได้โดยไม่จ่ายค่าชดเชย'
+            : 'หนังสือฉบับนั้นพ้น 1 ปีไปแล้ว ครั้งนี้จึงนับเป็นการเตือนรอบใหม่')
+          +'</div></div>';
+        rp.style.display='block';
+      }
+      const H=(ctx.history||[]);
+      if(H.length>1){
+        const CL={verbal:'#92400e',written:'#c2410c',warning:'#b91c1c',coaching:'#0369a1',note:'#334155',probation:'#3730a3'};
+        hs.innerHTML='<div style="font-size:12px;color:#475569;font-weight:700;margin-bottom:6px">'
+          +'<svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> ประวัติการตักเตือนย้อนหลัง 12 เดือน</div>'
+          +H.map(x=>'<div style="display:flex;gap:8px;font-size:12.5px;line-height:1.6;padding:3px 0'+(x.is_current?';font-weight:800':'')+'">'
+            +'<span style="color:#94a3b8;flex:none;width:78px">'+esc(_bd(x.at))+'</span>'
+            +'<span style="color:'+(CL[x.action_type]||'#334155')+';flex:none;width:118px">'+esc(x.level_name)+'</span>'
+            +'<span style="color:#475569;flex:1;min-width:0">'+esc(x.topic_th)+(x.is_current?' · ใบนี้':'')+'</span></div>').join('');
+        hs.style.display='block';
+      }
+    }).catch(()=>{});
+  }
   document.getElementById('discReason').textContent = a.reason || '—';
   const dt=document.getElementById('discDetail');
   dt.textContent = a.detail || ''; dt.style.display = a.detail ? 'block' : 'none';
@@ -523,8 +588,7 @@ function discRender(){
   document.getElementById('discBy').textContent = 'โดย '+(a.performed_by||who)+' · '+fmt(a.performed_at);
   document.getElementById('discNote').value='';
   document.getElementById('discErr').style.display='none';
-  const btn=document.getElementById('discAckBtn');
-  btn.disabled=false; btn.textContent='✓ ข้าพเจ้ารับทราบแล้ว';
+  discGate();
   const o=document.getElementById('discOverlay');
   o.style.display='flex'; o.scrollTop=0;
 }
@@ -536,7 +600,7 @@ async function discDoAck(){
   const r=await window.HR.ackDiscAction(a.id, EMP.emp_id, document.getElementById('discNote').value.trim());
   if(!r.ok){
     err.textContent=r.error||'บันทึกไม่สำเร็จ'; err.style.display='block';
-    btn.disabled=false; btn.textContent='✓ ข้าพเจ้ารับทราบแล้ว';
+    discGate();
     return;
   }
   DISC_IDX++;
