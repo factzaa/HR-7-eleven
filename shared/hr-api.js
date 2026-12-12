@@ -3319,8 +3319,9 @@
     if (me.role !== 'hr') return { ok: false, error: 'เปลี่ยนขั้นใบวินัยได้เฉพาะสำนักงาน' };
     if (!p.id) return { ok: false, error: 'ไม่ระบุรายการ' };
     const STEP_RANK = { verbal: 1, written: 2, warning: 3 };
-    const type = String(p.action_type || '');
-    if (!STEP_RANK[type]) return { ok: false, error: 'ขั้นที่ขอเปลี่ยนไม่ถูกต้อง (วาจา · ลายลักษณ์อักษร · ออกใบเตือน)' };
+    // ★ 12 ธ.ค. 69 — ไม่ส่งขั้นมา = แก้เฉพาะข้อความในใบ (คงขั้นเดิม)
+    if (p.action_type && !STEP_RANK[String(p.action_type)])
+      return { ok: false, error: 'ขั้นที่ขอเปลี่ยนไม่ถูกต้อง (วาจา · ลายลักษณ์อักษร · ออกใบเตือน)' };
 
     const { data: cur } = await sb().from('disc_actions').select('*').eq('id', p.id).maybeSingle();
     if (!cur) return { ok: false, error: 'ไม่พบรายการนี้' };
@@ -3331,10 +3332,13 @@
       return { ok: false, error: 'พนักงานกดรับทราบใบนี้ในแอปไปแล้ว แก้ขั้นไม่ได้ — ต้องยกเลิกใบและออกใบใหม่' };
     if (!STEP_RANK[cur.action_type])
       return { ok: false, error: 'ใบนี้ไม่ได้อยู่ในบันไดวินัย (' + (cur.level_name || cur.action_type) + ') เปลี่ยนขั้นไม่ได้' };
-    if (cur.action_type === type) return { ok: true, unchanged: true, msg: 'ใบนี้อยู่ขั้นนี้แล้ว' };
+    const type = String(p.action_type || cur.action_type);
+    const sameStep = (type === cur.action_type);
+    const hasText = (p.reason != null && String(p.reason).trim() !== '') || p.detail != null;
+    if (sameStep && !hasText) return { ok: true, unchanged: true, msg: 'ใบนี้อยู่ขั้นนี้แล้ว ไม่มีอะไรเปลี่ยน' };
 
     // ยกขั้นขึ้น → ต้องมีขั้นก่อนหน้าครบจริงในหน้าต่างสะสม (ไม่นับใบนี้เอง)
-    if (STEP_RANK[type] > STEP_RANK[cur.action_type]) {
+    if (!sameStep && STEP_RANK[type] > STEP_RANK[cur.action_type]) {
       const _wm = await getSettingNum('disc_window_months', 6);
       const _ws = new Date(bkkToday() + 'T00:00:00'); _ws.setMonth(_ws.getMonth() - (_wm > 0 ? _wm : 6));
       const { data: prior } = await sb().from('disc_actions').select('id,action_type,status')
@@ -3362,12 +3366,17 @@
         .eq('ref', 'disc:' + p.id);
     } catch (_e) { /* ตารางแจ้งเตือนยังไม่มีก็ข้าม */ }
 
-    await logAct('เปลี่ยนขั้นใบวินัย', empIdOf,
-      'จาก "' + wasLabel + '" เป็น "' + DISC_STEP_LABEL[type] + '"'
-      + ' · ใบลงวันที่ ' + wasAt
+    const what = [];
+    if (!sameStep) what.push('ขั้น: จาก "' + wasLabel + '" เป็น "' + DISC_STEP_LABEL[type] + '"');
+    if (upd.reason != null) what.push('แก้ข้อความ "สาเหตุ"');
+    if (upd.detail !== undefined) what.push('แก้ข้อความ "รายละเอียด"');
+    await logAct(sameStep ? 'แก้ข้อความในใบวินัย' : 'เปลี่ยนขั้นใบวินัย', empIdOf,
+      what.join(' · ') + ' · ใบลงวันที่ ' + wasAt
       + ' · โดย ' + me.name + (p.note ? (' · เหตุผล: ' + String(p.note).slice(0, 200)) : ''));
     return { ok: true, action_type: type, level: STEP_RANK[type], level_name: DISC_STEP_LABEL[type],
-      msg: 'เปลี่ยนเป็น "' + DISC_STEP_LABEL[type] + '" แล้ว (ใบเดิม ไม่ได้ออกใบใหม่)' };
+      step_changed: !sameStep, text_changed: hasText,
+      msg: (sameStep ? 'บันทึกข้อความในใบแล้ว' : ('เปลี่ยนเป็น "' + DISC_STEP_LABEL[type] + '" แล้ว'))
+        + ' (ใบเดิม ไม่ได้ออกใบใหม่)' };
   }
 
   async function hrDiscTimeline(empId) {
