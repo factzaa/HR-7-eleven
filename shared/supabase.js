@@ -1651,6 +1651,65 @@
     } catch (e) { return { verbal_done: false, written_done: false, warning_count: 0, near_termination: false, window_months: 6, has_history: false }; }
   }
 
+  // ★ 12 ธ.ค. 69 — ประวัติวินัย 12 เดือน + หนังสือเตือนฉบับที่กำลังทำผิดซ้ำ
+  //   ม.119(4) พ.ร.บ.คุ้มครองแรงงาน: เลิกจ้างโดยไม่จ่ายค่าชดเชยได้เมื่อ "มีหนังสือเตือนอยู่ก่อน
+  //   แล้วทำผิดซ้ำเรื่องเดิมภายใน 1 ปี" — พนักงานต้องเห็นตรงนี้ก่อนกดรับทราบ ไม่ใช่เห็นแค่ว่าโดนใบที่เท่าไหร่
+  //   อ่านอย่างเดียว ไม่เขียนอะไร
+  function _discTopicOf(a) {
+    const t = String((a && (a.reason || '')) + ' ' + (a && (a.detail || ''))).toLowerCase();
+    if (/สาย|มาสาย|ตรงต่อเวลา/.test(t)) return ['late', 'การมาทำงานสาย'];
+    if (/ขาดงาน|ละทิ้ง|ไม่มาทำงาน/.test(t)) return ['absent', 'การขาดงาน'];
+    if (/หมดอาย|สินค้า|qssi|ชั้นวาง/.test(t)) return ['goods', 'การดูแลสินค้า/วันหมดอายุ'];
+    if (/เงิน|ยอด|ทอน|ลิ้นชัก/.test(t)) return ['cash', 'การดูแลเงินสด'];
+    return ['other', 'อื่น ๆ'];
+  }
+  async function myDiscContext(empId, curId) {
+    const LB = { verbal: 'ตักเตือนด้วยวาจา', written: 'ตักเตือนลายลักษณ์อักษร', warning: 'ออกใบเตือน',
+                 coaching: 'คุยปรับพฤติกรรม', note: 'บันทึกเพิ่มเติม', probation: 'แจ้งผลการประเมินทดลองงาน' };
+    try {
+      const d = new Date(Date.now() + 7 * 3600 * 1000); d.setMonth(d.getMonth() - 12);
+      const since = d.toISOString().slice(0, 10);
+      const { data } = await sb.from('disc_actions')
+        .select('id,action_type,level_name,reason,detail,performed_at,status,warning_id,ack_at')
+        .eq('emp_id', String(empId)).neq('status', 'cancelled')
+        .gte('performed_at', since).order('performed_at', { ascending: true });
+      let rows = data || [];
+      const wids = [...new Set(rows.map(a => a.warning_id).filter(Boolean))];
+      if (wids.length) {
+        const { data: ws } = await sb.from('warnings').select('warning_id,status').in('warning_id', wids);
+        const live = new Set((ws || []).filter(w => w.status !== 'cancelled').map(w => String(w.warning_id)));
+        rows = rows.filter(a => !a.warning_id || live.has(String(a.warning_id)));
+      }
+      const cur = rows.find(a => String(a.id) === String(curId)) || null;
+      const hist = rows.map(a => {
+        const tp = _discTopicOf(a);
+        return { id: a.id, at: String(a.performed_at || '').slice(0, 10), action_type: a.action_type,
+                 level_name: a.level_name || LB[a.action_type] || '', reason: a.reason || '',
+                 topic: tp[0], topic_th: tp[1], is_current: String(a.id) === String(curId) };
+      });
+      let repeat_of = null;
+      if (cur) {
+        const tp = _discTopicOf(cur)[0];
+        const curAt = String(cur.performed_at || '').slice(0, 10);
+        const yr = new Date(curAt + 'T00:00:00'); yr.setFullYear(yr.getFullYear() - 1);
+        const yrAgo = yr.toISOString().slice(0, 10);
+        const same = hist.filter(r => !r.is_current && r.at <= curAt && r.at >= yrAgo
+          && (r.action_type === 'written' || r.action_type === 'warning') && r.topic === tp);
+        const pick = same.length ? same[same.length - 1] : null;
+        if (pick) {
+          const e = new Date(pick.at + 'T00:00:00'); e.setFullYear(e.getFullYear() + 1);
+          repeat_of = Object.assign({}, pick, { expires_on: e.toISOString().slice(0, 10) });
+        }
+      }
+      const STEPS = ['verbal', 'written', 'warning'];
+      const i = cur ? STEPS.indexOf(cur.action_type) : -1;
+      return { ok: true, history: hist, repeat_of,
+        step_no: i >= 0 ? i + 1 : null,
+        next_step: (i >= 0 && i < STEPS.length - 1) ? LB[STEPS[i + 1]] : 'พิจารณาเลิกจ้าง',
+        warning_count: hist.filter(r => r.action_type === 'warning').length };
+    } catch (e) { console.error('disc context', e); return { ok: false, history: [], repeat_of: null }; }
+  }
+
   // ประกาศแบบ "รูปภาพ" (สไลด์) ที่ยังแสดงอยู่ — ไม่ต้องกดรับทราบ
   async function getImageAnnouncements(empId, branchId) {
     try {
@@ -6391,7 +6450,7 @@
   window.HR = { sb, loadConfig, uploadPhoto, hardRefresh,
     reviewCheckPassword, reviewSetPassword, reviewCycleRange, reviewLoad, reviewSave, reviewSetDil, reviewShiftDetail, reviewShiftControllers, reviewMarkDay, reviewSetDayOT, installmentList, installmentCreate, installmentCancel, installmentDiscount,
     riderIsRider, riderMyVehicles, riderItems, riderEligibility, riderSubmitClaim, riderMyClaims, riderDistanceYear, riderTodayOdometer, riderLogOdometer,
-    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
+    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, myDiscContext, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     pendingCheckouts, releaseCheckout,   // ★ 11 ธ.ค. 69 — ตรวจแล้วปล่อยออกงานรายคน
