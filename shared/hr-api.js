@@ -388,6 +388,8 @@
         case 'hr_disc_doc_complete': return await hrDiscDocComplete(p.data);
         case 'hr_disc_sign':      return await hrDiscSign(p.data, p);
         case 'hr_disc_timeline':  return await hrDiscTimeline(p.emp_id);
+        case 'hr_disc_step_change': return await hrDiscStepChange(p.data || p, p);
+        case 'hr_disc_doc_data':  return await hrDiscDocData(p.data || p);
         case 'hr_disc_pending':   return await hrDiscPending(p.cycle, p.branch);
         case 'hr_score_get':         return await hrScoreGet(p.cycle, p.range);
         case 'hr_score_config_get':  return await hrScoreConfigGet();
@@ -3232,6 +3234,142 @@
       row.emp_id, typedName + (agree ? '' : ' · เหตุผล: ' + disagreeReason));
     return { ok: true, signature: sigUrl, agree, acked: !row.ack_at };
   }
+  // ================= ประวัติวินัย 12 เดือน + หนังสือเตือนฉบับที่กำลังทำผิดซ้ำ =================
+  //   ★ 12 ธ.ค. 69 — หัวใจของ ม.119(4) คือ "มีหนังสือเตือนอยู่ก่อน แล้วทำผิดซ้ำเรื่องเดิม"
+  //   เอกสารเดิมไม่เคยอ้างฉบับก่อนหน้าเลย พนักงานจึงไม่เห็นว่าตัวเองซ้ำที่ไหน
+  //   และถ้าต้องใช้เป็นหลักฐานจริง เอกสารที่ไม่อ้างฉบับก่อนถือว่าอ่อน
+  //   อ่านอย่างเดียว ไม่เขียนอะไร
+  const DISC_STEP_LABEL = { verbal: 'ตักเตือนด้วยวาจา', written: 'ตักเตือนลายลักษณ์อักษร', warning: 'ออกใบเตือน',
+                            coaching: 'คุยปรับพฤติกรรม', note: 'บันทึกเพิ่มเติม', probation: 'แจ้งผลการประเมินทดลองงาน' };
+  //   จัดกลุ่มเรื่องที่ทำผิด — ม.119(4) ต้องเป็น "เรื่องเดิม" ไม่ใช่ความผิดคนละเรื่อง
+  function _discTopic(a) {
+    const t = String((a && (a.reason || '')) + ' ' + (a && (a.detail || ''))).toLowerCase();
+    if (/สาย|มาสาย|ตรงต่อเวลา/.test(t)) return 'late';
+    if (/ขาดงาน|ละทิ้ง|ไม่มาทำงาน/.test(t)) return 'absent';
+    if (/หมดอาย|สินค้า|qssi|ชั้นวาง/.test(t)) return 'goods';
+    if (/เงิน|ยอด|ทอน|ลิ้นชัก/.test(t)) return 'cash';
+    return 'other';
+  }
+  const DISC_TOPIC_TH = { late: 'การมาทำงานสาย', absent: 'การขาดงาน', goods: 'การดูแลสินค้า/วันหมดอายุ',
+                          cash: 'การดูแลเงินสด', other: 'อื่น ๆ' };
+  async function _discHistory(empId, months) {
+    const m = months > 0 ? months : 12;
+    const d = new Date(bkkToday() + 'T00:00:00'); d.setMonth(d.getMonth() - m);
+    const since = d.toISOString().slice(0, 10);
+    const { data } = await sb().from('disc_actions')
+      .select('id,action_type,level,level_name,reason,detail,performed_at,performed_by,status,warning_id,ack_at')
+      .eq('emp_id', String(empId)).neq('status', 'cancelled')
+      .gte('performed_at', since).order('performed_at', { ascending: true });
+    let rows = data || [];
+    // ใบเตือนที่ถูกยกเลิก → แถวที่ผูกอยู่ไม่นับเป็นประวัติ
+    const wids = [...new Set(rows.map(a => a.warning_id).filter(Boolean))];
+    if (wids.length) {
+      const { data: ws } = await sb().from('warnings').select('warning_id,status').in('warning_id', wids);
+      const live = new Set((ws || []).filter(w => w.status !== 'cancelled').map(w => String(w.warning_id)));
+      rows = rows.filter(a => !a.warning_id || live.has(String(a.warning_id)));
+    }
+    return { since, months: m, rows: rows.map(a => ({
+      id: a.id, at: String(a.performed_at || '').slice(0, 10), action_type: a.action_type,
+      level_name: a.level_name || DISC_STEP_LABEL[a.action_type] || '', reason: a.reason || '',
+      topic: _discTopic(a), topic_th: DISC_TOPIC_TH[_discTopic(a)], by: a.performed_by || '',
+      acked: !!a.ack_at })) };
+  }
+  //   หนังสือเตือนฉบับก่อนหน้าที่ใบนี้ "ทำผิดซ้ำ" — เรื่องเดียวกัน · ขั้นลายลักษณ์อักษรขึ้นไป · ยังไม่เกิน 1 ปี
+  function _discRepeatOf(hist, cur) {
+    if (!cur) return null;
+    const topic = _discTopic(cur);
+    const curAt = String(cur.performed_at || bkkToday()).slice(0, 10);
+    const yrAgo = (() => { const d = new Date(curAt + 'T00:00:00'); d.setFullYear(d.getFullYear() - 1); return d.toISOString().slice(0, 10); })();
+    const cand = (hist.rows || []).filter(r => r.id !== cur.id && r.at <= curAt && r.at >= yrAgo
+      && (r.action_type === 'written' || r.action_type === 'warning'));
+    const same = cand.filter(r => r.topic === topic);
+    const pick = (same.length ? same : []).pop() || null;
+    if (!pick) return null;
+    //   อายุหนังสือเตือนตามกฎหมาย = 1 ปีนับแต่วันกระทำผิด (ใช้วันออกหนังสือเป็นตัวแทนที่ปลอดภัยกว่า)
+    const exp = (() => { const d = new Date(pick.at + 'T00:00:00'); d.setFullYear(d.getFullYear() + 1); return d.toISOString().slice(0, 10); })();
+    return { id: pick.id, at: pick.at, action_type: pick.action_type, level_name: pick.level_name,
+             reason: pick.reason, topic: pick.topic, topic_th: pick.topic_th, expires_on: exp,
+             still_valid: bkkToday() <= exp };
+  }
+  async function hrDiscDocData(p) {
+    p = p || {};
+    const id = p.id;
+    if (!id) return { ok: false, error: 'ไม่ระบุรายการ' };
+    const { data: cur } = await sb().from('disc_actions').select('*').eq('id', id).maybeSingle();
+    if (!cur) return { ok: false, error: 'ไม่พบรายการนี้' };
+    const hist = await _discHistory(cur.emp_id, Number(p.months) || 12);
+    const STEPS = ['verbal', 'written', 'warning'];
+    const i = STEPS.indexOf(cur.action_type);
+    return { ok: true, action: cur, history: hist.rows, history_months: hist.months,
+      repeat_of: _discRepeatOf(hist, cur),
+      step_no: i >= 0 ? i + 1 : null, step_total: STEPS.length,
+      next_step: (i >= 0 && i < STEPS.length - 1) ? DISC_STEP_LABEL[STEPS[i + 1]] : 'พิจารณาเลิกจ้าง',
+      warning_count: (hist.rows || []).filter(r => r.action_type === 'warning').length };
+  }
+
+  // ================= เปลี่ยนขั้นใบวินัยในที่เดิม (ไม่ลบ ไม่ออกใหม่) =================
+  //   ★ 12 ธ.ค. 69 — ของจริง: ระบบออกใบให้เป็น "ลายลักษณ์อักษร" แต่ HR เห็นว่าควรเป็น "ออกใบเตือน"
+  //   เดิมไม่มีทางแก้ ต้องลบแล้วออกใหม่ ซึ่งทำให้ประวัติขาดและเลขที่เอกสารเปลี่ยน
+  //   ที่นี่แก้แถวเดิม เก็บ id · วันที่ออก · ผู้ออก ไว้ทั้งหมด แล้วเขียน log ว่าแก้จากขั้นไหนเป็นขั้นไหน
+  //   แก้ได้เฉพาะใบที่ยังไม่เซ็นและพนักงานยังไม่กดรับทราบ — เซ็นแล้วคือเอกสารที่ใช้แล้ว ห้ามแก้
+  async function hrDiscStepChange(p, auth) {
+    p = p || {};
+    const me = await _scActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ ผจก. ไม่ถูกต้อง — ล็อกอินใหม่' };
+    if (me.role !== 'hr') return { ok: false, error: 'เปลี่ยนขั้นใบวินัยได้เฉพาะสำนักงาน' };
+    if (!p.id) return { ok: false, error: 'ไม่ระบุรายการ' };
+    const STEP_RANK = { verbal: 1, written: 2, warning: 3 };
+    const type = String(p.action_type || '');
+    if (!STEP_RANK[type]) return { ok: false, error: 'ขั้นที่ขอเปลี่ยนไม่ถูกต้อง (วาจา · ลายลักษณ์อักษร · ออกใบเตือน)' };
+
+    const { data: cur } = await sb().from('disc_actions').select('*').eq('id', p.id).maybeSingle();
+    if (!cur) return { ok: false, error: 'ไม่พบรายการนี้' };
+    if (cur.status === 'cancelled') return { ok: false, error: 'รายการนี้ถูกยกเลิกไปแล้ว' };
+    if (cur.ack_signature || cur.doc_at)
+      return { ok: false, error: 'ใบนี้พนักงานเซ็นรับทราบไปแล้ว แก้ขั้นไม่ได้ — ถ้าผิดจริงต้องยกเลิกใบและออกใบใหม่' };
+    if (cur.ack_at)
+      return { ok: false, error: 'พนักงานกดรับทราบใบนี้ในแอปไปแล้ว แก้ขั้นไม่ได้ — ต้องยกเลิกใบและออกใบใหม่' };
+    if (!STEP_RANK[cur.action_type])
+      return { ok: false, error: 'ใบนี้ไม่ได้อยู่ในบันไดวินัย (' + (cur.level_name || cur.action_type) + ') เปลี่ยนขั้นไม่ได้' };
+    if (cur.action_type === type) return { ok: true, unchanged: true, msg: 'ใบนี้อยู่ขั้นนี้แล้ว' };
+
+    // ยกขั้นขึ้น → ต้องมีขั้นก่อนหน้าครบจริงในหน้าต่างสะสม (ไม่นับใบนี้เอง)
+    if (STEP_RANK[type] > STEP_RANK[cur.action_type]) {
+      const _wm = await getSettingNum('disc_window_months', 6);
+      const _ws = new Date(bkkToday() + 'T00:00:00'); _ws.setMonth(_ws.getMonth() - (_wm > 0 ? _wm : 6));
+      const { data: prior } = await sb().from('disc_actions').select('id,action_type,status')
+        .eq('emp_id', cur.emp_id).neq('status', 'cancelled').gte('performed_at', _ws.toISOString().slice(0, 10));
+      const done = new Set((prior || []).filter(a => String(a.id) !== String(cur.id)).map(a => a.action_type));
+      const missing = [];
+      if (!done.has('verbal')) missing.push(DISC_STEP_LABEL.verbal);
+      if (type === 'warning' && !done.has('written')) missing.push(DISC_STEP_LABEL.written);
+      if (missing.length) return { ok: false, error: 'ยกเป็น "' + DISC_STEP_LABEL[type] + '" ยังไม่ได้ — ยังขาดขั้นก่อนหน้า: ' + missing.join(' → ') };
+    }
+
+    // ★ เก็บค่าเดิมไว้ก่อน update — อ่านหลัง update เสี่ยงได้ค่าใหม่ (ไคลเอนต์บางตัวคืนอ้างอิงแถวเดิม)
+    const wasLabel = cur.level_name || DISC_STEP_LABEL[cur.action_type];
+    const wasAt = String(cur.performed_at || '').slice(0, 10);
+    const empIdOf = cur.emp_id, reasonWas = cur.reason;
+    const upd = { action_type: type, level: STEP_RANK[type], level_name: DISC_STEP_LABEL[type] };
+    if (p.reason != null && String(p.reason).trim()) upd.reason = String(p.reason).trim().slice(0, 2000);
+    if (p.detail != null) upd.detail = String(p.detail).slice(0, 4000) || null;
+    const { error } = await sb().from('disc_actions').update(upd).eq('id', p.id);
+    if (error) return { ok: false, error: error.message };
+
+    // กล่องแจ้งเตือนของพนักงานต้องตรงกับขั้นใหม่
+    try {
+      await sb().from('emp_notifications').update({ title: DISC_STEP_LABEL[type], body: String(upd.reason || reasonWas || '').slice(0, 300) })
+        .eq('ref', 'disc:' + p.id);
+    } catch (_e) { /* ตารางแจ้งเตือนยังไม่มีก็ข้าม */ }
+
+    await logAct('เปลี่ยนขั้นใบวินัย', empIdOf,
+      'จาก "' + wasLabel + '" เป็น "' + DISC_STEP_LABEL[type] + '"'
+      + ' · ใบลงวันที่ ' + wasAt
+      + ' · โดย ' + me.name + (p.note ? (' · เหตุผล: ' + String(p.note).slice(0, 200)) : ''));
+    return { ok: true, action_type: type, level: STEP_RANK[type], level_name: DISC_STEP_LABEL[type],
+      msg: 'เปลี่ยนเป็น "' + DISC_STEP_LABEL[type] + '" แล้ว (ใบเดิม ไม่ได้ออกใบใหม่)' };
+  }
+
   async function hrDiscTimeline(empId) {
     if (!empId) return { ok: false, error: 'ไม่ระบุพนักงาน' };
     const [{ data: emp }, { data: acts }, { data: wrs }] = await Promise.all([
