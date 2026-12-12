@@ -6828,31 +6828,47 @@ const DSTEP_OPT=[['verbal','ตักเตือนด้วยวาจา','�
 function discStepOpen(id, empId){
   const i=(window.DTL_LAST&&window.DTL_LAST.items||[]).find(x=>String(x.id)===String(id))||{};
   const cur=i.type||'';
-  openModal('เปลี่ยนขั้นใบวินัย',
+  const ta='width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;line-height:1.6';
+  openModal('แก้ใบวินัย — ขั้น และข้อความในเอกสาร',
      '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:#92400e;line-height:1.65">'
       +'แก้<b>ใบเดิม</b> ไม่ได้ออกใบใหม่ — วันที่ออกเอกสาร ผู้ออก และประวัติยังอยู่ครบ<br>'
       +'แก้ได้เฉพาะก่อนพนักงานกดรับทราบ ถ้าเซ็นไปแล้วต้องยกเลิกใบและออกใบใหม่'
      +'</div>'
-     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">ใบนี้ตอนนี้คือ <b style="color:var(--text)">'+esc(i.label||cur)+'</b></div>'
-     +'<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:12px">'
+     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">ใบนี้ตอนนี้คือ <b style="color:var(--text)">'+esc(i.label||cur)+'</b> — ไม่อยากเปลี่ยนขั้น ไม่ต้องเลือกอะไร แก้แค่ข้อความด้านล่างได้เลย</div>'
+     +'<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:14px">'
       +DSTEP_OPT.map(([k,l,n])=>'<label style="display:flex;gap:9px;align-items:center;cursor:pointer;padding:7px 2px'+(k===cur?';opacity:.5':'')+'">'
         +'<input type="radio" name="dstep" value="'+k+'" style="width:auto"'+(k===cur?' disabled':'')+'>'
         +'<span style="font-size:14px"><b>'+esc(l)+'</b> <span style="color:var(--muted);font-size:12px">'+n+(k===cur?' · ขั้นปัจจุบัน':'')+'</span></span></label>').join('')
      +'</div>'
-     +'<div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:5px">เหตุผลที่เปลี่ยน (บันทึกในประวัติการใช้งาน)</div>'
+     /* ★ 12 ธ.ค. 69 — สองช่องนี้คือข้อความที่ขึ้นในหนังสือที่พิมพ์ออกมา และที่พนักงานเห็นตอนกดรับทราบ */
+     +'<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:9px;padding:8px 11px;margin-bottom:10px;font-size:12px;color:#1e40af;line-height:1.6">'
+      +'สองช่องข้างล่างคือข้อความที่<b>ขึ้นในหนังสือที่พิมพ์ออกมา</b> และที่<b>พนักงานเห็นตอนกดรับทราบ</b> — วางข้อความที่ร่างไว้ตรงนี้'
+     +'</div>'
+     +'<div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:5px">สาเหตุ (ขึ้นในเอกสาร)</div>'
+     +'<textarea id="dstep_reason" rows="4" style="'+ta+';margin-bottom:11px">'+esc(i.reason||'')+'</textarea>'
+     +'<div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:5px">รายละเอียด (ขึ้นในเอกสาร · เว้นว่างได้)</div>'
+     +'<textarea id="dstep_detail" rows="7" style="'+ta+';margin-bottom:12px">'+esc(i.detail||'')+'</textarea>'
+     +'<div style="font-size:12px;color:var(--muted);font-weight:700;margin-bottom:5px">เหตุผลที่แก้ (ลงประวัติการใช้งานเท่านั้น ไม่ขึ้นในเอกสาร)</div>'
      +'<input id="dstep_note" placeholder="เช่น พิจารณาแล้วเป็นการทำผิดซ้ำคำเตือน" style="width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font:inherit;font-size:14px;box-sizing:border-box;margin-bottom:12px">'
      +'<div id="dstep_err" style="display:none;color:var(--red);font-size:13px;font-weight:600;margin-bottom:10px"></div>'
-     +'<button class="btn btn-pri" id="dstep_go" style="width:100%">เปลี่ยนขั้นใบนี้</button>');
+     +'<button class="btn btn-pri" id="dstep_go" style="width:100%">บันทึกการแก้ไข</button>');
+  const _r0=i.reason||'', _d0=i.detail||'';
   $('dstep_go').onclick=async()=>{
     const pick=document.querySelector('input[name=dstep]:checked');
     const err=$('dstep_err');
-    if(!pick){ err.textContent='เลือกขั้นที่ต้องการก่อน'; err.style.display='block'; return; }
+    const rs=$('dstep_reason').value.trim(), dt=$('dstep_detail').value.trim();
+    if(!rs){ err.textContent='ช่อง "สาเหตุ" ว่างไม่ได้ — เป็นเหตุแห่งการตักเตือนในหนังสือ'; err.style.display='block'; return; }
+    const body=Object.assign(authBody(), { action:'hr_disc_step_change', password:pwd,
+      id:id, note:$('dstep_note').value.trim() });
+    if(pick) body.action_type=pick.value;
+    if(rs!==_r0) body.reason=rs;
+    if(dt!==_d0) body.detail=dt;
+    if(!pick && rs===_r0 && dt===_d0){ err.textContent='ยังไม่ได้แก้อะไรเลย'; err.style.display='block'; return; }
     const btn=$('dstep_go'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>';
-    const r=await post(Object.assign(authBody(), { action:'hr_disc_step_change', password:pwd,
-      id:id, action_type:pick.value, note:$('dstep_note').value.trim() }));
-    if(r&&r.ok){ toast('ok', r.msg||'เปลี่ยนขั้นแล้ว'); openDiscTimeline(empId); }
-    else { err.textContent=(r&&r.error)||'เปลี่ยนไม่สำเร็จ'; err.style.display='block';
-           btn.disabled=false; btn.textContent='เปลี่ยนขั้นใบนี้'; }
+    const r=await post(body);
+    if(r&&r.ok){ toast('ok', r.msg||'บันทึกแล้ว'); openDiscTimeline(empId); }
+    else { err.textContent=(r&&r.error)||'บันทึกไม่สำเร็จ'; err.style.display='block';
+           btn.disabled=false; btn.textContent='บันทึกการแก้ไข'; }
   };
 }
 
