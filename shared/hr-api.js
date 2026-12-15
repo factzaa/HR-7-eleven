@@ -2765,9 +2765,20 @@
         { type: 'written', label: ACT_LABEL.written, done: writtenDone },
         { type: 'warning', label: 'ใบเตือน ' + warningCount + '/3', done: nearTermination, count: warningCount },
       ];
-      const doneOfNeed = need ? mine.find(a => a.action_type === need) : null;   // รอบนี้ทำขั้นนั้นหรือยัง
+      // ★ 15 ธ.ค. 69 — ใบที่นับว่า "ทำแล้ว" ต้องออก "ตั้งแต่วันที่วาระนี้เปิด" เท่านั้น
+      //   ของจริงที่เจอ: หนิง 0874705 โดนวาจาเรื่องมาสาย 22 พ.ย. · ปิดเอกสาร 6 ธ.ค.
+      //   แล้วขาดงาน 7 ธ.ค. = วาระใหม่ แต่เพดานขั้นชี้ว่าขั้นถัดไปคือ "วาจา" อีกครั้ง
+      //   โค้ดเดิมหาใบวาจา "ในรอบเดียวกัน" เจอใบ 22 พ.ย. → ตีว่าทำแล้วทันที
+      //   เคสใหม่เลยเงียบหายทั้งที่ยังไม่มีใครแตะ · มีแต่ป้าย "เกินกำหนด" ที่พูดความจริง
+      const doneOfNeed = need ? mine.find(a => a.action_type === need
+        && (!_breachSince || String(a.performed_at || '').slice(0, 10) >= _breachSince)) : null;
       const lastAct = mine[0] || null;
       const pendingAck = mine.filter(a => a.need_ack && !a.ack_at).length;
+      // ★ 15 ธ.ค. 69 — ป้าย "เกินกำหนด" ต้องขึ้นเฉพาะเมื่อยังมีงานค้างจริง
+      //   เดิมคิดจากอายุวาระล้วน ๆ จึงขึ้นพร้อมป้ายเขียว "ทำแล้ว" ได้ — การ์ดขัดกันเอง อ่านไม่รู้เรื่อง
+      //   งานค้างจริง = รอ HR ปิดเอกสาร · หรือ ต้องทำขั้นถัดไปแต่ยังไม่ได้ทำ
+      const _caseWork = !_waiver && !tc && !nearTermination
+        && ((obsState === 'await_doc') || (!!need && !doneOfNeed));
       return {
         ...e,
         score: s.score != null ? s.score : null,
@@ -2805,7 +2816,8 @@
         case_age_days: _breachSince ? _diffD(_breachSince, today) : null,
         case_due_days: caseDueDays,
         case_due_in: _breachSince ? (caseDueDays - _diffD(_breachSince, today)) : null,
-        case_overdue: !!(_breachSince && !_waiver && (_diffD(_breachSince, today) >= caseDueDays)),
+        case_overdue: !!(_breachSince && _caseWork && (_diffD(_breachSince, today) >= caseDueDays)),
+        case_work: _caseWork,
         bonus: s.bonus || 0,
         // ★ ระดับมาจากบันไดสะสมล้วน ๆ — ไม่อ่านจากแบนด์คะแนนอีกแล้ว
         level: _waiver ? 0 : (need === 'verbal' ? 1 : (need === 'written' ? 2 : (need === 'warning' ? 3 : 0))),
