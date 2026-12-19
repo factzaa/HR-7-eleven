@@ -618,6 +618,9 @@ async function getDescriptor(){
 // ---------- สแตมป์เวลา/วันที่/สถานที่ ลงบนรูป (หลักฐานเข้างาน) ----------
 const TH_MONTHS=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const TH_DOW=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+// ★ 19 ธ.ค. 69 — 'YYYY-MM-DD' → '7 ธ.ค. 69' (อ่านเป็น string ตรง ๆ ไม่ผ่าน new Date กันวันเลื่อนตามเขตเวลาเครื่อง)
+function thShortDate(d){ if(!d) return '-'; const p=String(d).slice(0,10).split('-'); if(p.length<3) return String(d);
+  return (+p[2])+' '+TH_MONTHS[(+p[1])-1]+' '+String((+p[0])+543).slice(2); }
 function thaiStamp(){
   const d=new Date();
   const hh=String(d.getHours()).padStart(2,'0');
@@ -1671,6 +1674,8 @@ function renderAck(action, info, s){
       if(sc.to_bonus.already) html += '<div style="font-size:12.5px;color:var(--green);margin-top:3px">✓ คะแนนถึงเกณฑ์รับเบี้ยวินัย '+sc.to_bonus.amount+' บาทแล้ว</div>';
       else html += '<div style="font-size:12.5px;margin-top:3px">อีก '+sc.to_bonus.gap+' คะแนน (ถึง '+sc.to_bonus.at_least+') จะได้เบี้ยวินัย '+sc.to_bonus.amount+' บาท</div>';
     }
+    // ★ 19 ธ.ค. 69 — บอกวันเริ่มหักคะแนน (ดู _dedFromFor) ไม่งั้นเลขจะดูขัดกับ "สาย/ขาด" ด้านบนที่นับทั้งรอบ
+    if(sc.ded_from) html += '<div style="font-size:11px;color:#92400e;margin-top:4px">หักคะแนนเฉพาะวันตั้งแต่ '+escH(thShortDate(sc.ded_from))+' — สาย/ขาดก่อนหน้านั้นไม่ถูกหักย้อนหลัง</div>';
     html += '<div style="font-size:11px;color:var(--muted);margin-top:4px">คะแนนวินัยใช้คิดเบี้ยวินัยเท่านั้น ไม่ใช่การออกใบเตือน</div>';
     html += '</div>';
   }
@@ -2193,6 +2198,7 @@ function renderSelf(s, sc){
      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span style="color:var(--muted)">คะแนนวินัย</span><span style="font-weight:700;color:${col}">${sc.score}/${sc.start||100}${sc.band_label?(' · '+escH(sc.band_label)):''}</span></div>
      <div style="height:13px;background:#eceef1;border-radius:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${col};border-radius:8px;transition:width .5s"></div></div>
      <div style="font-size:11px;color:var(--muted);margin-top:3px">แถบเต็ม = คะแนนดีเยี่ยม · ลดลงเมื่อถูกตัดคะแนน (มาสาย/ขาดงาน)</div>
+     ${sc.ded_from?`<div style="font-size:11px;color:#92400e;margin-top:3px">หักคะแนนเฉพาะวันตั้งแต่ ${escH(thShortDate(sc.ded_from))} — สาย/ขาดก่อนหน้านั้นไม่ถูกหักย้อนหลัง (ช่องสาย/ขาดด้านบนนับทั้งรอบ)</div>`:''}
    </div>`;
      }
      return '';   // ★ ยังไม่ได้ตั้งระบบคะแนน — ไม่ต้องเดาคะแนนจากจำนวนครั้งที่สาย/ขาด
