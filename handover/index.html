@@ -763,6 +763,9 @@ async function annFillMine(annId){
   h+=row('มาสายในรอบนี้', s.cycle_late+' ครั้ง', s.cycle_late>0?'#c2410c':'#16a34a');
   h+=row('ขาดงานในรอบนี้', s.cycle_absent+' วัน', s.cycle_absent>0?'#b91c1c':'#16a34a');
   if(s.score!=null) h+=row('คะแนนวินัย', s.score+' คะแนน'+(s.band_label?(' · '+s.band_label):''), s.band_color||'#0f172a');
+  // ★ 19 ธ.ค. 69 — เดิมคะแนนตรงนี้หักทั้งรอบ ส่วนหน้า HR/เงินเดือนหักตั้งแต่วันเริ่มกติกาใหม่ → เลขสองหน้าไม่ตรงกัน
+  //   แก้ให้หักเหมือนกันแล้ว และบอกวันที่เริ่มหักไว้ตรงนี้ ไม่งั้นพนักงานจะงงว่าทำไมสายหลายครั้งแต่คะแนนยังดี
+  if(s.score!=null && s.ded_from) h+='<div style="font-size:11.5px;color:#92400e;margin-top:1px">หักคะแนนเฉพาะวันตั้งแต่ '+th(s.ded_from)+' — สาย/ขาดก่อนหน้านั้นไม่ถูกหักย้อนหลัง</div>';
   h+='<div style="height:1px;background:#bae6fd;margin:9px 0"></div>';
   if(s.started){
     h+='<div style="font-size:11.5px;color:#64748b;margin-bottom:2px">นับตามกติกาใหม่ ตั้งแต่ '+th(s.count_from)+' — ใช้ตัดสินว่าจะเปิดวาระวินัยไหม</div>';
