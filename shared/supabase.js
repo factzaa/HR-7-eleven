@@ -1498,7 +1498,8 @@
     const todayStatus = { checked_in: !!(t && t.check_in), check_in_time: (t && t.check_in) ? _fmtTime(t.check_in) : null, late_min: t ? (t.late_min || 0) : 0 };
     const score = _computeScore({ cfg: scfgR.data, rules: srR.data, bands: sbR.data, events: seR.data, att: b.att,
       schedMap: b.schedMap, dvOf: b.dvOf, worked: b.worked, onLeave: b.onLeave,
-      daysWorked: b.days_worked, minWD: Number(st.min_work_days || 0), minWDpen: Number(st.min_work_days_penalty || 0) });
+      daysWorked: b.days_worked, minWD: Number(st.min_work_days || 0), minWDpen: Number(st.min_work_days_penalty || 0),
+      dedFrom: _dedFromFor(b.cyc, st) });   // ★ 19 ธ.ค. 69 — ต้องตรงกับ hrScoreGet (ดู _dedFromFor)
     return { emp: b.emp, cycle: b.cyc, today: todayStatus, stats: { late_count: b.late_count, late_total: b.late_total, absent: b.absent, leave_days: b.leave_days }, discipline, score };
   }
 
@@ -1958,26 +1959,42 @@
     });
     return m;
   }
-  function _absentOf(schedMap, worked, onLeave, dvOf) {
-    const days = Object.keys(schedMap).filter(d => !worked.has(d) && !onLeave(d)).sort();
+  // dedFrom = วันเริ่มหักคะแนน (ไม่ใส่ = หักทั้งรอบ) · ดู _dedFromFor
+  function _absentOf(schedMap, worked, onLeave, dvOf, dedFrom) {
+    const days = Object.keys(schedMap).filter(d => (!dedFrom || d >= dedFrom) && !worked.has(d) && !onLeave(d)).sort();
     return { days, weighted: Math.round(days.reduce((s, d) => s + dvOf(schedMap[d]), 0) * 10) / 10 };
+  }
+
+  // ★ 19 ธ.ค. 69 — วันเริ่มหักคะแนนของรอบนี้ (สูตรเดียวกับ hrScoreGet บรรทัดแรก ๆ ห้ามให้ต่าง)
+  //   ปัญหาที่เจอ: 10 ธ.ค. เพิ่มกติกา "ไม่หักย้อนหลังก่อน disc_count_from" ไว้ฝั่ง HR อย่างเดียว
+  //   ฝั่งพนักงาน/ผจก./วงเงินเบิก ยังหักทั้งรอบ → คนที่มีสาย/ขาดก่อนวันเริ่มนับเห็นคะแนนต่ำกว่าฝั่ง HR
+  //   เงินจริงจ่ายตาม hrPayrollRun ซึ่งเรียก hrScoreGet → เลขฝั่ง HR คือเลขที่ถูก ทุกหน้าต้องตามตัวนี้
+  //   คืน null เมื่อไม่ต้องตัด (วันเริ่มนับอยู่ก่อน/หลังรอบ) — รอบที่ขึ้นต้นหลัง disc_count_from จะหายไปเอง
+  function _dedFromFor(cyc, st) {
+    const cf = (st && st.disc_count_from) ? String(st.disc_count_from).slice(0, 10) : '';
+    return (cf && cyc && cf > cyc.start && cf <= cyc.end) ? cf : null;
   }
 
   // คะแนนวินัยรอบนี้ — สูตรเดียวกับ hrScoreGet
   //   ใหม่: ส่ง schedMap + dvOf (+ daysWorked, minWD, minWDpen) · เก่า: mySched (array วันที่) ยังรับได้
-  function _computeScore({ cfg, rules, bands, events, att, mySched, schedMap, dvOf, worked, onLeave, daysWorked, minWD, minWDpen }) {
+  //   dedFrom = หักเฉพาะวันตั้งแต่วันนี้เป็นต้นไป (ไม่ใส่ = ทั้งรอบ) · days_worked ยังนับทั้งรอบเหมือน HR
+  function _computeScore({ cfg, rules, bands, events, att, mySched, schedMap, dvOf, worked, onLeave, daysWorked, minWD, minWDpen, dedFrom }) {
     bands = bands || [];
     if (!bands.length) return { enabled: false };           // ยังไม่ได้ตั้งระบบคะแนน
     const start = (cfg && cfg.start_score != null) ? Number(cfg.start_score) : 100;   // ★ ใช้ != null กัน 0 กลายเป็น 100
     const byKind = {}; (rules || []).filter(r => r.enabled !== false).forEach(r => { byKind[r.kind] = r; });
-    const myAtt = (att || []).filter(a => a.check_in);
+    const myAtt = (att || []).filter(a => a.check_in && (!dedFrom || String(a.work_date || '') >= dedFrom));
+    // ★ 19 ธ.ค. 69 — คิดสายรายกะ ไม่ใช่รายวัน (ควบกะอยู่แถวเดียวกันได้ 2 กะ) · เหมือน hrScoreGet เป๊ะ
+    //   เดิมอ่านแค่ late_min ข้อ late_min2 ทิ้งไป → ถ้าสายในกะที่สอง คะแนนฝั่งพนักงานจะสูงกว่าฝั่ง HR
+    const myLateM = [];
+    myAtt.forEach(a => { myLateM.push(a.late_min || 0); if (a.check_in2) myLateM.push(a.late_min2 || 0); });
     let autoDeduct = 0;
     [['auto_late_1_10', m => m >= 1 && m <= 10], ['auto_late_11_30', m => m >= 11 && m <= 30], ['auto_late_30plus', m => m > 30]]
-      .forEach(([k, test]) => { const r = byKind[k]; if (!r) return; const hits = myAtt.filter(a => test(a.late_min || 0)).length; if (hits) autoDeduct += r.points * hits; });
+      .forEach(([k, test]) => { const r = byKind[k]; if (!r) return; const hits = myLateM.filter(m => test(m)).length; if (hits) autoDeduct += r.points * hits; });
     const ra = byKind['auto_absent_no_notify'];
     let absent_weighted = 0;
-    if (schedMap) absent_weighted = _absentOf(schedMap, worked, onLeave, dvOf || (() => 1)).weighted;
-    else absent_weighted = (mySched || []).filter(d => !worked.has(d) && !onLeave(d)).length;
+    if (schedMap) absent_weighted = _absentOf(schedMap, worked, onLeave, dvOf || (() => 1), dedFrom).weighted;
+    else absent_weighted = (mySched || []).filter(d => (!dedFrom || d >= dedFrom) && !worked.has(d) && !onLeave(d)).length;
     if (ra && absent_weighted > 0) autoDeduct += Math.round(ra.points * absent_weighted);
     // เกณฑ์วันทำงานขั้นต่ำ (เหมือน hrScoreGet) — หักคะแนนเมื่อตั้ง penalty ไว้
     const below_min = Number(minWD) > 0 && daysWorked != null && Number(daysWorked) < Number(minWD);
@@ -2004,6 +2021,7 @@
       to_bonus,
       to_warn: null,      // เลิกใช้ — คงคีย์ไว้กันหน้าจอรุ่นเก่าที่ยังอ่านคีย์นี้อยู่พัง
       absent_weighted, below_min,
+      ded_from: dedFrom || null,   // ★ 19 ธ.ค. 69 — หน้าจอเอาไปบอกพนักงานว่าคะแนนหักตั้งแต่วันไหน
     };
   }
   // OT = ชั่วโมงหลังเลิกกะ หักชั่วโมงที่ยังไม่คิด (freeHours) — เริ่มคิด OT ที่ชั่วโมงที่ (freeHours+1)
@@ -2118,7 +2136,7 @@
     const out = {
       ok: false, cycle: null, score: null, band_label: '', band_color: '',
       cycle_late: 0, cycle_absent: 0,
-      count_from: null, started: false,
+      count_from: null, started: false, ded_from: null,
       late_rule: 0, late_window_days: 30, absent_rule: 1, absent_run_severe: 3, backfile_days: 3,
       cycle_absent_dates: [],
       roll_late: 0, roll_late_dates: [], roll_absent: 0, roll_absent_dates: [], absent_run: 0,
@@ -2174,9 +2192,11 @@
       const daysW = _workDaysFor(attAll, schOk, dvOf, _shiftHoursMap(shR.data), !!emp.is_manager);
       const sc = _computeScore({ cfg: scCfgR.data, rules: scRulesR.data, bands: scBandsR.data, events: scEvR.data,
         att: attAll, schedMap, dvOf, worked, onLeave: onLv, daysWorked: daysW,
-        minWD: Number((_stS || {}).min_work_days || 0), minWDpen: Number((_stS || {}).min_work_days_penalty || 0) });
+        minWD: Number((_stS || {}).min_work_days || 0), minWDpen: Number((_stS || {}).min_work_days_penalty || 0),
+        dedFrom: _dedFromFor(cyc, { disc_count_from: out.count_from }) });   // ★ 19 ธ.ค. 69 — ตรงกับ hrScoreGet
       if (sc && sc.enabled !== false) {
         out.score = sc.score; out.band_label = sc.band_label || ''; out.band_color = sc.band_color || '';
+        out.ded_from = sc.ded_from || null;     // ★ หน้าจอใช้บอกว่า "คะแนนหักตั้งแต่วันนี้"
       }
       out.cycle_late   = attAll.filter(a => a.check_in && a.late_min > 0).length;
       // ★ _absentOf คืน { days, weighted } ไม่ใช่ตัวเลข — ถ้าใส่ตรง ๆ หน้าจอจะขึ้น [object Object]
@@ -2469,7 +2489,8 @@
     const schedMap = _schedMapFor(schOk, eRow, today);
     const sc = _computeScore({ cfg: scCfgR.data, rules: scRulesR.data, bands: scBandsR.data, events: scEvR.data, att: attR.data,
       schedMap, dvOf, worked, onLeave: onLv, daysWorked: days_worked,
-      minWD: Number((_stA || {}).min_work_days || 0), minWDpen: Number((_stA || {}).min_work_days_penalty || 0) });
+      minWD: Number((_stA || {}).min_work_days || 0), minWDpen: Number((_stA || {}).min_work_days_penalty || 0),
+      dedFrom: _dedFromFor(cyc, _stA) });   // ★ 19 ธ.ค. 69 — วงเงินเบิกผูกกับแบนด์คะแนน ต้องใช้เลขชุดเดียวกับ HR
     const score = sc.enabled === false ? 100 : sc.score;
     const bands = (scBandsR.data || []).slice().sort((a, b) => b.min_score - a.min_score);
     const band = bands.find(b => score >= b.min_score && score <= b.max_score) || null;
@@ -5691,7 +5712,8 @@
       const absent = _absentOf(schedMap, worked, onLeave, _dvR).weighted;
       let leave_days = 0; myLeaves.forEach(l => { const s = l.start_date < cyc.start ? cyc.start : l.start_date; const en = (l.end_date || l.start_date) > endEff ? endEff : (l.end_date || l.start_date); if (s <= en) leave_days += _daysBetween(s, en); });
       let score = null, band = '', bandColor = '', bandBonus = 0;
-      try { const sc = _computeScore({ cfg: scfgR.data, rules: srR.data, bands: sbR.data, events: evBy[e.emp_id] || [], att, schedMap, dvOf: _dvR, worked, onLeave, daysWorked: attDays, minWD: minWorkDays, minWDpen: minWorkDaysPen }); if (sc && sc.enabled !== false) { score = sc.score; band = sc.band_label; bandColor = sc.band_color; bandBonus = Number(sc.bonus || 0); } } catch (_e) {}
+      // ★ 19 ธ.ค. 69 — เบี้ยวินัยในหน้านี้ต้องเท่ากับที่เงินเดือนจ่ายจริง (hrPayrollRun → hrScoreGet) จึงต้องตัดด้วย _dedFromFor
+      try { const sc = _computeScore({ cfg: scfgR.data, rules: srR.data, bands: sbR.data, events: evBy[e.emp_id] || [], att, schedMap, dvOf: _dvR, worked, onLeave, daysWorked: attDays, minWD: minWorkDays, minWDpen: minWorkDaysPen, dedFrom: _dedFromFor(cyc, _st) }); if (sc && sc.enabled !== false) { score = sc.score; band = sc.band_label; bandColor = sc.band_color; bandBonus = Number(sc.bonus || 0); } } catch (_e) {}
       const rv = rvM[e.emp_id] || {};
       // เบี้ยวินัย = โบนัสตามแบนด์คะแนน (ตัวที่เข้าเงินเดือนจริง) · ถ้ายังไม่ตั้งระบบคะแนน → ใช้เกณฑ์ขาด/สาย (เบี้ยขยัน)
       let dil_ok = (score != null)
