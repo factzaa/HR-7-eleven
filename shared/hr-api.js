@@ -429,6 +429,13 @@
         case 'hr_term_case_get':     return await hrTermCaseGet(p.id, p);
         case 'hr_term_case_step':    return await hrTermCaseStep(p.data, p);
         case 'hr_term_case_risk':    return await hrTermCaseRisk(p.data, p);
+        // ---- พ้นสภาพพนักงาน (เฟส 1 สายลาออกเอง) ----
+        case 'hr_exit_board':         return await hrExitBoard(p);
+        case 'hr_exit_unlock':        return await hrExitUnlock(p.data, p);
+        case 'hr_exit_unlock_cancel': return await hrExitUnlockCancel(p.data, p);
+        case 'hr_exit_list':          return await hrExitList(p.status, p);
+        case 'hr_exit_get':           return await hrExitGet(p.id, p);
+        case 'hr_exit_step':          return await hrExitStep(p.data, p);
         // ---- เบิกเงินล่วงหน้า ----
         case 'hr_advance_config_get': return await hrAdvanceConfigGet();
         case 'hr_advance_config_save':return await hrAdvanceConfigSave(p.data);
@@ -7346,6 +7353,341 @@
     }).eq('id', String(d.case_id));
     if (error) throw error;
     return { ok: true };
+  }
+
+  // ============================================================
+  // พ้นสภาพพนักงาน (Exit) — เฟส 1 สาย "ลาออกเอง"   ★ 22 ธ.ค. 69
+  // ------------------------------------------------------------
+  //   คนละเรื่องกับ termination_cases ซึ่งเป็น "เคสพิจารณาว่าจะเลิกจ้างไหม"
+  //   ตัวนี้คือ "การพ้นสภาพเกิดขึ้นแล้ว — ทำให้ครบและเก็บหลักฐานให้ได้"
+  //
+  //   หลักที่ห้ามพัง:
+  //     · ไม่มีการ "ไม่อนุมัติใบลาออก" — การลาออกเป็นเจตนาฝ่ายเดียว ไม่ต้องรออนุมัติ
+  //       ปุ่มฝั่งสำนักงานจึงเป็น "ลงรับ" เท่านั้น ถ้ามีปุ่มปฏิเสธ = ทำหลักฐานมัดตัวเอง
+  //     · ถอนใบลาออกต้องยินยอมสองฝ่าย (พนักงานขอ + สำนักงานยินยอม)
+  //     · exit_steps เขียนอย่างเดียว แก้ = เพิ่มขั้นใหม่
+  //     · ทุกฟังก์ชันจับ error ตารางหาย เพื่อให้ระบบเดิมไม่พังถ้ายังไม่ได้รัน exit_cases.sql
+  // ============================================================
+  const EXIT_KIND  = { resign: 'ลาออกเอง', probation_fail: 'ไม่ผ่านทดลองงาน', abandon: 'ละทิ้งหน้าที่', dismiss: 'เลิกจ้าง' };
+  const EXIT_STATUS = {
+    unlocked: 'เปิดเมนูแล้ว — รอพนักงานยื่น', submitted: 'ยื่นแล้ว — รอ ผจก. รับทราบ',
+    mgr_ack: 'ผจก. รับทราบแล้ว — รอสำนักงานลงรับ', hr_logged: 'สำนักงานลงรับแล้ว',
+    clearing: 'กำลังตรวจยอดหักงวดสุดท้าย', completed: 'ปิดเคสแล้ว',
+    withdrawn: 'ถอนใบลาออก', cancelled: 'ยกเลิก',
+  };
+  const EXIT_LIVE = ['unlocked', 'submitted', 'mgr_ack', 'hr_logged', 'clearing'];
+  // ★ ตารางยังไม่ถูกสร้าง = ยังไม่ได้รัน exit_cases.sql — คืน not_installed แทนที่จะโยน error ให้หน้าจอพัง
+  function _exitMissing(e) {
+    const m = String((e && (e.message || e.code)) || '');
+    return /exit_cases|exit_steps|exit_debts|exit_docs|exit_reasons|42P01|PGRST205|does not exist|schema cache/i.test(m);
+  }
+  const EXIT_NOT_INSTALLED = { ok: false, not_installed: true, error: 'ยังไม่ได้ติดตั้งระบบพ้นสภาพ — รัน supabase/exit_cases.sql ก่อน' };
+  // ★ supabase-js คืน { data, error } ไม่ได้ throw — ถ้าไม่เช็กเอง ตารางหายจะกลายเป็น "ไม่พบเคสนี้" ซึ่งหลอกคนอ่าน
+  function _exitThrow(r) { if (r && r.error) throw r.error; return r; }
+
+  // วันจ่ายเงินงวดที่ครอบวันพ้นสภาพ — กติกาเดียวกับสลิป (payday.day ของเดือนถัดจากสิ้นรอบ)
+  function _exitCycleOf(dateIso) {
+    const t = new Date(String(dateIso) + 'T00:00:00');
+    const day = t.getDate();
+    const endRef = (day <= 20) ? new Date(t.getFullYear(), t.getMonth(), 20)
+                               : new Date(t.getFullYear(), t.getMonth() + 1, 20);
+    return { start: iso(new Date(endRef.getFullYear(), endRef.getMonth() - 1, 21)), end: iso(endRef) };
+  }
+  async function _exitPayDate(cycEnd) {
+    let pd = 1;
+    try { const cfg = await _payrollConfig(); pd = Number((cfg.payday || {}).day) || 1; } catch (_e) { }
+    const e = new Date(String(cycEnd) + 'T00:00:00');
+    return iso(new Date(e.getFullYear(), e.getMonth() + 1, pd));
+  }
+  function _exitDiffD(a, b) {
+    if (!a || !b) return null;
+    return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+  }
+  async function _exitNextNo() {
+    const pre = (await getSettingStr('exit_case_prefix', 'EX-')) + (new Date().getFullYear() + 543) + '-';
+    const { data } = await sb().from('exit_cases').select('case_no');
+    let max = 0;
+    (data || []).forEach(c => {
+      const s = String(c.case_no || '');
+      if (s.startsWith(pre)) { const n = parseInt(s.slice(pre.length), 10); if (isFinite(n) && n > max) max = n; }
+    });
+    return pre + String(max + 1).padStart(3, '0');
+  }
+  // ยอดที่ "ตั้งหักไว้" ของพนักงานคนนี้ — ไม่ใช่หนี้ค้าง ระบบหักคืนตามรอบอยู่แล้ว
+  async function _exitOwed(empId) {
+    const out = [];
+    try {
+      const { data: adv } = await sb().from('advance_requests')
+        .select('id,req_no,amount,approved_amount,deducted,status,defer_rounds')
+        .eq('emp_id', String(empId)).eq('status', 'paid').eq('deducted', false);
+      (adv || []).forEach(r => {
+        const amt = Number(r.approved_amount != null ? r.approved_amount : r.amount) || 0;
+        if (amt > 0) out.push({ kind: 'advance', ref_id: String(r.id), ref_no: r.req_no || '',
+          label: 'เงินเบิกล่วงหน้า ' + (r.req_no || ''), amount: amt,
+          note: (Number(r.defer_rounds) > 0 ? 'เลื่อนหักไว้ ' + r.defer_rounds + ' รอบ' : '') });
+      });
+    } catch (_e) { }
+    try {
+      const { data: pls } = await sb().from('payroll_installments').select('*').eq('emp_id', String(empId)).eq('status', 'active');
+      const ids = (pls || []).map(p => p.id);
+      const paid = {};
+      if (ids.length) {
+        const { data: chs } = await sb().from('payroll_installment_charges').select('installment_id,amount,finalized').in('installment_id', ids);
+        (chs || []).forEach(c => { if (c.finalized) paid[c.installment_id] = (paid[c.installment_id] || 0) + Number(c.amount || 0); });
+      }
+      (pls || []).forEach(p => {
+        const remain = Number(p.total_amount) - Number(p.discount || 0) - (paid[p.id] || 0);
+        if (remain > 0) out.push({ kind: 'installment', ref_id: String(p.id), ref_no: '',
+          label: 'แผนผ่อนหัก: ' + (p.label || ''), amount: Math.round(remain * 100) / 100,
+          note: 'งวดละ ' + Number(p.per_round || 0).toLocaleString() });
+      });
+    } catch (_e) { }
+    return out;
+  }
+
+  // ---- หน้าจอเปิดเมนู: รายชื่อพนักงาน + เมนูที่เปิดค้างอยู่ ----
+  async function hrExitBoard(auth) {
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    const mgrMay = await getSettingBool('exit_unlock_mgr');
+    try {
+      let eq = sb().from('employees').select('emp_id,name,nickname,branch_id,position,start_date,end_date,active').eq('active', true).order('branch_id');
+      if (me.role === 'mgr') eq = eq.eq('branch_id', me.branch_id);
+      let cq = sb().from('exit_cases').select('*').in('status', EXIT_LIVE).order('created_at', { ascending: false });
+      if (me.role === 'mgr') cq = cq.eq('branch_id', me.branch_id);
+      const [empR, caseR, brR] = await Promise.all([eq, cq, sb().from('branches').select('branch_id,name')]);
+      if (empR.error) throw empR.error;
+      if (caseR.error) throw caseR.error;
+      const brName = {}; (brR.data || []).forEach(b => { brName[b.branch_id] = b.name; });
+      const byEmp = {}; (caseR.data || []).forEach(c => { byEmp[c.emp_id] = c; });
+      const now = Date.now();
+      return {
+        ok: true,
+        role: me.role, actor: me.name, branch_id: me.branch_id || null,
+        can_unlock: me.role === 'hr' || mgrMay,
+        notice_days: await getSettingNum('exit_notice_days', 30),
+        unlock_hours: await getSettingNum('exit_unlock_hours', 72),
+        employees: (empR.data || []).map(e => ({
+          emp_id: e.emp_id, name: e.name, nickname: e.nickname || '', branch_id: e.branch_id,
+          branch_name: brName[e.branch_id] || e.branch_id, position: e.position || '',
+          start_date: e.start_date || null,
+          live_case: byEmp[e.emp_id] ? { id: byEmp[e.emp_id].id, case_no: byEmp[e.emp_id].case_no, status: byEmp[e.emp_id].status } : null,
+        })),
+        unlocked: (caseR.data || []).filter(c => c.status === 'unlocked').map(c => ({
+          id: c.id, case_no: c.case_no, emp_id: c.emp_id, emp_name: c.emp_name, nickname: c.nickname,
+          branch_name: c.branch_name, unlocked_by: c.unlocked_by, unlocked_at: c.unlocked_at,
+          unlock_note: c.unlock_note, unlock_expires_at: c.unlock_expires_at,
+          expired: !!(c.unlock_expires_at && new Date(c.unlock_expires_at).getTime() < now),
+          hours_left: c.unlock_expires_at ? Math.max(0, Math.round((new Date(c.unlock_expires_at).getTime() - now) / 3600000)) : null,
+        })),
+      };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ---- เปิดเมนูลาออกให้พนักงานรายคน ----
+  //   ★ ไม่ใช่การอนุมัติให้ลาออก และการปิดเมนูไม่ใช่การห้ามลาออก — เป็นแค่ช่องทางในแอป
+  async function hrExitUnlock(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    if (me.role === 'mgr' && !(await getSettingBool('exit_unlock_mgr')))
+      return { ok: false, error: 'เปิดเมนูลาออกได้เฉพาะสำนักงาน — ถ้าต้องการให้ ผจก. เปิดเองได้ ตั้ง exit_unlock_mgr = 1' };
+    if (!d.emp_id) return { ok: false, error: 'ไม่ระบุพนักงาน' };
+    const note = String(d.unlock_note || '').trim();
+    if (!note) return { ok: false, error: 'ต้องระบุเหตุผลที่เปิดเมนู (เก็บเป็นหลักฐาน)' };
+
+    const { data: emp } = await sb().from('employees')
+      .select('emp_id,name,nickname,branch_id,position,start_date,end_date,active').eq('emp_id', String(d.emp_id)).maybeSingle();
+    if (!emp) return { ok: false, error: 'ไม่พบพนักงานรหัสนี้' };
+    if (me.role === 'mgr' && String(emp.branch_id || '') !== me.branch_id)
+      return { ok: false, error: 'เปิดเมนูได้เฉพาะพนักงานในสาขาของท่าน' };
+    if (emp.end_date) return { ok: false, error: 'พนักงานคนนี้มีวันสิ้นสุดการทำงานอยู่แล้ว (' + emp.end_date + ')' };
+
+    try {
+      const { data: dup } = _exitThrow(await sb().from('exit_cases').select('id,case_no,status').eq('emp_id', emp.emp_id).in('status', EXIT_LIVE).limit(1));
+      if (dup && dup.length) return { ok: false, error: 'พนักงานคนนี้มีเคสที่ยังไม่จบอยู่แล้ว (' + dup[0].case_no + ' · ' + (EXIT_STATUS[dup[0].status] || dup[0].status) + ')' };
+
+      const { data: br } = await sb().from('branches').select('name').eq('branch_id', emp.branch_id || '').maybeSingle();
+      const hours = Math.max(1, Number(d.hours) || await getSettingNum('exit_unlock_hours', 72));
+      const case_no = await _exitNextNo();
+      const row = {
+        case_no, kind: 'resign', status: 'unlocked',
+        emp_id: emp.emp_id, emp_name: emp.name || '', nickname: emp.nickname || '',
+        branch_id: emp.branch_id || '', branch_name: (br && br.name) || '', position: emp.position || '',
+        hire_date: emp.start_date || null,
+        notice_days_req: await getSettingNum('exit_notice_days', 30),
+        unlocked_by: me.name, unlocked_at: new Date().toISOString(), unlock_note: note,
+        unlock_expires_at: new Date(Date.now() + hours * 3600000).toISOString(),
+      };
+      const { data: ins, error } = await sb().from('exit_cases').insert(row).select('id,case_no').single();
+      if (error) throw error;
+      await sb().from('exit_steps').insert({
+        case_id: ins.id, seq: 1, stage: 'unlock', actor: me.name, actor_role: me.role,
+        note: 'เปิดเมนูลาออกให้พนักงาน (' + hours + ' ชม.) — ' + note.slice(0, 300),
+      });
+      try {
+        await sb().from('emp_notifications').insert({
+          emp_id: emp.emp_id, kind: 'info', title: 'เปิดเมนูยื่นใบลาออกให้แล้ว',
+          body: 'สำนักงานเปิดเมนู "ยื่นใบลาออก" ให้คุณใช้งานได้ถึง '
+              + new Date(row.unlock_expires_at).toLocaleString('th-TH')
+              + '\nการเปิดเมนูนี้ไม่ใช่การอนุมัติหรือบังคับให้ลาออก ถ้าเปลี่ยนใจไม่ต้องกดอะไร เมนูจะปิดเอง',
+          ref: 'exit:' + ins.id, created_by: me.name,
+        });
+      } catch (_e) { }
+      await logAct('เปิดเมนูลาออก ' + case_no, emp.emp_id, note.slice(0, 120), me.name);
+      return { ok: true, id: ins.id, case_no: ins.case_no, expires_at: row.unlock_expires_at };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ---- ปิดเมนูก่อนพนักงานใช้ (เฉพาะที่ยังเป็น unlocked) ----
+  async function hrExitUnlockCancel(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    if (!d.id) return { ok: false, error: 'ไม่ระบุเคส' };
+    try {
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.id)).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      if (me.role === 'mgr' && String(c.branch_id || '') !== me.branch_id) return { ok: false, error: 'เคสนี้ไม่ใช่ของสาขาท่าน' };
+      if (c.status !== 'unlocked') return { ok: false, error: 'ปิดเมนูได้เฉพาะใบที่พนักงานยังไม่ได้ยื่น' };
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_cases').update({ status: 'cancelled', closed_at: new Date().toISOString(), closed_by: me.name, updated_at: new Date().toISOString() }).eq('id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'cancel', actor: me.name, actor_role: me.role,
+        note: String(d.note || 'ปิดเมนูก่อนพนักงานยื่น').slice(0, 500),
+      });
+      await logAct('ปิดเมนูลาออก ' + c.case_no, c.emp_id, String(d.note || '').slice(0, 120), me.name);
+      return { ok: true };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  async function hrExitList(status, auth) {
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    try {
+      let q = sb().from('exit_cases').select('*').order('created_at', { ascending: false });
+      if (me.role === 'mgr') q = q.eq('branch_id', me.branch_id);
+      if (status && status !== 'all') {
+        if (status === 'open') q = q.in('status', EXIT_LIVE);
+        else q = q.eq('status', status);
+      }
+      const { data, error } = await q;
+      if (error) throw error;
+      return {
+        ok: true, role: me.role, actor: me.name,
+        cases: (data || []).map(c => Object.assign({}, c, {
+          kind_label: EXIT_KIND[c.kind] || c.kind,
+          status_label: EXIT_STATUS[c.status] || c.status,
+        })),
+      };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  async function hrExitGet(id, auth) {
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    if (!id) return { ok: false, error: 'ไม่ระบุเคส' };
+    try {
+      const [cR, sR, dR, kR] = await Promise.all([
+        sb().from('exit_cases').select('*').eq('id', String(id)).maybeSingle(),
+        sb().from('exit_steps').select('*').eq('case_id', String(id)),
+        sb().from('exit_debts').select('*').eq('case_id', String(id)),
+        sb().from('exit_docs').select('*').eq('case_id', String(id)),
+      ]);
+      _exitThrow(cR); _exitThrow(sR); _exitThrow(dR); _exitThrow(kR);
+      const c = cR.data;
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      if (me.role === 'mgr' && String(c.branch_id || '') !== me.branch_id) return { ok: false, error: 'เคสนี้ไม่ใช่ของสาขาท่าน' };
+      // ★ fake DB / PostgREST order() เชื่อไม่ได้เท่าการเรียงในโค้ด — เรียงเองเสมอ
+      const steps = (sR.data || []).slice().sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));
+      const debts = (dR.data || []).slice().sort((a, b) => String(a.kind).localeCompare(String(b.kind)));
+      const docs  = (kR.data || []).slice().sort((a, b) => String(a.issued_at || '').localeCompare(String(b.issued_at || '')));
+      return {
+        ok: true, role: me.role, actor: me.name,
+        can: { log: me.role === 'hr', mgr_ack: true, note: true, withdraw: me.role === 'hr', close: me.role === 'hr' },
+        case: Object.assign({}, c, { kind_label: EXIT_KIND[c.kind] || c.kind, status_label: EXIT_STATUS[c.status] || c.status }),
+        steps, debts, docs,
+      };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ---- เดินขั้นตอน ----
+  //   stage: mgr_ack | hr_log | note | withdraw | clear_start
+  //   ★ ไม่มี stage "reject" โดยตั้งใจ — ดูหัวบล็อก
+  async function hrExitStep(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    const stage = String(d.stage || '');
+    if (!['mgr_ack', 'hr_log', 'note', 'withdraw', 'clear_start'].includes(stage)) return { ok: false, error: 'ขั้นตอนไม่ถูกต้อง' };
+    if (!d.case_id) return { ok: false, error: 'ไม่ระบุเคส' };
+    if (stage !== 'note' && stage !== 'mgr_ack' && !String(d.note || '').trim()) return { ok: false, error: 'ต้องระบุหมายเหตุ' };
+
+    try {
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.case_id)).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      if (me.role === 'mgr' && String(c.branch_id || '') !== me.branch_id) return { ok: false, error: 'เคสนี้ไม่ใช่ของสาขาท่าน' };
+      if (['completed', 'cancelled', 'withdrawn'].includes(c.status) && stage !== 'note')
+        return { ok: false, error: 'เคสนี้จบแล้ว บันทึกได้เฉพาะข้อความเพิ่มเติม' };
+
+      const now = new Date().toISOString();
+      const patch = { updated_at: now };
+      let extra = '';
+
+      if (stage === 'mgr_ack') {
+        if (c.status !== 'submitted') return { ok: false, error: 'รับทราบได้เฉพาะใบที่พนักงานยื่นแล้ว' };
+        patch.status = 'mgr_ack'; patch.mgr_name = me.name; patch.mgr_ack_at = now;
+        patch.mgr_note = String(d.note || '').trim();
+      } else if (stage === 'hr_log') {
+        if (me.role !== 'hr') return { ok: false, error: 'ลงรับได้เฉพาะสำนักงาน' };
+        if (!['submitted', 'mgr_ack'].includes(c.status)) return { ok: false, error: 'ลงรับได้เฉพาะใบที่ยื่นแล้ว' };
+        if (!c.last_work_date) return { ok: false, error: 'ใบนี้ยังไม่มีวันทำงานวันสุดท้าย' };
+        const cyc = _exitCycleOf(c.last_work_date);
+        patch.status = 'hr_logged'; patch.hr_name = me.name; patch.hr_at = now;
+        patch.hr_note = String(d.note || '').trim();
+        patch.effective_date = c.effective_date || c.last_work_date;
+        patch.final_cycle = cyc.start + '..' + cyc.end;
+        patch.final_pay_date = await _exitPayDate(cyc.end);
+        // ★ ตั้งวันสิ้นสุดการทำงานให้เอง แทนการพิมพ์มือในฟอร์มพนักงาน (จะได้รู้ว่าใครสั่งและเพราะอะไร)
+        //   ยังไม่ปิด active — ปิดตอนถึงวันจริง (ของเดิมมีที่กรองด้วย end_date อยู่แล้วทุกหน้า)
+        try { await sb().from('employees').update({ end_date: c.last_work_date }).eq('emp_id', c.emp_id); } catch (_e) { }
+        // เก็บ snapshot ยอดที่ตั้งหักไว้
+        try {
+          const owed = await _exitOwed(c.emp_id);
+          if (owed.length) {
+            await sb().from('exit_debts').insert(owed.map(o => ({
+              case_id: c.id, kind: o.kind, ref_id: o.ref_id, ref_no: o.ref_no,
+              label: o.label, amount: o.amount, note: o.note || '',
+            })));
+          }
+          patch.owed_total = owed.reduce((s, o) => s + Number(o.amount || 0), 0);
+          extra = owed.length ? (' · ยอดที่ตั้งหักไว้ ' + patch.owed_total.toLocaleString() + ' บาท ' + owed.length + ' รายการ') : ' · ไม่มียอดตั้งหัก';
+        } catch (_e) { }
+      } else if (stage === 'clear_start') {
+        if (me.role !== 'hr') return { ok: false, error: 'เฉพาะสำนักงาน' };
+        if (c.status !== 'hr_logged') return { ok: false, error: 'ยังไม่ถึงขั้นตรวจยอดหัก' };
+        patch.status = 'clearing';
+      } else if (stage === 'withdraw') {
+        // ★ ถอนใบลาออก = ต้องยินยอมสองฝ่าย · ฝั่งพนักงานกดขอมาก่อน (emp_withdraw_req)
+        if (me.role !== 'hr') return { ok: false, error: 'ยินยอมให้ถอนได้เฉพาะสำนักงาน' };
+        if (!['submitted', 'mgr_ack', 'hr_logged'].includes(c.status)) return { ok: false, error: 'ถอนได้เฉพาะใบที่ยังไม่ปิดเคส' };
+        if (d.emp_asked !== true) return { ok: false, error: 'ต้องมีคำขอถอนจากพนักงานก่อน — ฝ่ายเดียวถอนไม่ได้' };
+        patch.status = 'withdrawn'; patch.closed_at = now; patch.closed_by = me.name;
+        try { await sb().from('employees').update({ end_date: null }).eq('emp_id', c.emp_id); } catch (_e) { }
+      }
+
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage, actor: me.name, actor_role: me.role,
+        decision: d.decision || null, note: (String(d.note || '').trim() + extra).slice(0, 2000),
+      });
+      if (Object.keys(patch).length > 1) {
+        const { error } = await sb().from('exit_cases').update(patch).eq('id', c.id);
+        if (error) throw error;
+      }
+      await logAct('ใบพ้นสภาพ ' + c.case_no + ' · ' + stage, c.emp_id, String(d.note || '').slice(0, 120), me.name);
+      return { ok: true, status: patch.status || c.status, final_pay_date: patch.final_pay_date || c.final_pay_date || null };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
   }
 
   // ============================================================
