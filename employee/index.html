@@ -316,6 +316,8 @@ button.in{box-shadow:0 6px 16px rgba(0,112,60,.24)}
       <div id="advEmgCard" style="margin-top:10px"></div>
       <!-- <svg class="ei" viewBox="0 0 24 24"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l4-8h5l3 8"/><path d="M10 9l-1-3H7"/></svg> เบิกซ่อมรถ — โผล่เฉพาะตำแหน่งไรเดอร์ -->
       <div id="ojtCard" style="margin-top:10px"></div>
+      <!-- ★ 22 ธ.ค. 69 — ยื่นใบลาออก: โผล่เฉพาะคนที่สำนักงานกดเปิดเมนูให้ และยังไม่หมดอายุ -->
+      <div id="exitCard" style="margin-top:10px"></div>
       <div id="riderCard" style="margin-top:10px"></div>
     </div>
   </div>
@@ -874,6 +876,7 @@ $('empId').addEventListener('input', async e=>{
   refreshAdvEmg();          // ★ เช็คสิทธิ์เบิกฉุกเฉินของรหัสนี้
   refreshRiderCard();       // ★ ไรเดอร์: ปุ่มเบิกซ่อมรถ
   refreshOjtCard();         // ★ สอนงานพนักงานใหม่: แผนของตัวเอง + กดรับทราบ
+  refreshExitCard();        // ★ ยื่นใบลาออก — เฉพาะคนที่สำนักงานเปิดเมนูให้
 });
 if($('ojtClose')) $('ojtClose').onclick = ()=>$('ojtOverlay').classList.remove('show');
 $('btnIn').onclick  = ()=>submit('checkin');
@@ -1029,6 +1032,168 @@ function riderClearDraft(){ const k=riderDraftKey(); if(k) try{ sessionStorage.r
 //   ในแอปเขาเห็นหัวข้อวันนี้ก่อนเข้ากะ และกดรับทราบผลทีละข้อ
 //   ⚠ หัวข้ออยู่ในฐานข้อมูล (ลิขสิทธิ์ CP ALL) ไม่มีข้อความใดอยู่ในโค้ดนี้
 // ============================================================
+// ============================================================
+// ★ 22 ธ.ค. 69 — ยื่นใบลาออก
+// ------------------------------------------------------------
+//   โผล่เฉพาะคนที่สำนักงานกด "เปิดเมนูลาออก" ให้ และยังไม่หมดอายุ
+//   กฎที่ห้ามพัง:
+//     · แจ้งล่วงหน้าไม่ครบ = เตือน + ให้ติ๊กรับทราบ ไม่ใช่บล็อกปุ่ม
+//       (กฎหมายไม่ให้บังคับคนทำงานต่อ ถ้าบล็อกเท่ากับเราบังคับ)
+//     · ห้ามมีเลขมาตรา/คำว่า "ภายในกี่วัน" บนจอนี้ — บอกเป็น "วันจ่ายจริง" แทน
+//       ไม่งั้นพนักงานเข้าใจผิดว่าได้เงินทันทีหลังออก ทั้งที่เงินเดือนจ่ายตามรอบ
+//     · ลายเซ็นผูกกับข้อความที่เซ็นด้วย sha256 — แก้ข้อความทีหลัง ลายเซ็นใช้ไม่ได้
+// ============================================================
+let EXIT=null, EXIT_SIG=null;
+const _exTH=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function exDate(d){ if(!d) return '-'; const p=String(d).slice(0,10).split('-'); if(p.length<3) return String(d);
+  return (+p[2])+' '+_exTH[(+p[1])-1]+' '+String((+p[0])+543).slice(2); }
+async function exSha(s){
+  try{ const b=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join(''); }
+  catch(e){ return ''; }
+}
+async function refreshExitCard(){
+  const box=$('exitCard'); if(!box) return;
+  box.innerHTML=''; EXIT=null; EXIT_SIG=null;
+  if(!empMatch || empMatch.unknown) return;
+  let r=null; try{ r=await HR.myExitOpen(empMatch.emp_id); }catch(e){ return; }
+  if(!r || !r.ok || r.not_installed) return;
+  EXIT=r;
+
+  // ยื่นไปแล้ว — โชว์สถานะอย่างเดียว
+  if(r.case && r.case.status!=='unlocked'){
+    const c=r.case;
+    const lbl={ submitted:'ยื่นแล้ว — รอผู้จัดการรับทราบ', mgr_ack:'ผู้จัดการรับทราบแล้ว — รอสำนักงาน',
+                hr_logged:'สำนักงานลงรับแล้ว', clearing:'กำลังตรวจยอดหักงวดสุดท้าย' }[c.status]||c.status;
+    box.innerHTML='<div style="background:#eef6ff;border:1.5px solid #bcd9f5;border-radius:12px;padding:12px">'
+      +'<div style="font-weight:700;color:#1d4e89;font-size:14px">ใบลาออกของคุณ · '+escH(c.case_no||'')+'</div>'
+      +'<div style="font-size:13px;margin-top:3px">'+escH(lbl)+'</div>'
+      +'<div style="font-size:13px;margin-top:6px">วันทำงานวันสุดท้าย <b>'+exDate(c.last_work_date)+'</b></div>'
+      +(c.final_pay_date?('<div style="font-size:13px">เงินงวดสุดท้ายจ่ายวันที่ <b>'+exDate(c.final_pay_date)+'</b> ตามรอบปกติ</div>'):'')
+      +'<button class="minibtn" id="exWd" style="margin-top:9px">ขอถอนใบลาออก</button>'
+      +'<div style="font-size:11.5px;color:#6b7280;margin-top:5px">การถอนต้องให้สำนักงานยินยอมด้วย ไม่ใช่กดแล้วมีผลทันที</div></div>';
+    $('exWd').onclick=async()=>{
+      const why=prompt('บอกเหตุผลที่ขอถอนใบลาออก'); if(why===null) return;
+      try{ const w=await HR.myExitWithdrawAsk(empMatch.emp_id, why);
+        showToast(w.ok?'ok':'err', w.ok?w.msg:(w.error||'ส่งคำขอไม่สำเร็จ')); }
+      catch(e){ showToast('err','ส่งคำขอไม่สำเร็จ'); }
+    };
+    return;
+  }
+  if(!r.unlocked) return;   // ไม่ได้เปิดเมนู หรือหมดอายุ → ไม่ต้องขึ้นอะไรเลย
+
+  const exp=r.case&&r.case.unlock_expires_at?new Date(r.case.unlock_expires_at):null;
+  box.innerHTML='<div style="background:#fff;border:1.5px solid var(--line2);border-radius:12px;padding:13px">'
+    +'<div style="font-weight:700;font-size:14.5px">ยื่นใบลาออก</div>'
+    +'<div style="font-size:12px;color:#6b7280;margin-top:2px">สำนักงานเปิดเมนูนี้ให้คุณ'
+      +(exp?(' ถึง '+exp.toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'})):'')
+      +' · ถ้าเปลี่ยนใจ ไม่ต้องกดอะไร เมนูจะปิดเอง</div>'
+    +'<label style="display:block;font-size:12px;color:var(--muted);margin:11px 0 4px">วันทำงานวันสุดท้ายที่ต้องการ</label>'
+    +'<input type="date" id="exLwd" style="width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line2);border-radius:10px;padding:9px 11px">'
+    +'<div id="exNotice"></div>'
+    +'<label style="display:block;font-size:12px;color:var(--muted);margin:11px 0 4px">เหตุผลที่ลาออก</label>'
+    +'<select id="exReason" style="width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line2);border-radius:10px;padding:9px 11px">'
+      +(r.reasons||[]).map(x=>'<option value="'+escH(x.code)+'">'+escH(x.label)+'</option>').join('')+'</select>'
+    +'<label style="display:block;font-size:12px;color:var(--muted);margin:11px 0 4px">รายละเอียดเพิ่มเติม (ไม่บังคับ)</label>'
+    +'<textarea id="exText" rows="2" placeholder="เขียนตามจริงได้เลย ใช้ปรับปรุงการทำงานของร้าน" style="width:100%;font:inherit;font-size:14.5px;border:1.5px solid var(--line2);border-radius:10px;padding:9px 11px"></textarea>'
+    +'<label style="display:block;font-size:12px;color:var(--muted);margin:11px 0 4px">เบอร์ติดต่อหลังออก</label>'
+    +'<input type="text" id="exContact" placeholder="สำหรับส่งเอกสารให้คุณ" style="width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line2);border-radius:10px;padding:9px 11px">'
+    +'<div style="background:#f8fafc;border:1px solid #e5e9ef;border-radius:11px;padding:11px;margin-top:12px">'
+      +'<div style="font-weight:700;font-size:13px;margin-bottom:6px">สิ่งที่จะเกิดขึ้นหลังยื่น</div>'
+      +(r.owed_total>0
+        ? '<div style="font-size:13px">เงินเบิกล่วงหน้าที่จะหัก <b>'+r.owed_total.toLocaleString()+' บาท</b> (เหมือนรอบปกติ)</div>'
+        : '<div style="font-size:13px">ไม่มียอดเบิกค้างที่ต้องหัก</div>')
+      +(r.ojt_open>0?'<div style="font-size:13px">ใบสอนงานที่ยังไม่จบ '+r.ojt_open+' ใบ — จะถูกปิด</div>':'')
+      +'<div style="font-size:13px">เวรหลังวันทำงานวันสุดท้ายจะถูกยกเลิกให้</div>'
+      +'<div id="exPay" style="font-size:13px"></div>'
+    +'</div>'
+    +'<label style="display:block;font-size:12px;color:var(--muted);margin:12px 0 4px">ลงลายมือชื่อ (ลากนิ้วในกรอบ)</label>'
+    +'<canvas id="exSig" style="width:100%;height:120px;border:1px dashed var(--line2);border-radius:10px;background:#fcfdfe;touch-action:none;display:block"></canvas>'
+    +'<div style="display:flex;gap:8px;align-items:center;margin-top:6px">'
+      +'<button class="minibtn" id="exSigClear">ล้างลายเซ็น</button>'
+      +'<span id="exSigState" style="font-size:12.5px;color:#6b7280">ยังไม่ได้เซ็น</span></div>'
+    +'<button class="minibtn primary" id="exSend" style="width:100%;margin-top:12px" disabled>ยื่นใบลาออก</button>'
+    +'<div style="font-size:11px;color:#9aa3ae;text-align:center;margin-top:7px">ระบบจะบันทึกเวลาและอุปกรณ์ที่ใช้เซ็น และผูกลายเซ็นกับข้อความฉบับที่คุณเห็นอยู่นี้</div>'
+    +'</div>';
+
+  // ----- ลายเซ็น -----
+  const cv=$('exSig'), ctx=cv.getContext('2d'); let drawing=false;
+  (function fit(){ const b=cv.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+    cv.width=Math.max(1,b.width*dpr); cv.height=Math.max(1,b.height*dpr);
+    ctx.scale(dpr,dpr); ctx.lineWidth=2.1; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#111827'; })();
+  const pt=ev=>{ const b=cv.getBoundingClientRect(), t=ev.touches?ev.touches[0]:ev; return {x:t.clientX-b.left,y:t.clientY-b.top}; };
+  const dn=ev=>{ ev.preventDefault(); drawing=true; const p=pt(ev); ctx.beginPath(); ctx.moveTo(p.x,p.y); };
+  const mv=ev=>{ if(!drawing) return; ev.preventDefault(); const p=pt(ev); ctx.lineTo(p.x,p.y); ctx.stroke();
+    if(!EXIT_SIG){ EXIT_SIG=true; $('exSigState').textContent='เซ็นแล้ว'; exGate(); } };
+  const up=()=>{ drawing=false; };
+  ['mousedown','touchstart'].forEach(e=>cv.addEventListener(e,dn,{passive:false}));
+  ['mousemove','touchmove'].forEach(e=>cv.addEventListener(e,mv,{passive:false}));
+  ['mouseup','mouseleave','touchend','touchcancel'].forEach(e=>cv.addEventListener(e,up));
+  $('exSigClear').onclick=()=>{ ctx.clearRect(0,0,cv.width,cv.height); EXIT_SIG=null; $('exSigState').textContent='ยังไม่ได้เซ็น'; exGate(); };
+
+  $('exLwd').addEventListener('change', exNotice);
+  $('exSend').onclick = exSubmit;
+  exNotice();
+}
+function exGate(){
+  const b=$('exSend'); if(!b) return;
+  const ack=$('exAck');
+  b.disabled = !(EXIT_SIG && $('exLwd') && $('exLwd').value && (!ack || ack.checked) && !exBad);
+}
+let exBad=false, exPrev=null;
+async function exNotice(){
+  const box=$('exNotice'); if(!box||!empMatch) return;
+  const v=$('exLwd').value; exBad=false;
+  if(!v){ box.innerHTML=''; $('exPay').textContent=''; exGate(); return; }
+  let p=null; try{ p=await HR.myExitPreview(empMatch.emp_id, v); }catch(e){ p=null; }
+  exPrev=p;
+  if(!p||!p.ok){ box.innerHTML=''; exGate(); return; }
+  if(p.notice_days_given<0){
+    exBad=true;
+    box.innerHTML='<div style="background:#fef2f2;border:1.5px solid #fecaca;color:#b91c1c;border-radius:10px;padding:9px 11px;font-size:13px;margin-top:8px">วันที่เลือกอยู่ก่อนวันนี้ — เลือกวันใหม่</div>';
+  } else if(p.notice_short){
+    // ★ เตือนเป็น "กติกาของร้าน" ไม่ใช่สอนกฎหมาย และไม่บล็อกปุ่ม
+    box.innerHTML='<div style="background:#fff7e8;border:1.5px solid #f3d38a;color:#8a5a06;border-radius:10px;padding:10px 11px;font-size:13px;margin-top:8px;line-height:1.55">'
+      +'คุณแจ้งล่วงหน้า <b>'+p.notice_days_given+' วัน</b> · กติกาของร้านขอไว้ <b>'+p.notice_days_req+' วัน</b> เพื่อให้จัดกะทดแทนได้ทัน<br>'
+      +'คุณยังยื่นได้ตามปกติ สำนักงานจะติดต่อคุยเรื่องวันที่กับคุณอีกครั้ง'
+      +'<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:700">'
+      +'<input type="checkbox" id="exAck" style="margin-top:3px"> ข้าพเจ้ารับทราบและยังประสงค์จะยื่น</label></div>';
+    $('exAck').addEventListener('change', exGate);
+  } else {
+    box.innerHTML='<div style="background:#f0fdf4;border:1.5px solid #bbf7d0;color:#15803d;border-radius:10px;padding:9px 11px;font-size:13px;margin-top:8px">แจ้งล่วงหน้า <b>'+p.notice_days_given+' วัน</b> — ครบตามกติกา</div>';
+  }
+  if($('exPay')) $('exPay').innerHTML = p.final_pay_date
+    ? ('เงินงวดสุดท้าย (รอบ '+exDate(p.final_cycle.start)+' – '+exDate(p.final_cycle.end)+') จ่ายวันที่ <b>'+exDate(p.final_pay_date)+'</b> ตามรอบปกติ') : '';
+  exGate();
+}
+async function exSubmit(){
+  if(!empMatch||!EXIT_SIG) return;
+  const btn=$('exSend'); btn.disabled=true; btn.textContent='กำลังส่ง…';
+  try{
+    const sel=$('exReason');
+    const lwd=$('exLwd').value;
+    // ★ ข้อความที่พนักงานเห็นจริงตอนเซ็น — hash ตัวนี้คือสิ่งที่ผูกกับลายเซ็น
+    const body=['ข้าพเจ้า '+(empMatch.name||'')+' ('+empMatch.emp_id+')',
+      'ขอลาออกจากงานด้วยความสมัครใจ',
+      'วันทำงานวันสุดท้าย '+lwd,
+      'เหตุผล '+(sel.options[sel.selectedIndex]||{}).text,
+      ($('exText').value||'').trim(),
+      (exPrev&&exPrev.notice_short)?('รับทราบว่าแจ้งล่วงหน้า '+exPrev.notice_days_given+' วัน น้อยกว่ากติกา '+exPrev.notice_days_req+' วัน'):''
+    ].filter(Boolean).join('\n');
+    const r=await HR.myExitSubmit({
+      emp_id: empMatch.emp_id, last_work_date: lwd,
+      reason_code: sel.value, reason_text: ($('exText').value||'').trim(),
+      contact_after: ($('exContact').value||'').trim(),
+      notice_ack: !!($('exAck')&&$('exAck').checked),
+      sign_data: $('exSig').toDataURL('image/png'),
+      sign_hash: await exSha(body), ua: navigator.userAgent,
+    });
+    if(!r.ok){ showToast('err', r.error||'ยื่นไม่สำเร็จ'); btn.disabled=false; btn.textContent='ยื่นใบลาออก'; return; }
+    showToast('ok','ยื่นใบลาออกแล้ว ('+r.case_no+')\nเงินงวดสุดท้ายจ่ายวันที่ '+exDate(r.final_pay_date)+' ตามรอบปกติ');
+    refreshExitCard();
+  }catch(e){ showToast('err','ยื่นไม่สำเร็จ'); btn.disabled=false; btn.textContent='ยื่นใบลาออก'; }
+}
+
 let OJT=null;
 async function refreshOjtCard(){
   const box=$('ojtCard'); if(!box) return;
