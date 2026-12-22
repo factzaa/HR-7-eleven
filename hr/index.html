@@ -6836,9 +6836,19 @@ async function openDiscTimeline(empId){
               let out = st(1,'ออกเอกสาร / บันทึกดำเนินการ','done', fmt(i.at)+' · โดย '+esc(i.by||'สำนักงาน'),
                 /* ★ 12 ธ.ค. 69 — ออกผิดขั้นแล้วต้องแก้ได้ในที่เดิม ไม่ต้องลบแล้วออกใหม่
                    แก้ได้เฉพาะก่อนพนักงานกดรับทราบ · สำนักงานเท่านั้น */
-                (isLadder && !i.ack_at && !i.doc_at && !MGR_MODE)
-                  ? `<div style="margin-top:5px"><button class="btn btn-sec btn-sm" onclick="discStepOpen('${esc(String(i.id))}','${esc(empId)}')">เปลี่ยนขั้นใบนี้</button>
-                     <span style="font-size:11.5px;color:var(--muted);margin-left:6px">แก้ใบเดิม ไม่ได้ออกใบใหม่</span></div>` : '');
+                ((()=>{
+                  const out=[];
+                  if(isLadder && !i.ack_at && !i.doc_at && !MGR_MODE)
+                    out.push(`<button class="btn btn-sec btn-sm" onclick="discStepOpen('${esc(String(i.id))}','${esc(empId)}')">เปลี่ยนขั้นใบนี้</button>
+                      <span style="font-size:11.5px;color:var(--muted);margin-left:6px">แก้ใบเดิม ไม่ได้ออกใบใหม่</span>`);
+                  /* ★ 22 ธ.ค. 69 — ยกเลิกใบ: ใช้ตอนรู้ทีหลังว่าเหตุในใบไม่เป็นจริง
+                     ใช้ได้แม้พนักงานเซ็นรับทราบไปแล้ว (ต่างจาก "เปลี่ยนขั้น" ที่ล็อกหลังเซ็น)
+                     ใบไม่หาย ยังอยู่ในไทม์ไลน์ แต่เลิกนับเป็นขั้นวินัย */
+                  if(!MGR_MODE && i.counts_in_ladder!==false && i.type!=='warning' && !i.warning_id)
+                    out.push(`<button class="btn btn-sec btn-sm" style="color:#b91c1c;border-color:#f2cfcb" onclick="discVoidAct('${esc(String(i.id))}','${esc(empId)}')">ยกเลิกใบนี้</button>
+                      <span style="font-size:11.5px;color:var(--muted);margin-left:6px">ใบยังอยู่ในประวัติ แต่เลิกนับขั้นวินัย</span>`);
+                  return out.length?`<div style="margin-top:5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${out.join('')}</div>`:'';
+                })()));
               // ② พนักงานกดรับทราบในแอป
               if(!i.need_ack) out += st(2,'พนักงานกดรับทราบในแอป','na','รายการนี้ไม่ต้องให้พนักงานรับทราบ');
               else if(i.ack_at) out += st(2,'พนักงานกดรับทราบในแอป','done', fmt(i.ack_at), i.ack_note?`<div style="font-size:12px;color:var(--muted);margin-top:2px">ความเห็นพนักงาน: ${esc(i.ack_note)}</div>`:'');
@@ -6882,6 +6892,23 @@ async function openDiscTimeline(empId){
 // ======================================================================
 let DSIG_ID=null, DSIG_EMP=null, DSIG_DIRTY=false;
 
+/* ★ 22 ธ.ค. 69 — ยกเลิกรายการตักเตือน
+   ใช้ตอนรู้ทีหลังว่าเหตุที่เขียนไว้ในใบไม่เป็นความจริง เช่น วันที่นับว่า "ขาดงานไม่ยื่นลา"
+   แท้จริงพนักงานป่วยแล้วมาบันทึกใบลาย้อนหลัง — ใบที่เซ็นรับทราบไปแล้วก็ยกเลิกได้
+   ใบไม่ถูกลบ ยังอยู่ในไทม์ไลน์เป็นหลักฐาน แต่เลิกนับเป็นขั้นวินัย และแจ้งพนักงานให้ทราบ */
+async function discVoidAct(id, empId){
+  const i=(window.DTL_LAST&&window.DTL_LAST.items||[]).find(x=>String(x.id)===String(id))||{};
+  const what=(i.label||'รายการนี้')+(i.at?(' ลงวันที่ '+beDate(String(i.at).slice(0,10))):'');
+  if(!confirm('ยกเลิก '+what+'\n\nใบจะยังอยู่ในไทม์ไลน์เป็นหลักฐาน แต่เลิกนับเป็นขั้นทางวินัย\nและระบบจะแจ้งพนักงานให้ทราบ\n\nดำเนินการต่อหรือไม่?')) return;
+  const reason=prompt('เหตุผลที่ยกเลิก (บังคับ — เก็บไว้ในไทม์ไลน์)\nเช่น: ภายหลังพบว่าวันที่ระบุมีเหตุลาป่วย ได้บันทึกใบลาย้อนหลังแล้ว');
+  if(reason===null) return;
+  if(!String(reason).trim()){ toast('err','ต้องระบุเหตุผล'); return; }
+  const r=await post({ action:'hr_disc_action_void', password:pwd, ...authBody(), id, reason:String(reason).trim() });
+  if(!r||!r.ok){ toast('err',(r&&r.error)||'ยกเลิกไม่สำเร็จ'); return; }
+  toast('ok','ยกเลิก'+(r.level_name||'รายการ')+'แล้ว — แจ้งพนักงานเรียบร้อย');
+  openDiscTimeline(empId);
+  if(typeof loadDiscipline==='function') loadDiscipline();
+}
 /* ★ 12 ธ.ค. 69 — เปลี่ยนขั้นใบวินัยในที่เดิม
    ของจริง: ระบบคิดขั้นให้เป็น "ลายลักษณ์อักษร" แต่ HR พิจารณาแล้วเห็นว่าควรเป็น "ออกใบเตือน"
    เดิมไม่มีทางแก้ ต้องลบแล้วออกใหม่ ซึ่งทำให้ประวัติขาดช่วง และวันที่ออกเอกสารเปลี่ยนไปด้วย */
