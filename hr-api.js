@@ -2514,7 +2514,7 @@
       sb().from('holidays').select('date').eq('active', true).gte('date', cyc.start).lte('date', cyc.end),
       sb().from('leaves').select('emp_id,start_date,end_date,status').eq('status', 'approved').lte('start_date', cyc.end).gte('end_date', cyc.start),
       fetchPaged(() => sb().from('schedules').select('emp_id,work_date,shift_id,note').gte('work_date', cyc.start).lte('work_date', endEff).order('id')).then(d => ({ data: d })),   // ★ note ไว้กรองเวรเฉพาะกิจ
-      sb().from('shifts').select('shift_id,day_value,start_time,end_time'),
+      sb().from('shifts').select('shift_id,day_value,start_time,end_time,grace_min'),
     ]);
     if (empsR.error) throw empsR.error;
     const holidaySet = new Set((holR.data || []).map(h => h.date));
@@ -2533,6 +2533,10 @@
 
     // ★ 10 ธ.ค. 69 — เวลาเริ่มกะ ไว้โชว์บนการ์ดว่า "กะเริ่มกี่โมง เข้างานจริงกี่โมง"
     const _shMeta = {}; (shDVR.data || []).forEach(s => { _shMeta[s.shift_id] = String(s.start_time || '').slice(0, 5); });
+    // ★ 22 ธ.ค. 69 — เวลาผ่อนผันของแต่ละกะ · ใช้ถอดกลับเป็น "นาทีที่สายจริง"
+    //   late_min ในฐานข้อมูลคือนาทีหลังหักผ่อนผันแล้ว (calc_late_min) → สายจริง = late_min + ผ่อนผัน
+    //   ต้องโชว์ตัวจริง ไม่งั้นพนักงานอ่านว่าสายนิดเดียว ทั้งที่มาสายจริงมากกว่านั้นหลายเท่า
+    const _shGrace = {}; (shDVR.data || []).forEach(s => { _shGrace[s.shift_id] = Number(s.grace_min != null ? s.grace_min : 5) || 0; });
 
     const _offR = await _offRosterIds();   // ★ 5 ธ.ค. 69 — เจ้าของร้าน/สำนักงาน ไม่อยู่ในบอร์ดวินัย
     const employees = _cutOffR(empsR.data, _offR).map(e => {
@@ -2576,8 +2580,13 @@
         late_dates: late.map(a => a.work_date), absent_dates: pastSched.filter(d => !workedSet.has(d) && !onLeave(d)),
         // ★ 10 ธ.ค. 69 — รายละเอียดรายวัน ไว้ให้การ์ดวินัยบอกได้ว่า "โดนเพราะอะไร" โดยไม่ต้องกดเข้าไปดู
         //   d=วันที่ · m=สายกี่นาที · s=รหัสกะ · st=เวลาเข้ากะ · ci=เวลาที่สแกนเข้าจริง
-        late_items: late.map(a => ({ d: a.work_date, m: Number(a.late_min) || 0, s: a.shift_id || '', st: _shMeta[a.shift_id] || '', ci: a.check_in || null }))
-          .concat(late2.map(a => ({ d: a.work_date, m: Number(a.late_min2) || 0, s: a.shift_id2 || '', st: _shMeta[a.shift_id2] || '', ci: a.check_in2 || null })))
+        // ★ m = นาทีที่นับเข้าเกณฑ์ (หลังหักผ่อนผัน) · r = นาทีที่สายจริง · g = เวลาผ่อนผันของกะ
+        late_items: late.map(a => ({ d: a.work_date, m: Number(a.late_min) || 0, g: _shGrace[a.shift_id] || 0,
+            r: (Number(a.late_min) || 0) + (_shGrace[a.shift_id] || 0),
+            s: a.shift_id || '', st: _shMeta[a.shift_id] || '', ci: a.check_in || null }))
+          .concat(late2.map(a => ({ d: a.work_date, m: Number(a.late_min2) || 0, g: _shGrace[a.shift_id2] || 0,
+            r: (Number(a.late_min2) || 0) + (_shGrace[a.shift_id2] || 0),
+            s: a.shift_id2 || '', st: _shMeta[a.shift_id2] || '', ci: a.check_in2 || null })))
           .sort((p, q) => String(p.d).localeCompare(String(q.d))),
         absent_items: pastSched.filter(d => !workedSet.has(d) && !onLeave(d)).sort()
           .map(d => ({ d, s: mySchedMap[d] || '', st: _shMeta[mySchedMap[d]] || '' })),
@@ -2609,7 +2618,10 @@
     const lateMinTotal = await getSettingNum('disc_late_min_total', 260);   // นาทีสายรวมต่อรอบ → ตักเตือนด้วยวาจา
     const absentMinD  = await getSettingNum('disc_absent_min', 1);          // ขาดกี่วัน → ตักเตือนด้วยวาจา
     const capOn = (await getSettingNum('disc_cap_enabled', 1)) !== 0;
-    const capN  = Math.max(1, await getSettingNum('disc_cap_repeat_n', 2));
+    // ★ 22 ธ.ค. 69 — เดิมค่าตั้งต้น 2 = ต้องโดนขั้นเดิมครบ 2 ครั้งก่อน เพดานถึงจะขยับขึ้น
+    //   ผลคือคนที่โดนวาจาไปแล้ว พอทำผิดใหม่ก็โดน "วาจา" อีกใบด้วยเรื่องเดิม ซึ่งไม่ใช่การลงโทษที่ก้าวหน้า
+    //   เปลี่ยนค่าตั้งต้นเป็น 1 = เคยทำขั้นไหนไปแล้ว ขั้นถัดไปต้องสูงขึ้นเสมอ (วาจา → ลายลักษณ์ → ใบเตือน)
+    const capN  = Math.max(1, await getSettingNum('disc_cap_repeat_n', 1));
     // ============================================================
     // ★ 7 ธ.ค. 69 — กติกาใหม่: นับ "ครั้ง" ในหน้าต่างหมุน ไม่ใช่ "นาทีรวมต่อรอบ"
     // ------------------------------------------------------------
@@ -2640,11 +2652,14 @@
       const s = d.toISOString().slice(0, 10);
       return (countFrom && countFrom > s) ? countFrom : s;
     })();
-    const rollLate = {}, rollAbs = {}, rollLateMin = {};   // ★ rollLateMin = นาทีสายรวมในหน้าต่าง (ใช้กับเกณฑ์นาทีรวม)
+    // ★ 22 ธ.ค. 69 — เก็บเป็น "รายวัน" ไม่ใช่ยอดรวมก้อนเดียว
+    //   เพราะต้องตัดเฉพาะวันที่เกิดหลังปิดเอกสารใบล่าสุดออกมาคิดใหม่รายคน (ดูบล็อก _docCut)
+    //   rollLateM[emp][วันที่] = นาทีที่นับเข้าเกณฑ์ · rollLateR[emp][วันที่] = นาทีที่สายจริง
+    const rollLate = {}, rollAbs = {}, rollLateM = {}, rollLateR = {};
     if (NEWRULE) {
       try {
         const [rAtt, rSch, rLv] = await Promise.all([
-          fetchPaged(() => sb().from('attendance').select('emp_id,work_date,check_in,late_min').gte('work_date', rollFrom).lte('work_date', today).order('id')),
+          fetchPaged(() => sb().from('attendance').select('emp_id,work_date,check_in,late_min,shift_id').gte('work_date', rollFrom).lte('work_date', today).order('id')),
           fetchPaged(() => sb().from('schedules').select('emp_id,work_date,shift_id,note').gte('work_date', rollFrom).lte('work_date', today).order('id')),
           sb().from('leaves').select('emp_id,start_date,end_date,status').neq('status', 'rejected').lte('start_date', today).gte('end_date', rollFrom).then(r => r.data || []),
         ]);
@@ -2657,7 +2672,9 @@
         (rAtt || []).forEach(a => {
           if (!a.check_in || !(a.late_min > 0)) return;
           (rollLate[a.emp_id] || (rollLate[a.emp_id] = [])).push(a.work_date);
-          rollLateMin[a.emp_id] = (rollLateMin[a.emp_id] || 0) + (Number(a.late_min) || 0);
+          const _m = Number(a.late_min) || 0, _g = _shGrace[a.shift_id] || 0;
+          (rollLateM[a.emp_id] || (rollLateM[a.emp_id] = {}))[a.work_date] = ((rollLateM[a.emp_id] || {})[a.work_date] || 0) + _m;
+          (rollLateR[a.emp_id] || (rollLateR[a.emp_id] = {}))[a.work_date] = ((rollLateR[a.emp_id] || {})[a.work_date] || 0) + _m + _g;
         });
         (rSch || []).forEach(s => {
           if (!s.shift_id || !(s.work_date < today)) return;              // วันนี้กะยังไม่จบ
@@ -2719,11 +2736,33 @@
       //   ขั้นต่อไป = ขั้นเหนือจากที่เคยทำ (วาจา→ลายลักษณ์→ใบเตือน 1→2→3) · เตือนเฉพาะรอบที่ breach เท่านั้น
       // ★ ค่า 0 = ปิดเกณฑ์นั้น (หน้าตั้งค่าบอกไว้แบบนี้) — ไม่งั้น 0 >= 0 จะตีธงทุกคน
       // ★ 7 ธ.ค. 69 — กติกาใหม่นับ "ครั้ง" ในหน้าต่างหมุน · กติกาเดิมนับ "นาทีรวมต่อรอบ"
-      const _rl = (NEWRULE ? (rollLate[e.emp_id] || []) : []);
-      const _ra = (NEWRULE ? (rollAbs[e.emp_id] || []) : []);
+      // ============================================================
+      // ★ 22 ธ.ค. 69 — ความผิดที่ "ชำระไปแล้ว" ต้องไม่ถูกนับซ้ำ
+      // ------------------------------------------------------------
+      //   อาการที่เจอ: พนักงานถูกตักเตือนและปิดเอกสารไปแล้ว พอมีความผิดใหม่เพียงเล็กน้อย
+      //   ระบบกลับเปิดวาระใหม่ด้วยความหนักของ "ทั้งหน้าต่าง 30 วัน" ซึ่งรวมความผิดที่ตักเตือนไปแล้ว
+      //   เท่ากับลงโทษสองครั้งด้วยความผิดเดียวกัน — บางรายผิดใหม่ครั้งเดียวก็ถูกสั่งออกใบขั้นถัดไป
+      //   → นับเฉพาะเหตุที่เกิด "หลังวันปิดเอกสารใบล่าสุด" เท่านั้น
+      //   (ยังไม่ปิดเอกสาร = ยังไม่จบเรื่องเดิม ไม่ตัด — จะไปติด observing/await_doc อยู่แล้ว)
+      // ============================================================
+      const _winMine0 = winMap[e.emp_id] || [];
+      const _lastDocAt = _winMine0
+        .filter(a => ['verbal', 'written', 'warning'].includes(a.action_type) && a.doc_at)
+        .map(a => String(a.doc_at).slice(0, 10))
+        .sort().pop() || null;
+      const _afterDoc = d => !_lastDocAt || String(d) > _lastDocAt;
+
+      const _rl = (NEWRULE ? (rollLate[e.emp_id] || []) : []).filter(_afterDoc);
+      const _ra = (NEWRULE ? (rollAbs[e.emp_id] || []) : []).filter(_afterDoc);
       const _run = NEWRULE ? _maxRun(_ra) : { n: 0, at: null };
       // ★ 10 ธ.ค. 69 — กติกาใหม่ต้องครบทั้ง "จำนวนครั้ง" และ "นาทีรวมในหน้าต่าง" (ดูคำอธิบายที่ lateTotMinRule)
-      const _rlMin = NEWRULE ? (rollLateMin[e.emp_id] || 0) : 0;
+      const _mMap = (rollLateM[e.emp_id] || {}), _rMap = (rollLateR[e.emp_id] || {});
+      const _rlMin = NEWRULE ? _rl.reduce((t, d) => t + (_mMap[d] || 0), 0) : 0;
+      // ★ นาทีที่สายจริง (ก่อนหักผ่อนผัน) — ใช้แสดงผลอย่างเดียว ไม่ใช้ตัดสิน
+      const _rlMinRaw = NEWRULE ? _rl.reduce((t, d) => t + (_rMap[d] || 0), 0) : 0;
+      // เหตุทั้งหน้าต่างก่อนตัด — ไว้บอกบนการ์ดว่ามีกี่ครั้งที่ตักเตือนไปแล้ว
+      const _rlAll = (NEWRULE ? (rollLate[e.emp_id] || []) : []);
+      const _raAll = (NEWRULE ? (rollAbs[e.emp_id] || []) : []);
       const _hitLate   = NEWRULE ? (_rl.length >= lateCntRule && (lateTotMinRule <= 0 || _rlMin > lateTotMinRule))
                                  : (lateMinTotal > 0 && (e.late_total || 0) >= lateMinTotal);
       const _hitAbsent = NEWRULE ? (_ra.length >= absCntRule)
@@ -2761,7 +2800,9 @@
       if (capIdx >= 0) { const _ni = _STEPS.indexOf(cumNext); if (_ni > capIdx) cumNext = _STEPS[capIdx]; }
       const capNote = (capIdx < 0) ? ''
         : (capRaised > 0
-            ? ('ยกเพดานขึ้น ' + capRaised + ' ขั้น — ทำขั้นเดิมครบ ' + capN + ' ครั้งใน ' + winMonths + ' เดือน')
+            ? ('ยกเพดานขึ้น ' + capRaised + ' ขั้น — ' + (capN === 1
+                ? ('เคยทำขั้น ' + ACT_LABEL[_STEPS[capIdx - capRaised]] + ' ไปแล้วใน ' + winMonths + ' เดือน จะทำขั้นเดิมซ้ำด้วยเรื่องเดิมไม่ได้')
+                : ('ทำขั้นเดิมครบ ' + capN + ' ครั้งใน ' + winMonths + ' เดือน')))
             : (_STEPS.indexOf(_rawNext) > capIdx
                 ? ('จำกัดไว้ที่ ' + ACT_LABEL[_STEPS[capIdx]] + ' ตามความรุนแรงของรอบนี้ (บันไดสะสมชี้ไปที่ ' + ACT_LABEL[_rawNext] + ')')
                 : ''));
@@ -2776,6 +2817,11 @@
         if (!_docAt) { observing = true; obsState = 'await_doc'; }                       // ยังไม่ปิดเอกสาร → รอ HR
         else { obsSince = String(_docAt).slice(0, 10); if (!_infrDates.some(d => d > obsSince)) { observing = true; obsState = 'watching'; } }  // ปิดแล้ว ยังไม่ผิดใหม่ → สังเกต
       }
+      // ★ 22 ธ.ค. 69 — "ช่วงสังเกต" ต้องไม่หายไปเพราะเราเลิกนับความผิดเก่าแล้ว
+      //   ก่อนหน้านี้ป้าย "อยู่ระหว่างสังเกต" อาศัย breach ซึ่งมาจากความผิดเก่า
+      //   พอตัดความผิดเก่าออก breach เป็น false → ป้ายหาย กลายเป็น "ปกติ" ทั้งที่เพิ่งตักเตือนไป
+      //   จึงให้ช่วงสังเกตยืนด้วยตัวเอง: นับจากวันปิดเอกสารไปอีกเท่าความยาวหน้าต่าง
+      const _inWatch = !!(_lastDocAt && today <= addDays(_lastDocAt, lateWinDays));
       const _waiver = waiverBy[e.emp_id] || null;   // ★ อนุโลมรอบนี้ → ไม่เร่งดำเนินการ
       const _waiveReq = waiverReqBy[e.emp_id] || null;   // ★ ผจก. ขอไว้ รอสำนักงานอนุมัติ
       const need = (_waiver ? null : ((breach && !nearTermination && !observing) ? cumNext : null));
@@ -2785,9 +2831,9 @@
         { type: 'warning', label: 'ใบเตือน ' + warningCount + '/3', done: nearTermination, count: warningCount },
       ];
       // ★ 15 ธ.ค. 69 — ใบที่นับว่า "ทำแล้ว" ต้องออก "ตั้งแต่วันที่วาระนี้เปิด" เท่านั้น
-      //   ของจริงที่เจอ: หนิง 0874705 โดนวาจาเรื่องมาสาย 22 พ.ย. · ปิดเอกสาร 6 ธ.ค.
-      //   แล้วขาดงาน 7 ธ.ค. = วาระใหม่ แต่เพดานขั้นชี้ว่าขั้นถัดไปคือ "วาจา" อีกครั้ง
-      //   โค้ดเดิมหาใบวาจา "ในรอบเดียวกัน" เจอใบ 22 พ.ย. → ตีว่าทำแล้วทันที
+      //   อาการที่เจอ: พนักงานโดนวาจาเรื่องมาสายต้นรอบ ปิดเอกสารแล้ว
+      //   ต่อมาขาดงาน = วาระใหม่ แต่เพดานขั้นชี้ว่าขั้นถัดไปคือ "วาจา" อีกครั้ง
+      //   โค้ดเดิมหาใบวาจา "ในรอบเดียวกัน" เจอใบเก่า → ตีว่าทำแล้วทันที
       //   เคสใหม่เลยเงียบหายทั้งที่ยังไม่มีใครแตะ · มีแต่ป้าย "เกินกำหนด" ที่พูดความจริง
       const doneOfNeed = need ? mine.find(a => a.action_type === need
         && (!_breachSince || String(a.performed_at || '').slice(0, 10) >= _breachSince)) : null;
@@ -2816,8 +2862,10 @@
         // เหตุที่เข้าเกณฑ์ — บอกให้ชัดว่าติดเพราะอะไร ไม่ต้องเดา
         breach_late: _hitLate, breach_absent: _hitAbsent,
         breach_why: NEWRULE
-          ? [ _hitLate ? ('มาสาย ' + _rl.length + ' ครั้งใน ' + lateWinDays + ' วัน รวม ' + _rlMin + ' นาที (เกณฑ์ ' + lateCntRule + ' ครั้ง' + (lateTotMinRule > 0 ? (' และเกิน ' + lateTotMinRule + ' นาที') : '') + ')') : '',
-              _hitAbsent ? ('ขาดงานไม่ยื่นลา ' + _ra.length + ' วัน (เกณฑ์ ' + absCntRule + ')') : '',
+          ? [ _hitLate ? ('มาสาย ' + _rl.length + ' ครั้ง' + (_lastDocAt ? ' หลังปิดเอกสาร ' + _thDate(_lastDocAt) : 'ใน ' + lateWinDays + ' วัน')
+                + ' · สายจริงรวม ' + _rlMinRaw + ' นาที (นับเข้าเกณฑ์ ' + _rlMin + ' นาที หลังหักผ่อนผัน)'
+                + ' · เกณฑ์ ' + lateCntRule + ' ครั้ง' + (lateTotMinRule > 0 ? (' และเกิน ' + lateTotMinRule + ' นาที') : '')) : '',
+              _hitAbsent ? ('ขาดงานไม่ยื่นลา ' + _ra.length + ' วัน' + (_lastDocAt ? ' หลังปิดเอกสาร ' + _thDate(_lastDocAt) : '') + ' (เกณฑ์ ' + absCntRule + ')') : '',
               _severeRun ? ('★ ขาดติดกัน ' + _run.n + ' วัน ตั้งแต่ ' + _run.at + ' — เข้าข่ายละทิ้งหน้าที่') : '' ].filter(Boolean).join(' · ')
           : [ _hitLate ? ('สายรวม ' + (e.late_total||0) + ' นาที (เกณฑ์ ' + lateMinTotal + ')') : '',
               _hitAbsent ? ('ขาดงาน ' + (e.absent||0) + ' วัน (เกณฑ์ ' + absentMinD + ')') : '' ].filter(Boolean).join(' · '),
@@ -2828,6 +2876,12 @@
         rule_late_count: lateCntRule, rule_late_window_days: lateWinDays,
         rule_absent_count: absCntRule, rule_absent_run_severe: absRunSevere,
         roll_late_count: _rl.length, roll_late_dates: _rl, roll_late_min: _rlMin,
+        // ★ 22 ธ.ค. 69 — นาทีที่สายจริง (ก่อนหักผ่อนผัน) · คอลัมน์ "นาทีรวม" ต้องโชว์ตัวนี้
+        roll_late_min_raw: _rlMinRaw,
+        // ★ ช่วงที่นับ: ถ้าเคยปิดเอกสารแล้ว จะนับเฉพาะเหตุหลังวันนั้น
+        count_after_doc: _lastDocAt,
+        roll_late_before: Math.max(0, _rlAll.length - _rl.length),
+        roll_absent_before: Math.max(0, _raAll.length - _ra.length),
         rule_late_total_min: lateTotMinRule,
         roll_absent_count: _ra.length, roll_absent_dates: _ra,
         absent_run: _run.n, absent_run_from: _run.at, severe_run: _severeRun,
@@ -2863,8 +2917,8 @@
         action_done_by: doneOfNeed ? doneOfNeed.performed_by : null,
         // สถานะ: ปิดเคสแล้ว / มีเคสเปิด / ครบ 3 ใบรอเปิดเคส / รอบนี้ต้องทำขั้นถัดไป / ทำแล้ว / ไม่ต้องทำ
         action_status: (tc && tc.status === 'closed') ? 'case_closed'
-          : (tc ? 'case_open' : (nearTermination ? 'need_termination' : ((lastLadder && !lastLadder.doc_at) ? 'await_doc' : ((observing && breach) ? 'observing' : (!need ? 'none' : (doneOfNeed ? 'done' : 'pending')))))),
-        observing: observing, obs_state: obsState, obs_since: obsSince,
+          : (tc ? 'case_open' : (nearTermination ? 'need_termination' : ((lastLadder && !lastLadder.doc_at) ? 'await_doc' : ((observing && (breach || _inWatch)) ? 'observing' : (!need ? 'none' : (doneOfNeed ? 'done' : 'pending')))))),
+        observing: observing, obs_state: obsState, obs_since: obsSince, in_watch: _inWatch,
         last_action_type: lastLadder ? lastLadder.action_type : null,
         last_action_doc_at: lastLadder ? (lastLadder.doc_at || null) : null,
         // ★ 21 ก.ย. 69 — ไว้ทำปุ่ม "เปิดเอกสาร + ให้เซ็น" บนการ์ดโดยตรง (เดิมซ่อนอยู่ในไทม์ไลน์ หาไม่เจอ)
