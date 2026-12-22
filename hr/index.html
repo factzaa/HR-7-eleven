@@ -6477,13 +6477,18 @@ function renderDiscipline(){
   //   เดิมโชว์ทั้งรอบอย่างเดียว เช่น เจน สาย 9 / 727 นาที ทั้งที่ระบบตัดสินจากแค่ 3 ครั้ง / 68 นาที
   //   ผู้จัดการอ่านแล้วนึกว่าหนักกว่าความจริง และหาไม่เจอว่าตัวเลขไหนทำให้เข้าเกณฑ์
   const _RF = _RN.roll_from || '';
+  /* ★ 22 ธ.ค. 69 — คอลัมน์ "นาทีรวม" เคยโชว์นาทีของ "รอบปัจจุบัน" ทั้งที่กติกาตัดสินจากนาทีใน
+     หน้าต่างหมุน → รอบที่เพิ่งเริ่มเลยขึ้นใกล้ศูนย์ อ่านแล้วเหมือนระบบไม่สนเกณฑ์นาที
+     แก้เป็นใช้ roll_late_min_raw ที่ API ส่งมา และโชว์ "นาทีที่สายจริง" (ก่อนหักผ่อนผัน)
+     ไม่ใช่นาทีหลังหักผ่อนผัน ไม่งั้นพนักงานอ่านว่าสายนิดเดียว ทั้งที่มาสายจริงมากกว่านั้น */
   const _cnt2 = (x, kind) => {
-    const full = kind === 'late' ? (x.late_count || 0) : kind === 'min' ? (x.late_total || 0) : (x.absent || 0);
+    const rawCycle = (x.late_items || []).reduce((s, i) => s + (Number(i.r != null ? i.r : i.m) || 0), 0);
+    const full = kind === 'late' ? (x.late_count || 0) : kind === 'min' ? rawCycle : (x.absent || 0);
     const red  = v => (v > 0 && kind !== 'min') ? `<span style="color:var(--red)">${v}</span>` : String(v);
     if (!_RN.new_rule || !_RF) return red(full);
     const cut = kind === 'late' ? (x.roll_late_count || 0)
               : kind === 'abs'  ? (x.roll_absent_count || 0)
-              : (x.late_items || []).filter(i => String(i.d || '') >= _RF).reduce((s, i) => s + (Number(i.m) || 0), 0);
+              : (x.roll_late_min_raw || 0);
     if (cut === full) return red(full);
     return red(cut) + ` <span style="color:var(--muted);font-weight:400" title="ทั้งรอบ">(${full})</span>`;
   };
@@ -6509,16 +6514,28 @@ function renderDiscipline(){
     if(!li.length && !ai.length) return '';
     const shn = a => esc(_SHN[a.s]||('กะ '+(a.s||'-')));
     const rowAb = (a,m) => `<div class="dq-ev${m?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">มีเวร${esc(_shLbl(a.s,a.st))} · ไม่ลงเวลา · ไม่มีใบลา</span><span class="v${m?'':' ab'}">${m?'ไม่นับ':'ขาดงาน'}</span></div>`;
-    const rowLt = (a,m) => `<div class="dq-ev${m?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">${shn(a)}${a.ci?(' · เข้า '+esc(_hhmm(a.ci))+' น.'):''}</span><span class="v">${m?'ไม่นับ':('สาย '+a.m+' น.')}</span></div>`;
+    /* ★ 22 ธ.ค. 69 — โชว์ "สายจริง" (ก่อนหักผ่อนผัน) เป็นตัวหลัก
+       เดิมโชว์นาทีหลังหักผ่อนผัน พนักงานอ่านแล้วนึกว่าสายนิดเดียว ทั้งที่มาสายจริงกว่านั้นมาก */
+    const rowLt = (a,m) => { const raw = Number(a.r!=null?a.r:a.m)||0, cnt = Number(a.m)||0;
+      const txt = m ? 'ไม่นับ' : ('สาย '+raw+' น.'+((a.g>0 && raw!==cnt)?(' <span style="opacity:.65;font-weight:400">(นับ '+cnt+')</span>'):''));
+      return `<div class="dq-ev${m?' mute':''}"><span class="d">${esc(_dmy(a.d))}</span><span class="t">${shn(a)}${a.ci?(' · เข้า '+esc(_hhmm(a.ci))+' น.'):''}</span><span class="v">${txt}</span></div>`; };
     // ★ 10 ธ.ค. 69 — แยก "วันที่นับ" กับ "วันที่ไม่นับ" · ของจริงวันที่ไม่นับมีเยอะกว่ามาก
     //   ถ้าโชว์ปนกันหมด บรรทัดที่เป็นเหตุจริงจะจมอยู่กลางรายการ จึงพับวันที่ไม่นับไว้ให้กดดู
+    /* ★ 22 ธ.ค. 69 — วันที่เกิดก่อน "ปิดเอกสารใบล่าสุด" ถือว่าชำระไปแล้ว ไม่นับซ้ำ */
+    const dc = String(x.count_after_doc||'');
+    const skip = d => (!!(cf && d < cf)) || (!!(dc && d <= dc));
     const hit=[], off=[];
-    ai.forEach(a=>{ const m = !!(cf && a.d < cf); (m?off:hit).push(rowAb(a,m)); });
-    li.forEach(a=>{ const m = !!(cf && a.d < cf); (m?off:hit).push(rowLt(a,m)); });
+    ai.forEach(a=>{ const m = skip(a.d); (m?off:hit).push(rowAb(a,m)); });
+    li.forEach(a=>{ const m = skip(a.d); (m?off:hit).push(rowLt(a,m)); });
     const more = off.length
       ? `<details class="dq-more"><summary>ดูวันที่ไม่ถูกนับ (${off.length})</summary>${off.slice(-8).join('')}</details>` : '';
     const cut = _RN.new_rule
-      ? `<div class="dq-cut">เกณฑ์ตอนนี้ สาย ${_RN.late_cnt} ครั้งใน ${_RN.late_window_days} วัน หรือ ขาดไม่ยื่นลา ${_RN.absent_cnt} วัน · เริ่มนับ ${esc(_dmy(cf))}</div>` : '';
+      ? `<div class="dq-cut">เกณฑ์ตอนนี้ สาย ${_RN.late_cnt} ครั้งใน ${_RN.late_window_days} วัน${_RN.late_total_min>0?(' และสายที่นับรวมเกิน '+_RN.late_total_min+' นาที'):''} หรือ ขาดไม่ยื่นลา ${_RN.absent_cnt} วัน · เริ่มนับ ${esc(_dmy(cf))}`
+        + (dc ? `<br><b>นับเฉพาะเหตุหลังวันที่ ${esc(_dmy(dc))}</b> (วันปิดเอกสารใบล่าสุด) — ความผิดก่อนหน้านั้นถือว่าดำเนินการไปแล้ว`
+              + ((Number(x.roll_late_before)||0)+(Number(x.roll_absent_before)||0) > 0
+                  ? ` · ตัดออก ${(Number(x.roll_late_before)||0)} สาย · ${(Number(x.roll_absent_before)||0)} ขาด` : '')
+            : '')
+        + `</div>` : '';
     return `<div class="dq-why"><h5>โดนเพราะอะไร${x.breach_why?(' — '+esc(x.breach_why)):''}</h5>${hit.slice(-8).join('')}${more}${cut}</div>`;
   };
   // ปุ่มอนุโลม — ผจก. "ขอ" สำนักงาน "อนุมัติ"
