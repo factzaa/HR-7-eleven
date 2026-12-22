@@ -1031,6 +1031,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   <button class="tab" id="tab_discipline"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></span>วินัย & ใบเตือน</button>
   <button class="tab" id="tab_score"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg></span>คะแนนวินัย</button>
   <button class="tab" id="tab_terminate"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></span>พิจารณาเลิกจ้าง</button>
+  <button class="tab" id="tab_exit"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M17 8l4 4-4 4"/><path d="M21 12H10"/></svg></span>พ้นสภาพ/ลาออก</button>
   <button class="tab" id="tab_advance"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.4"/></svg></span>เบิกเงินล่วงหน้า</button>
   <button class="tab" id="tab_payroll"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M16 14h2"/></svg></span>เงินเดือน</button>
   <button class="tab" id="tab_shirt"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M8 3l4 2 4-2 5 3-2.5 4L17 9v11H7V9l-1.5 1L3 6z"/></svg></span>เบิกซื้อเสื้อ</button>
@@ -1759,6 +1760,39 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
     </select>
   </div>
   <div id="tm_cases"><div class="empty">—</div></div>
+</div>
+
+<!-- พ้นสภาพ/ลาออก — เฟส 1 สายลาออกเอง (ไม่เกี่ยวกับ "พิจารณาเลิกจ้าง" ซึ่งเป็นคนละเรื่อง) -->
+<div id="view_exit" class="container" style="display:none">
+  <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-left:5px solid #2563eb;border-radius:12px;padding:12px 14px;margin:0 4px 14px;font-size:13.5px;color:#1e3a8a;line-height:1.65">
+    <b>หน้านี้ใช้ตอน "การพ้นสภาพเกิดขึ้นแล้ว" — คนละเรื่องกับหน้าพิจารณาเลิกจ้าง</b><br>
+    การลาออกเป็นการแสดงเจตนาฝ่ายเดียวของพนักงาน มีผลเมื่อมาถึงนายจ้าง <u>ไม่ต้องรออนุมัติ</u>
+    ปุ่มของสำนักงานจึงมีแค่ “ลงรับ” ไม่มี “ไม่อนุมัติ” · การถอนใบลาออกต้องยินยอมทั้งสองฝ่าย
+  </div>
+  <div id="ex_notinstalled" style="display:none;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:12px 14px;margin:0 4px 14px;font-size:13.5px;color:#7c2d12">
+    ยังไม่ได้ติดตั้งระบบพ้นสภาพ — รันไฟล์ <code>supabase/exit_cases.sql</code> ใน Supabase → SQL Editor ก่อน แล้วรีเฟรชหน้านี้
+  </div>
+  <div id="ex_rolebar" style="display:none;background:#f1f5f9;border:1.5px solid #cbd5e1;border-radius:12px;padding:11px 14px;margin:0 4px 14px;font-size:13px;color:#334155;line-height:1.7"></div>
+
+  <div class="card" style="margin:0 4px 14px">
+    <div class="card-h"><b>เคสที่กำลังดำเนินการ</b></div>
+    <div id="ex_cases"><div class="empty">—</div></div>
+  </div>
+
+  <div class="card" style="margin:0 4px 14px">
+    <div class="card-h"><b>เมนูลาออกที่เปิดค้างอยู่</b>
+      <span style="font-size:12.5px;color:var(--muted);font-weight:400">หมดอายุเองตามเวลาที่ตั้งไว้ · ปิดก่อนได้</span></div>
+    <div id="ex_unlocked"><div class="empty">—</div></div>
+  </div>
+
+  <div class="card" style="margin:0 4px 14px">
+    <div class="card-h"><b>เปิดเมนูลาออกให้พนักงาน</b>
+      <span style="font-size:12.5px;color:var(--muted);font-weight:400">พนักงานจะไม่เห็นเมนูนี้ในแอปเลย จนกว่าจะเปิดให้</span></div>
+    <div style="padding:0 2px 10px">
+      <input type="text" id="ex_search" placeholder="ค้นชื่อ/รหัส/สาขา" style="width:100%;max-width:320px;padding:9px 11px;border:1.5px solid var(--line2);border-radius:10px;font:inherit;font-size:14px">
+    </div>
+    <div id="ex_emps"><div class="empty">—</div></div>
+  </div>
 </div>
 
 <!-- เบิกเงินล่วงหน้า -->
@@ -4661,7 +4695,7 @@ function authBody(){ return MGR_MODE ? { mgr_emp: MGR_EMP, mgr_pin: MGR_PIN } : 
 // ★ 8 พ.ย. 69 — เปิดเมนู "สรุปรายบุคคล" (empsum) ให้ ผจก. — ดูอย่างเดียว เห็นเฉพาะพนักงานสาขาตัวเอง
 //   เซิร์ฟเวอร์กรองสาขาให้เอง (hrEmpCards/hrEmpSummary) ไม่ได้พึ่งการซ่อนฝั่งหน้าเว็บอย่างเดียว
 //   ปุ่มที่เขียนข้อมูล (บวกคะแนน · ให้นิดาแนะนำคะแนน · ช่องบันทึกของ HR) ถูกซ่อน · พิมพ์เอกสาร/ออกบัตรยังใช้ได้
-const MGR_TABS = ['ojt','shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','subreport','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
+const MGR_TABS = ['ojt','shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','subreport','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','exit','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
 let DATA = { headers:[], rows:[], branches:[], shifts:[] };
 let editing = null;
 let photoState = { url:'', newBase64:'' };
@@ -8535,6 +8569,166 @@ const TM_STATUS_COLOR={ proposed:'#c2410c', hr_review:'#1d4ed8', decision:'#2b32
 
 // สิทธิ์: ผจก.สาขา = เสนอเปิดเคส + บันทึกความเห็นเพิ่ม เท่านั้น (ตรวจซ้ำที่ฝั่ง API ด้วย PIN จริง)
 let TERM_CAN = { propose:true, note:true, view:true, review:true, decide:true, cancel:true, reopen:true, edit:true, rules:true, risk:true };
+/* ============================================================
+   พ้นสภาพ/ลาออก — เฟส 1   ★ 22 ธ.ค. 69
+   · ไม่มีปุ่ม "ไม่อนุมัติใบลาออก" โดยตั้งใจ (ดูหัวข้อในหน้าจอ)
+   · ถอนใบลาออกต้องมีคำขอจากพนักงานก่อน แล้วสำนักงานจึงยินยอม
+   ============================================================ */
+let EXITV=null, EXIT_SEARCH="";
+const EXIT_KINDC={ resign:"#0f766e", probation_fail:"#b45309", abandon:"#b91c1c", dismiss:"#7f1d1d" };
+function exBD(d){ return (typeof beDate==="function"&&d)?beDate(d):(d||"—"); }
+async function loadExit(){
+  const [bd, lst] = await Promise.all([
+    post({ action:"hr_exit_board", ...authBody() }),
+    post({ action:"hr_exit_list", ...authBody(), status:"open" }),
+  ]);
+  const miss = (bd && bd.not_installed) || (lst && lst.not_installed);
+  $("ex_notinstalled").style.display = miss ? "block" : "none";
+  if(miss){ $("ex_cases").innerHTML=""; $("ex_unlocked").innerHTML=""; $("ex_emps").innerHTML=""; return; }
+  if(!bd.ok){ $("ex_emps").innerHTML='<div class="empty">'+esc(bd.error||"โหลดไม่สำเร็จ")+'</div>'; return; }
+  EXITV = { board:bd, cases:(lst.ok?lst.cases:[])||[] };
+  const rb=$("ex_rolebar");
+  if(rb){
+    if(bd.role==="mgr"){ rb.style.display="block";
+      rb.innerHTML = bd.can_unlock
+        ? "<b>สิทธิ์ผู้จัดการสาขา</b> — เปิดเมนูลาออกให้ลูกน้องสาขาตัวเองได้ และรับทราบใบที่ยื่นแล้ว · การลงรับและการยินยอมให้ถอน เป็นสิทธิ์ของสำนักงาน"
+        : "<b>สิทธิ์ผู้จัดการสาขา</b> — ดูและรับทราบใบที่ยื่นแล้วได้ · การเปิดเมนูลาออก การลงรับ และการยินยอมให้ถอน เป็นสิทธิ์ของสำนักงาน (เปิดให้ ผจก. ได้โดยตั้ง exit_unlock_mgr = 1)";
+    } else rb.style.display="none";
+  }
+  const sb=$("ex_search");
+  if(sb && !sb._wired){ sb._wired=true; sb.addEventListener("input", ()=>{ EXIT_SEARCH=sb.value; renderExEmps(); }); }
+  renderExCases(); renderExUnlocked(); renderExEmps();
+}
+function renderExCases(){
+  const list=(EXITV.cases||[]).filter(c=>c.status!=="unlocked");
+  if(!list.length){ $("ex_cases").innerHTML='<div class="empty">ยังไม่มีเคสที่กำลังดำเนินการ</div>'; return; }
+  $("ex_cases").innerHTML = list.map(c=>{
+    const col=EXIT_KINDC[c.kind]||"#475569";
+    return '<div class="shift-row" style="cursor:pointer" onclick="openExitCase(\''+c.id+'\')">'
+      +'<div style="flex:1;min-width:0">'
+      +'<div style="font-weight:700">'+esc(c.emp_name||c.emp_id)+(c.nickname?' ('+esc(c.nickname)+')':'')
+        +' <span class="pill" style="background:'+col+'1a;color:'+col+';font-weight:700">'+esc(c.kind_label||"")+'</span></div>'
+      +'<div style="font-size:12.5px;color:var(--muted)">'+esc(c.case_no||"")+' · '+esc(c.branch_name||c.branch_id||"")
+        +(c.last_work_date?(' · วันทำงานวันสุดท้าย '+exBD(c.last_work_date)):'')+'</div></div>'
+      +'<div style="text-align:right"><div style="font-size:12.5px;font-weight:700">'+esc(c.status_label||c.status)+'</div>'
+      +(c.final_pay_date?('<div style="font-size:12px;color:var(--muted)">จ่ายงวดสุดท้าย '+exBD(c.final_pay_date)+'</div>'):'')
+      +'</div></div>';
+  }).join("");
+}
+function renderExUnlocked(){
+  const list=(EXITV.board.unlocked||[]);
+  if(!list.length){ $("ex_unlocked").innerHTML='<div class="empty">ไม่มีเมนูที่เปิดค้างอยู่</div>'; return; }
+  $("ex_unlocked").innerHTML = list.map(u=>
+    '<div class="shift-row"><div style="flex:1;min-width:0">'
+    +'<div style="font-weight:700">'+esc(u.emp_name||u.emp_id)+(u.nickname?' ('+esc(u.nickname)+')':'')+'</div>'
+    +'<div style="font-size:12.5px;color:var(--muted)">'+esc(u.case_no||"")+' · เปิดโดย '+esc(u.unlocked_by||"")
+      +' · '+esc(u.unlock_note||"")+'</div></div>'
+    +'<div style="text-align:right;display:flex;align-items:center;gap:8px">'
+    +(u.expired ? '<span class="pill" style="background:#f1f5f9;color:#64748b;font-weight:700">หมดอายุแล้ว</span>'
+                : '<span class="pill" style="background:#fff7e8;color:#8a5a06;font-weight:700">เหลือ '+u.hours_left+' ชม.</span>')
+    +'<button class="minibtn" onclick="exCancelUnlock(\''+u.id+'\')">ปิดเมนู</button></div></div>'
+  ).join("");
+}
+function renderExEmps(){
+  const q=(EXIT_SEARCH||"").trim().toLowerCase();
+  let list=(EXITV.board.employees||[]);
+  if(q) list=list.filter(e=>[e.emp_id,e.name,e.nickname,e.branch_name].some(x=>String(x||"").toLowerCase().includes(q)));
+  if(!EXITV.board.can_unlock){ $("ex_emps").innerHTML='<div class="empty">สิทธิ์ของท่านยังเปิดเมนูลาออกให้พนักงานไม่ได้</div>'; return; }
+  if(!list.length){ $("ex_emps").innerHTML='<div class="empty">ไม่พบพนักงานที่ค้นหา</div>'; return; }
+  $("ex_emps").innerHTML = list.slice(0,200).map(e=>
+    '<div class="shift-row"><div style="flex:1;min-width:0">'
+    +'<div style="font-weight:700">'+esc(e.name||e.emp_id)+(e.nickname?' ('+esc(e.nickname)+')':'')+'</div>'
+    +'<div style="font-size:12.5px;color:var(--muted)">'+esc(e.emp_id)+' · '+esc(e.branch_name||"")
+      +(e.position?(' · '+esc(e.position)):'')+'</div></div>'
+    +(e.live_case
+      ? '<span class="pill" style="background:#eef6ff;color:#1d4e89;font-weight:700">มีเคสอยู่แล้ว</span>'
+      : '<button class="minibtn" onclick="exOpenUnlock(\''+e.emp_id+'\')">เปิดเมนูลาออก</button>')
+    +'</div>'
+  ).join("");
+}
+function exOpenUnlock(empId){
+  const e=(EXITV.board.employees||[]).find(x=>String(x.emp_id)===String(empId)); if(!e) return;
+  const why=prompt("เปิดเมนูลาออกให้ "+(e.name||empId)+"\n\nระบุเหตุผลที่เปิด (บังคับ — เก็บเป็นหลักฐาน)\nเช่น: พนักงานแจ้งด้วยวาจา 22 ธ.ค. ขอออกสิ้นเดือน");
+  if(why===null) return;
+  if(!String(why).trim()){ toast("err","ต้องระบุเหตุผลที่เปิด"); return; }
+  exDoUnlock(empId, String(why).trim());
+}
+async function exDoUnlock(empId, why){
+  const r=await post({ action:"hr_exit_unlock", ...authBody(), data:{ emp_id:empId, unlock_note:why } });
+  if(!r.ok){ toast("err", r.error||"เปิดเมนูไม่สำเร็จ"); return; }
+  toast("ok","เปิดเมนูให้แล้ว ("+r.case_no+") — พนักงานจะเห็นเมนูในแอป");
+  loadExit();
+}
+async function exCancelUnlock(id){
+  const why=prompt("ปิดเมนูลาออกใบนี้\n\nระบุเหตุผล (ไม่บังคับ)");
+  if(why===null) return;
+  const r=await post({ action:"hr_exit_unlock_cancel", ...authBody(), data:{ id, note:String(why||"").trim() } });
+  if(!r.ok){ toast("err", r.error||"ปิดไม่สำเร็จ"); return; }
+  toast("ok","ปิดเมนูแล้ว"); loadExit();
+}
+async function openExitCase(id){
+  const r=await post({ action:"hr_exit_get", ...authBody(), id });
+  if(!r.ok){ toast("err", r.error||"เปิดเคสไม่สำเร็จ"); return; }
+  const c=r.case, can=r.can||{};
+  const askedWithdraw=(r.steps||[]).some(s=>s.stage==="withdraw_ask");
+  const rows=[
+    ["วันที่ยื่น", exBD(c.notice_date)],
+    ["วันทำงานวันสุดท้าย", exBD(c.last_work_date)],
+    ["แจ้งล่วงหน้า", (c.notice_days_given==null?"—":(c.notice_days_given+" วัน (กติกา "+c.notice_days_req+" วัน)"))
+       +(c.notice_short?(c.notice_ack?" · พนักงานรับทราบแล้ว":" · ยังไม่รับทราบ"):"")],
+    ["เหตุผล", (c.reason_text||c.reason_code||"—")],
+    ["ติดต่อหลังออก", (c.contact_after||"—")],
+    ["รอบเงินเดือนสุดท้าย", (c.final_cycle? c.final_cycle.split("..").map(exBD).join(" – ") : "—")],
+    ["วันจ่ายงวดสุดท้าย", exBD(c.final_pay_date)],
+    ["ยอดที่ตั้งหักไว้", (Number(c.owed_total)>0? Number(c.owed_total).toLocaleString()+" บาท":"ไม่มี")],
+  ];
+  const debts=(r.debts||[]).map(d=>"<tr><td>"+esc(d.label||"")+"</td><td style=\"text-align:right\">"+Number(d.amount||0).toLocaleString()+"</td></tr>").join("");
+  const tl=(r.steps||[]).map(s=>
+    '<div style="padding:7px 0;border-bottom:1px dashed var(--line2)">'
+    +'<div style="font-weight:700;font-size:13px">'+esc(s.stage)+' · '+esc(s.actor||"")+'</div>'
+    +'<div style="font-size:12.5px;color:var(--muted)">'+esc(new Date(s.at).toLocaleString("th-TH"))+'</div>'
+    +(s.note?('<div style="font-size:13px;margin-top:2px;white-space:pre-line">'+esc(s.note)+'</div>'):'')
+    +'</div>').join("");
+  const btn=[];
+  if(c.status==="submitted") btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'mgr_ack\')">ผจก. รับทราบ</button>');
+  if(can.log && (c.status==="submitted"||c.status==="mgr_ack")) btn.push('<button class="minibtn primary" onclick="exStep(\''+c.id+'\',\'hr_log\')">ลงรับ (ตั้งวันสิ้นสุดการทำงาน)</button>');
+  if(can.log && c.status==="hr_logged") btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'clear_start\')">เริ่มตรวจยอดหักงวดสุดท้าย</button>');
+  btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'note\')">บันทึกข้อความเพิ่ม</button>');
+  if(can.withdraw && askedWithdraw && ["submitted","mgr_ack","hr_logged"].includes(c.status))
+    btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'withdraw\')">ยินยอมให้ถอนใบลาออก</button>');
+  openModal((c.case_no||"")+" · "+(c.emp_name||""),
+    '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">'+esc(c.kind_label||"")+' · '+esc(c.branch_name||"")
+      +' · สถานะ <b>'+esc(c.status_label||c.status)+'</b></div>'
+    +(askedWithdraw&&c.status!=="withdrawn"?'<div style="background:#fff7e8;border:1.5px solid #f3d38a;color:#8a5a06;border-radius:10px;padding:9px 11px;font-size:13px;margin-bottom:10px">พนักงานยื่นคำขอถอนใบลาออกไว้ — การถอนมีผลเมื่อสำนักงานกดยินยอมเท่านั้น</div>':'')
+    +'<table style="width:100%;font-size:13.5px;border-collapse:collapse">'
+    +rows.map(x=>'<tr><td style="color:var(--muted);padding:4px 8px 4px 0">'+esc(x[0])+'</td><td style="font-weight:700;text-align:right">'+esc(x[1])+'</td></tr>').join("")
+    +'</table>'
+    +(debts?('<div style="margin-top:12px;font-weight:700;font-size:13.5px">ยอดที่ตั้งหักไว้ (ไม่ใช่หนี้ค้าง — หักคืนตามรอบอยู่แล้ว)</div>'
+        +'<table style="width:100%;font-size:13px;border-collapse:collapse;margin-top:4px">'+debts+'</table>'):'')
+    +(c.sign_url?('<div style="margin-top:12px;font-weight:700;font-size:13.5px">ลายเซ็นพนักงาน</div>'
+        +'<img src="'+esc(c.sign_url)+'" style="max-width:260px;border:1px solid var(--line2);border-radius:8px;background:#fff">'
+        +'<div style="font-size:11.5px;color:var(--muted);margin-top:3px">เซ็นเมื่อ '+esc(c.sign_at?new Date(c.sign_at).toLocaleString("th-TH"):"—")
+        +(c.sign_ua?(' · '+esc(String(c.sign_ua).slice(0,60))):'')
+        +(c.sign_hash?('<br>ผูกกับข้อความ sha256 '+esc(String(c.sign_hash).slice(0,16))+'…'):'')+'</div>'):'')
+    +'<div style="margin-top:14px;font-weight:700;font-size:13.5px">ไทม์ไลน์</div>'+tl
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+btn.join("")+'</div>'
+    +'<div style="font-size:11.5px;color:var(--muted);margin-top:10px">ไม่มีปุ่ม “ไม่อนุมัติใบลาออก” โดยตั้งใจ — การลาออกไม่ต้องรออนุมัติ ถ้าต้องการคุยเรื่องวันที่ ให้บันทึกข้อความเพิ่มแล้วติดต่อพนักงานโดยตรง</div>'
+  );
+}
+async function exStep(id, stage){
+  const ask={ mgr_ack:"ความเห็นของผู้จัดการ (จัดกะทดแทนได้ไหม มีของค้างไหม)",
+              hr_log:"บันทึกการลงรับ", clear_start:"หมายเหตุ", note:"ข้อความที่ต้องการบันทึก",
+              withdraw:"เหตุผลที่ยินยอมให้ถอน" }[stage]||"หมายเหตุ";
+  const note=prompt(ask); if(note===null) return;
+  if(stage!=="note" && stage!=="mgr_ack" && !String(note).trim()){ toast("err","ต้องระบุหมายเหตุ"); return; }
+  if(stage==="hr_log" && !confirm("ลงรับใบลาออกนี้\n\nระบบจะตั้งวันสิ้นสุดการทำงานให้พนักงานตามวันที่ในใบ และยกเลิกเวรหลังวันนั้น\nดำเนินการต่อหรือไม่?")) return;
+  const data={ case_id:id, stage, note:String(note||"").trim() };
+  if(stage==="withdraw") data.emp_asked=true;
+  const r=await post({ action:"hr_exit_step", ...authBody(), data });
+  if(!r.ok){ toast("err", r.error||"บันทึกไม่สำเร็จ"); return; }
+  toast("ok","บันทึกแล้ว"+(r.final_pay_date?(" · จ่ายงวดสุดท้าย "+exBD(r.final_pay_date)):""));
+  closeModal(); loadExit();
+}
 async function loadTerm(){
   const cyc=$('tm_cycle').value;
   $('tm_cand').innerHTML='<div class="empty">กำลังตรวจสอบตามเกณฑ์…</div>';
@@ -15690,7 +15884,7 @@ async function loadMdailyDash(){
     +'</div>';
 }
 
-const ALL_TABS = ['ojt','shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','subreport','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
+const ALL_TABS = ['ojt','shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','exit','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','subreport','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
 // ============================================================
 // ★ 26 พ.ย. 69 — หน้าที่ตามตำแหน่ง (Job Description) · เส้นเวลาในกะ
 //   เนื้อหาอยู่ในฐานข้อมูลล้วน ๆ (ตาราง job_desc) ไม่ฝังในโค้ด
@@ -16817,6 +17011,7 @@ showTab = function(name){
   else if(name==='discipline') loadDiscipline();
   else if(name==='score') loadScore();
   else if(name==='terminate') loadTerm();
+  else if(name==='exit') loadExit();
   else if(name==='advance') loadAdvance();
   else if(name==='payroll') enterPayroll();
   else if(name==='shirt') loadShirt();
@@ -19424,7 +19619,7 @@ async function stkUploadGo(){
 
 const NAV_GROUPS=[
   { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>', label:'ภาพรวม',     tabs:['dashboard','mgrdash','board','analytics','salesDash','goals','auditDash','stock'] },
-  { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M4 19c0-2.8 2.2-5 5-5s5 2.2 5 5"/><path d="M16 6.5a3 3 0 0 1 0 5.8"/><path d="M20 19c0-2.2-1.3-4-3.2-4.7"/></svg>', label:'พนักงาน',    tabs:['employees','empsum','ojt','probation','mgreval','recruit'] },
+  { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M4 19c0-2.8 2.2-5 5-5s5 2.2 5 5"/><path d="M16 6.5a3 3 0 0 1 0 5.8"/><path d="M20 19c0-2.2-1.3-4-3.2-4.7"/></svg>', label:'พนักงาน',    tabs:['employees','empsum','ojt','probation','mgreval','recruit','exit'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 13l2 2 4-4"/></svg>', label:'งาน & ตรวจ', tabs:['mgrtasks','mgrdailyrev','handover','subreport','taskset','special','qa','shelf','exams','lineFeed'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>', label:'เวลา/ลา/กะ', tabs:['report','attnedit','shiftexit','schedule','leaves'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>', label:'วินัย',       tabs:['discipline','score','terminate'] },
