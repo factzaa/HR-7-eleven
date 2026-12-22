@@ -441,6 +441,12 @@
         case 'hr_exit_doc_issue':     return await hrExitDocIssue(p.data, p);
         case 'hr_exit_doc_get':       return await hrExitDocGet(p.data, p);
         case 'hr_exit_sso':           return await hrExitSso(p.data, p);
+        // ---- เฟส 4: สายไม่ผ่านทดลองงาน / ละทิ้งหน้าที่ / เลิกจ้าง ----
+        case 'hr_exit_sources':       return await hrExitSources(p);
+        case 'hr_exit_open':          return await hrExitOpenCase(p.data, p);
+        case 'hr_exit_recall':        return await hrExitRecall(p.data, p);
+        case 'hr_exit_recall_result': return await hrExitRecallResult(p.data, p);
+        case 'hr_exit_severance':     return await hrExitSeveranceSet(p.data, p);
         // ---- เบิกเงินล่วงหน้า ----
         case 'hr_advance_config_get': return await hrAdvanceConfigGet();
         case 'hr_advance_config_save':return await hrAdvanceConfigSave(p.data);
@@ -7379,8 +7385,12 @@
     mgr_ack: 'ผจก. รับทราบแล้ว — รอสำนักงานลงรับ', hr_logged: 'สำนักงานลงรับแล้ว',
     clearing: 'กำลังตรวจยอดหักงวดสุดท้าย', completed: 'ปิดเคสแล้ว',
     withdrawn: 'ถอนใบลาออก', cancelled: 'ยกเลิก',
+    // ---- เฟส 4 ----
+    notice_sent: 'เปิดเรื่องแล้ว — รอออกหนังสือ/ถึงวันพ้นสภาพ',
+    recall_sent: 'ออกหนังสือเรียกกลับแล้ว — รอผล',
+    escalated: 'ส่งต่อเป็นเคสพิจารณาเลิกจ้าง',
   };
-  const EXIT_LIVE = ['unlocked', 'submitted', 'mgr_ack', 'hr_logged', 'clearing'];
+  const EXIT_LIVE = ['unlocked', 'submitted', 'mgr_ack', 'hr_logged', 'clearing', 'notice_sent', 'recall_sent'];
   // ★ ตารางยังไม่ถูกสร้าง = ยังไม่ได้รัน exit_cases.sql — คืน not_installed แทนที่จะโยน error ให้หน้าจอพัง
   function _exitMissing(e) {
     const m = String((e && (e.message || e.code)) || '');
@@ -7609,8 +7619,15 @@
       const docs  = (kR.data || []).slice().sort((a, b) => String(a.issued_at || '').localeCompare(String(b.issued_at || '')));
       return {
         ok: true, role: me.role, actor: me.name,
-        can: { log: me.role === 'hr', mgr_ack: true, note: true, withdraw: me.role === 'hr', close: me.role === 'hr' },
-        case: Object.assign({}, c, { kind_label: EXIT_KIND[c.kind] || c.kind, status_label: EXIT_STATUS[c.status] || c.status }),
+        can: { log: me.role === 'hr', mgr_ack: true, note: true, withdraw: me.role === 'hr', close: me.role === 'hr',
+               // ---- เฟส 4 ----
+               recall: me.role === 'hr' && c.kind === 'abandon', severance: me.role === 'hr' && c.kind !== 'resign' },
+        case: Object.assign({}, c, {
+          kind_label: EXIT_KIND[c.kind] || c.kind, status_label: EXIT_STATUS[c.status] || c.status,
+          recall_method_label: EXIT_RECALL_WAY[c.recall_method] || c.recall_method || '',
+          // ★ คิดใหม่ทุกครั้งที่เปิดเคส — ถ้าวันพ้นสภาพถูกแก้ ตัวเลขประมาณการต้องขยับตาม
+          severance_calc: _exitSeverance(c.hire_date, c.effective_date || c.last_work_date || bkkToday()),
+        }),
         steps, debts, docs,
       };
     } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
@@ -7632,7 +7649,7 @@
       const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.case_id)).maybeSingle());
       if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
       if (me.role === 'mgr' && String(c.branch_id || '') !== me.branch_id) return { ok: false, error: 'เคสนี้ไม่ใช่ของสาขาท่าน' };
-      if (['completed', 'cancelled', 'withdrawn'].includes(c.status) && stage !== 'note')
+      if (['completed', 'cancelled', 'withdrawn', 'escalated'].includes(c.status) && stage !== 'note')
         return { ok: false, error: 'เคสนี้จบแล้ว บันทึกได้เฉพาะข้อความเพิ่มเติม' };
 
       const now = new Date().toISOString();
@@ -7645,8 +7662,16 @@
         patch.mgr_note = String(d.note || '').trim();
       } else if (stage === 'hr_log') {
         if (me.role !== 'hr') return { ok: false, error: 'ลงรับได้เฉพาะสำนักงาน' };
-        if (!['submitted', 'mgr_ack'].includes(c.status)) return { ok: false, error: 'ลงรับได้เฉพาะใบที่ยื่นแล้ว' };
+        // ★ เฟส 4: สาย B/D เข้ามาที่สถานะ notice_sent (ไม่มีขั้นยื่น/ผจก.รับทราบ)
+        if (!['submitted', 'mgr_ack', 'notice_sent'].includes(c.status)) return { ok: false, error: 'ลงรับได้เฉพาะใบที่ยื่นแล้ว' };
         if (!c.last_work_date) return { ok: false, error: 'ใบนี้ยังไม่มีวันทำงานวันสุดท้าย' };
+        // ★ สาย B/D ต้องออกหนังสือก่อนจึงจะบันทึกการพ้นสภาพได้
+        //   ถ้าปล่อยให้ลงรับโดยยังไม่มีหนังสือ = ตั้ง end_date ให้คนที่ยังไม่เคยได้รับแจ้งเป็นลายลักษณ์อักษร
+        if (c.status === 'notice_sent') {
+          const { data: dcs } = _exitThrow(await sb().from('exit_docs').select('doc_type').eq('case_id', c.id));
+          const hasLetter = (dcs || []).some(x => x.doc_type === 'notice_letter' || x.doc_type === 'termination_letter');
+          if (!hasLetter) return { ok: false, error: 'ยังไม่ได้ออกหนังสือบอกกล่าว/หนังสือเลิกจ้าง — ต้องออกเอกสารและส่งถึงพนักงานก่อนจึงจะลงรับได้' };
+        }
         const cyc = _exitCycleOf(c.last_work_date);
         patch.status = 'hr_logged'; patch.hr_name = me.name; patch.hr_at = now;
         patch.hr_note = String(d.note || '').trim();
@@ -7849,7 +7874,13 @@
     resign_letter: 'หนังสือขอลาออกจากงาน',
     clearance_receipt: 'ใบรับทราบการเคลียร์ยอดคงค้าง',
     cert_employment: 'หนังสือรับรองการทำงาน',
+    // ---- เฟส 4 ----
+    notice_letter: 'หนังสือบอกกล่าวล่วงหน้าเลิกจ้าง',
+    recall_letter: 'หนังสือเรียกกลับเข้าทำงาน',
+    termination_letter: 'หนังสือเลิกจ้าง',
   };
+  const EXIT_RECALL_WAY = { post_ems: 'ไปรษณีย์ลงทะเบียนตอบรับ (EMS)', line: 'ส่งทาง LINE', phone: 'โทรศัพท์แจ้ง',
+                            hand: 'ส่งมอบด้วยตนเอง', other: 'ช่องทางอื่น' };
   function _exitTHd(d) {
     const M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
     if (!d) return '—';
@@ -7871,6 +7902,32 @@
     const y = Math.floor(m / 12), mm = m % 12;
     return (y ? (y + ' ปี') : '') + (y && mm ? ' ' : '') + (mm ? (mm + ' เดือน') : (y ? '' : 'น้อยกว่า 1 เดือน'));
   }
+  // ------------------------------------------------------------
+  // ค่าชดเชยตาม ม.118 — ★ ประมาณการเท่านั้น ห้ามเอาไปจ่ายจริงโดยไม่ให้ทนายยืนยัน
+  //   ตัวแบ่งแรกคือ "ครบ 120 วัน" นับเป็นวันปฏิทิน ส่วนขั้นถัดไปนับเป็นปีครบรอบ
+  //   ★ ไม่มีข้อยกเว้นสำหรับคำว่า "ทดลองงาน" — ครบ 120 วันก็มีสิทธิเหมือนกัน
+  //     นี่คือกับดักหลักของสาย B หน้าจอจึงต้องโชว์ severance_date ตัวโต
+  // ------------------------------------------------------------
+  function _exitSeverance(hireDate, effDate) {
+    if (!hireDate || !effDate) return { days: 0, tier: '', eligible: false, service_days: null, service_years: null };
+    const days = _exitDiffD(String(hireDate).slice(0, 10), String(effDate).slice(0, 10));
+    if (days == null || days < 0) return { days: 0, tier: '', eligible: false, service_days: null, service_years: null };
+    const s = new Date(String(hireDate).slice(0, 10) + 'T00:00:00');
+    const e = new Date(String(effDate).slice(0, 10) + 'T00:00:00');
+    let y = e.getFullYear() - s.getFullYear();
+    if (e.getMonth() < s.getMonth() || (e.getMonth() === s.getMonth() && e.getDate() < s.getDate())) y--;
+    if (y < 0) y = 0;
+    let d = 0, tier = '';
+    if (days < 120)      { d = 0;   tier = 'ยังไม่ครบ 120 วัน — ยังไม่เข้าเกณฑ์ค่าชดเชย'; }
+    else if (y < 1)      { d = 30;  tier = 'ครบ 120 วัน แต่ไม่ครบ 1 ปี'; }
+    else if (y < 3)      { d = 90;  tier = 'ครบ 1 ปี แต่ไม่ครบ 3 ปี'; }
+    else if (y < 6)      { d = 180; tier = 'ครบ 3 ปี แต่ไม่ครบ 6 ปี'; }
+    else if (y < 10)     { d = 240; tier = 'ครบ 6 ปี แต่ไม่ครบ 10 ปี'; }
+    else if (y < 20)     { d = 300; tier = 'ครบ 10 ปี แต่ไม่ครบ 20 ปี'; }
+    else                 { d = 400; tier = 'ครบ 20 ปีขึ้นไป'; }
+    return { days: d, tier, eligible: d > 0, service_days: days, service_years: y };
+  }
+
   // ข้อความ "ฉบับจริง" ที่ใช้ทำ hash — หน้าจอเอาไปจัดรูปแบบพิมพ์ได้ แต่เนื้อความต้องตรงตัวนี้
   function _exitDocText(kind, c, debts, opt) {
     opt = opt || {};
@@ -7923,6 +7980,78 @@
       if (String(opt.note || '').trim()) L.push(String(opt.note).trim());
       L.push('ให้ไว้ ณ วันที่ ' + _exitTHd(opt.today));
       L.push('ลงชื่อ ______________________ ผู้มีอำนาจลงนาม');
+
+    // ======== เฟส 4 ========
+    } else if (kind === 'notice_letter') {
+      // ★ หนังสือบอกกล่าวล่วงหน้า — ต้องระบุ "เหตุผล" และต้องถึงมือก่อนครบ 1 งวดการจ่ายค่าจ้าง
+      //   ถ้าแจ้งไม่ทัน กฎหมายให้จ่ายค่าสินจ้างแทนการบอกกล่าว ไม่ใช่ว่าเลิกจ้างไม่ได้
+      L.push('หนังสือบอกกล่าวล่วงหน้าเลิกจ้าง', 'เลขที่เคส ' + c.case_no);
+      L.push('เขียนที่ ' + (c.branch_name || c.branch_id || ''), 'วันที่ ' + _exitTHd(opt.today));
+      L.push('เรียน ' + (c.emp_name || '') + ' (รหัสพนักงาน ' + c.emp_id + ')');
+      L.push('ตามที่ท่านได้ปฏิบัติงานในตำแหน่ง ' + (c.position || '-') + ' สาขา ' + (c.branch_name || '-')
+           + ' ตั้งแต่วันที่ ' + _exitTHd(c.hire_date) + ' นั้น');
+      L.push('ร้านขอบอกกล่าวล่วงหน้าว่าจะเลิกจ้างท่าน โดยให้มีผลตั้งแต่วันที่ '
+           + _exitTHd(c.effective_date || c.last_work_date) + ' เป็นต้นไป'
+           + ' และกำหนดให้วันที่ ' + _exitTHd(c.last_work_date) + ' เป็นวันทำงานวันสุดท้าย');
+      L.push('เหตุผลในการเลิกจ้าง: ' + (c.reason_text || '-'));
+      L.push('ระยะเวลาบอกกล่าวล่วงหน้า ' + (c.notice_days_given != null ? c.notice_days_given : '-') + ' วัน');
+      if (c.severance_date) L.push('วันครบ 120 วันนับจากวันเริ่มงาน: ' + _exitTHd(c.severance_date));
+      if (Number(c.severance_days || 0) > 0) {
+        L.push('ค่าชดเชยตามกฎหมาย (ประมาณการ): ' + c.severance_days + ' วันของค่าจ้าง'
+             + (c.severance_note ? (' — ' + c.severance_note) : ''));
+      }
+      L.push('เงินงวดสุดท้ายจ่ายตามรอบปกติ'
+           + (c.final_pay_date ? (' ในวันที่ ' + _exitTHd(c.final_pay_date)) : ''));
+      if (String(opt.note || '').trim()) L.push(String(opt.note).trim());
+      L.push('ลงชื่อ ______________________ ผู้มีอำนาจลงนาม');
+      L.push('ข้าพเจ้าได้รับหนังสือฉบับนี้แล้ว  ลงชื่อ ______________________  วันที่ ____/____/______');
+
+    } else if (kind === 'recall_letter') {
+      // ★ ขาดงาน ≠ ลาออก — หนังสือฉบับนี้คือการ "เรียกกลับ" ไม่ใช่การเลิกจ้าง
+      //   ห้ามเขียนเป็นคำบอกเลิกจ้างเด็ดขาด เพราะจะกลายเป็นเลิกจ้างโดยไม่บอกกล่าวทันที
+      L.push('หนังสือเรียกกลับเข้าทำงาน', 'เลขที่เคส ' + c.case_no);
+      L.push('เขียนที่ ' + (c.branch_name || c.branch_id || ''), 'วันที่ ' + _exitTHd(opt.today));
+      L.push('เรียน ' + (c.emp_name || '') + ' (รหัสพนักงาน ' + c.emp_id + ')');
+      // ★ รายละเอียดการขาดงานอ่านจาก reason_text ของเคส ไม่ใช่พารามิเตอร์ชั่วคราว
+      //   ไม่งั้นพิมพ์ซ้ำแล้ว hash ไม่ตรง เพราะสร้างข้อความจากค่าที่ไม่ได้เก็บไว้
+      L.push('ตามที่ท่านไม่ได้มาปฏิบัติงานตามตารางเวรที่กำหนด ('
+           + (c.reason_text || 'ขาดงานติดต่อกันโดยไม่ยื่นใบลา')
+           + ') โดยไม่ได้ยื่นใบลาและไม่ได้แจ้งเหตุขัดข้องให้ร้านทราบนั้น');
+      L.push('ร้านยังถือว่าท่านเป็นพนักงานอยู่ และขอให้ท่านกลับเข้าปฏิบัติงานตามปกติ'
+           + ' หรือติดต่อชี้แจงเหตุขัดข้องต่อผู้จัดการสาขา'
+           + ' ภายในวันที่ ' + _exitTHd(c.recall_deadline));
+      L.push('หากพ้นกำหนดข้างต้นแล้วท่านยังไม่กลับเข้าปฏิบัติงานและไม่ได้ติดต่อชี้แจง'
+           + ' ร้านจะพิจารณาดำเนินการตามระเบียบและตามกฎหมายต่อไป');
+      L.push('ช่องทางการส่งหนังสือ: ' + (EXIT_RECALL_WAY[c.recall_method] || c.recall_method || '-')
+           + (c.recall_ref ? (' · อ้างอิง ' + c.recall_ref) : ''));
+      if (String(opt.note || '').trim()) L.push(String(opt.note).trim());
+      L.push('ลงชื่อ ______________________ ผู้แทนร้าน');
+
+    } else if (kind === 'termination_letter') {
+      // ★ ต้องระบุเหตุผล ณ วันที่เลิกจ้าง — ถ้าไม่ระบุ จะยกเหตุนั้นขึ้นอ้างภายหลังไม่ได้
+      L.push('หนังสือเลิกจ้าง', 'เลขที่เคส ' + c.case_no);
+      L.push('เขียนที่ ' + (c.branch_name || c.branch_id || ''), 'วันที่ ' + _exitTHd(opt.today));
+      L.push('เรียน ' + (c.emp_name || '') + ' (รหัสพนักงาน ' + c.emp_id + ')');
+      L.push('ตามที่ท่านได้ปฏิบัติงานในตำแหน่ง ' + (c.position || '-') + ' สาขา ' + (c.branch_name || '-')
+           + ' ตั้งแต่วันที่ ' + _exitTHd(c.hire_date)
+           + ' รวมระยะเวลา ' + _exitYears(c.hire_date, c.effective_date || c.last_work_date) + ' นั้น');
+      L.push('ร้านขอเลิกจ้างท่าน โดยให้มีผลตั้งแต่วันที่ '
+           + _exitTHd(c.effective_date || c.last_work_date) + ' เป็นต้นไป'
+           + ' และกำหนดให้วันที่ ' + _exitTHd(c.last_work_date) + ' เป็นวันทำงานวันสุดท้าย');
+      L.push('เหตุผลในการเลิกจ้าง (ระบุ ณ วันที่เลิกจ้าง): ' + (c.reason_text || '-'));
+      if (c.severance_date) L.push('วันครบ 120 วันนับจากวันเริ่มงาน: ' + _exitTHd(c.severance_date));
+      if (c.s119 === 'yes') {
+        L.push('ร้านถือว่ากรณีนี้เข้าข่ายข้อยกเว้นการจ่ายค่าชดเชยตามกฎหมาย'
+             + (c.severance_note ? (' — ' + c.severance_note) : ''));
+      } else if (Number(c.severance_days || 0) > 0) {
+        L.push('ค่าชดเชยตามกฎหมาย (ประมาณการ): ' + c.severance_days + ' วันของค่าจ้าง'
+             + (c.severance_note ? (' — ' + c.severance_note) : ''));
+      }
+      L.push('เงินงวดสุดท้ายจ่ายตามรอบปกติ'
+           + (c.final_pay_date ? (' ในวันที่ ' + _exitTHd(c.final_pay_date)) : ''));
+      if (String(opt.note || '').trim()) L.push(String(opt.note).trim());
+      L.push('ลงชื่อ ______________________ ผู้มีอำนาจลงนาม');
+      L.push('ข้าพเจ้าได้รับหนังสือฉบับนี้แล้ว  ลงชื่อ ______________________  วันที่ ____/____/______');
     }
     return L.join('\n');
   }
@@ -7951,6 +8080,15 @@
       if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
       if (kind === 'resign_letter' && !c.sign_at) return { ok: false, error: 'ใบนี้ยังไม่มีลายเซ็นพนักงาน' };
       if (kind === 'cert_employment' && !c.last_work_date) return { ok: false, error: 'ยังไม่มีวันทำงานวันสุดท้าย' };
+      // ---- เฟส 4 ----
+      if (kind === 'recall_letter') return { ok: false, error: 'หนังสือเรียกกลับออกจากปุ่ม "ออกหนังสือเรียกกลับเข้าทำงาน" ในเคสสายละทิ้งหน้าที่' };
+      if (kind === 'notice_letter' || kind === 'termination_letter') {
+        if (!c.last_work_date) return { ok: false, error: 'ยังไม่มีวันทำงานวันสุดท้าย' };
+        // ★ เหตุผลต้องมีอยู่ในเอกสาร ไม่ใช่ปล่อยว่าง — ยกเหตุขึ้นอ้างภายหลังไม่ได้
+        if (!String(c.reason_text || '').trim()) return { ok: false, error: 'ต้องระบุเหตุผลในเคสก่อน — หนังสือเลิกจ้างที่ไม่ระบุเหตุ จะยกเหตุนั้นขึ้นอ้างภายหลังไม่ได้' };
+        if (kind === 'termination_letter' && c.kind !== 'dismiss' && c.kind !== 'abandon')
+          return { ok: false, error: 'หนังสือเลิกจ้างใช้กับเคสสายเลิกจ้าง/ละทิ้งหน้าที่เท่านั้น' };
+      }
 
       const { data: dbs } = _exitThrow(await sb().from('exit_debts').select('*').eq('case_id', c.id));
       const debts = (dbs || []).slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -7961,8 +8099,15 @@
 
       await sb().from('exit_docs').insert({
         case_id: c.id, doc_type: kind, doc_no, title: EXIT_DOC_NAME[kind],
+        // ★ ต้องเก็บข้อความเพิ่มเติมไว้ด้วย เพราะมันถูกเอาไปคิด sha256
+        //   ถ้าไม่เก็บ พิมพ์ซ้ำจะสร้างข้อความเดิมไม่ได้ แล้วขึ้นว่า "ข้อมูลถูกแก้ภายหลัง" ทั้งที่ไม่มีใครแก้
+        note: String(d.note || '').trim(),
         sha256: sha, issued_at: new Date().toISOString(), issued_by: me.name,
       });
+      // ★ จำวันที่หนังสือบอกกล่าว/เลิกจ้างออกจริง — ขั้น "ลงรับ" ของสาย B/D ตรวจค่านี้
+      if ((kind === 'notice_letter' || kind === 'termination_letter') && !c.notice_sent_at) {
+        try { await sb().from('exit_cases').update({ notice_sent_at: today, updated_at: new Date().toISOString() }).eq('id', c.id); } catch (_e) { }
+      }
       const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
       await sb().from('exit_steps').insert({
         case_id: c.id, seq: (count || 0) + 1, stage: 'doc', actor: me.name, actor_role: 'hr',
@@ -7991,10 +8136,11 @@
       const debts = (dbs || []).slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
       // ใบผ่านงานผูกกับวันที่ออกจริง จึงต้องใช้วันเดิม ไม่ใช่วันนี้
       const issued = String(doc.issued_at || '').slice(0, 10);
-      let text = _exitDocText(doc.doc_type, c, debts, { today: issued, doc_no: doc.doc_no, with_reason: false });
+      const dnote = String(doc.note || '');
+      let text = _exitDocText(doc.doc_type, c, debts, { today: issued, doc_no: doc.doc_no, with_reason: false, note: dnote });
       let sha = await _exitSha(text);
       if (sha !== doc.sha256 && doc.doc_type === 'cert_employment') {
-        const t2 = _exitDocText(doc.doc_type, c, debts, { today: issued, doc_no: doc.doc_no, with_reason: true });
+        const t2 = _exitDocText(doc.doc_type, c, debts, { today: issued, doc_no: doc.doc_no, with_reason: true, note: dnote });
         const s2 = await _exitSha(t2);
         if (s2 === doc.sha256) { text = t2; sha = s2; }
       }
@@ -8023,6 +8169,383 @@
       });
       await logAct('แจ้งออกประกันสังคม ' + c.case_no, c.emp_id, day, me.name);
       return { ok: true };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ============================================================
+  // เฟส 4 — สาย B (ไม่ผ่านทดลองงาน) · C (ละทิ้งหน้าที่) · D (เลิกจ้าง)   ★ 22 ธ.ค. 69
+  // ------------------------------------------------------------
+  //   ★ หลักที่ห้ามพัง (อ่านก่อนแก้โค้ดส่วนนี้)
+  //     · ขาดงาน ≠ ลาออก · ลูกจ้างยังเป็นลูกจ้างจนกว่านายจ้างจะเลิกจ้าง
+  //       สาย C จึงไม่มีทางไป completed ตรง ๆ ต้องผ่านหนังสือเรียกกลับ
+  //       แล้วส่งต่อเป็นเคสพิจารณาเลิกจ้างเท่านั้น (escalated)
+  //     · กฎหมายไม่มีข้อยกเว้นสำหรับคำว่า "ทดลองงาน" — ครบ 120 วันมีสิทธิค่าชดเชย
+  //       ทุกเคสสาย B/D จึงคำนวณ severance_date ไว้ให้หน้าจอเตือน
+  //     · หนังสือบอกกล่าว/เลิกจ้าง ต้องระบุเหตุผล ไม่งั้นยกเหตุขึ้นอ้างภายหลังไม่ได้
+  //       (บังคับที่ hrExitDocIssue — reason_text ว่าง = ออกเอกสารไม่ได้)
+  //     · ตัวเลขค่าชดเชยเป็น "ประมาณการ" เท่านั้น — ไม่เอาไปคิดเงินจ่ายจริงในระบบ
+  // ============================================================
+  const EXIT_OPEN_KINDS = ['probation_fail', 'abandon', 'dismiss'];
+
+  // ---- ต้นทางของเคสสาย B/C/D ที่หน้าจอต้องเอาไปขึ้นการ์ด ----
+  async function hrExitSources(auth) {
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    try {
+      const today = bkkToday();
+      const recallDays = Math.max(1, await getSettingNum('exit_recall_days', 7));
+      let abandonRun = await getSettingNum('exit_abandon_run', 3);
+      if (!abandonRun) abandonRun = Math.max(2, await getSettingNum('disc_absent_run_severe', 3));
+
+      // เคสที่เปิดอยู่แล้ว (รวม escalated/completed) — กันเสนอซ้ำคนเดิม
+      const { data: allCase } = _exitThrow(await sb().from('exit_cases').select('id,case_no,emp_id,kind,status,term_case_id,probation_id'));
+      const liveBy = {};  (allCase || []).forEach(c => { if (EXIT_LIVE.includes(c.status)) liveBy[c.emp_id] = c; });
+      const everBy = {};  (allCase || []).forEach(c => { (everBy[c.emp_id] = everBy[c.emp_id] || []).push(c); });
+      const usedTerm = new Set((allCase || []).map(c => String(c.term_case_id || '')).filter(Boolean));
+
+      // ---- สาย B: ผลทดลองงาน "ไม่ผ่าน" ที่ยังไม่ได้เปิดใบพ้นสภาพ ----
+      let probation = [];
+      try {
+        let pq = sb().from('probation_reviews').select('*').eq('decision', 'fail');
+        const [pR, eR] = await Promise.all([pq, sb().from('employees').select('emp_id,name,nickname,branch_id,position,start_date,end_date,active')]);
+        const empBy = {}; (eR.data || []).forEach(e => { empBy[e.emp_id] = e; });
+        probation = (pR.data || []).map(r => {
+          const e = empBy[r.emp_id] || {};
+          const hire = e.start_date || r.start_date || null;
+          const last = r.last_day || null;
+          const sev = _exitSeverance(hire, last || today);
+          return {
+            emp_id: r.emp_id, name: e.name || r.emp_name || r.emp_id, nickname: e.nickname || '',
+            branch_id: e.branch_id || r.branch_id || '', position: e.position || '',
+            hire_date: hire, notice_date: r.notice_date || null, last_day: last,
+            reason: r.decision_reason || '', decided_at: r.decided_at || null, decided_by: r.decided_by || '',
+            severance_date: hire ? addDays(String(hire), 120) : null,
+            severance_days: sev.days, severance_tier: sev.tier,
+            // ★ ธงที่ต้องโชว์ตัวโต: ออกหลังวันครบ 120 วัน = เข้าข่ายต้องจ่ายค่าชดเชย
+            severance_due: sev.eligible,
+            already: everBy[r.emp_id] ? everBy[r.emp_id].map(c => ({ case_no: c.case_no, status: c.status, kind: c.kind })) : [],
+            live_case: liveBy[r.emp_id] ? { id: liveBy[r.emp_id].id, case_no: liveBy[r.emp_id].case_no, status: liveBy[r.emp_id].status } : null,
+            ended: !!e.end_date,
+          };
+        }).filter(x => !x.ended && !(x.already || []).some(a => a.kind === 'probation_fail'));
+        if (me.role === 'mgr') probation = probation.filter(x => String(x.branch_id || '') === me.branch_id);
+      } catch (_e) { probation = []; }
+
+      // ---- สาย D: เคสพิจารณาเลิกจ้างที่ปิดด้วยมติ "เสนอเลิกจ้าง" ----
+      let dismiss = [];
+      try {
+        let tq = sb().from('termination_cases').select('id,case_no,emp_id,emp_name,nickname,branch_id,branch_name,status,decision,decision_note,closed_at')
+          .eq('status', 'closed').eq('decision', 'terminate_proposed');
+        if (me.role === 'mgr') tq = tq.eq('branch_id', me.branch_id);
+        const { data: tcs } = await tq;
+        const ids = (tcs || []).map(t => t.emp_id);
+        const empBy2 = {};
+        if (ids.length) {
+          const { data: es } = await sb().from('employees').select('emp_id,name,nickname,branch_id,position,start_date,end_date').in('emp_id', ids);
+          (es || []).forEach(e => { empBy2[e.emp_id] = e; });
+        }
+        dismiss = (tcs || []).filter(t => !usedTerm.has(String(t.id))).map(t => {
+          const e = empBy2[t.emp_id] || {};
+          const hire = e.start_date || null;
+          const sev = _exitSeverance(hire, today);
+          return {
+            term_case_id: t.id, term_case_no: t.case_no, closed_at: t.closed_at,
+            emp_id: t.emp_id, name: e.name || t.emp_name || t.emp_id, nickname: e.nickname || t.nickname || '',
+            branch_id: e.branch_id || t.branch_id || '', branch_name: t.branch_name || '', position: e.position || '',
+            hire_date: hire, decision_note: t.decision_note || '',
+            severance_date: hire ? addDays(String(hire), 120) : null,
+            severance_days: sev.days, severance_tier: sev.tier, severance_due: sev.eligible,
+            service_years: sev.service_years, service_days: sev.service_days,
+            live_case: liveBy[t.emp_id] ? { id: liveBy[t.emp_id].id, case_no: liveBy[t.emp_id].case_no, status: liveBy[t.emp_id].status } : null,
+            ended: !!e.end_date,
+          };
+        }).filter(x => !x.ended);
+      } catch (_e) { dismiss = []; }
+
+      // ---- สาย C: ขาดติดกันถึงเกณฑ์ (ยังไม่สร้างเคส — แค่การ์ดเตือน) ----
+      //   ★ ใช้ตัวเลขชุดเดียวกับหน้าวินัย (hrDiscipline) โดยตั้งใจ
+      //     ถ้าคำนวณเองซ้ำ วันหนึ่งเลขสองหน้าจะไม่ตรงกันเหมือนที่เคยเจอกับคะแนนวินัย
+      let abandon = [];
+      try {
+        const dsc = await hrDiscipline('current');
+        abandon = (dsc.rows || dsc.employees || [])
+          .filter(r => Number(r.absent_run || 0) >= abandonRun)
+          .map(r => ({
+            emp_id: r.emp_id, name: r.name || r.emp_id, nickname: r.nickname || '',
+            branch_id: r.branch_id || '', position: r.position || '',
+            absent_run: Number(r.absent_run || 0), absent_run_from: r.absent_run_from || null,
+            severe_run: !!r.severe_run,
+            rule_run: abandonRun, recall_days: recallDays,
+            live_case: liveBy[r.emp_id] ? { id: liveBy[r.emp_id].id, case_no: liveBy[r.emp_id].case_no, status: liveBy[r.emp_id].status } : null,
+          }));
+        if (me.role === 'mgr') abandon = abandon.filter(x => String(x.branch_id || '') === me.branch_id);
+      } catch (_e) { abandon = []; }
+
+      return {
+        ok: true, role: me.role, actor: me.name, today,
+        can_open: me.role === 'hr',
+        recall_days: recallDays, abandon_run: abandonRun,
+        probation, dismiss, abandon,
+      };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ---- เปิดใบพ้นสภาพสาย B/C/D ----
+  //   ★ ไม่ใช่การ "ตัดสิน" ให้ออก — การตัดสินเกิดที่ probation_reviews / termination_cases มาก่อนแล้ว
+  //     ใบนี้คือแฟ้มเก็บหลักฐานของการพ้นสภาพที่ตัดสินไปแล้ว
+  async function hrExitOpenCase(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    if (me.role !== 'hr') return { ok: false, error: 'เปิดใบพ้นสภาพสายนี้ได้เฉพาะสำนักงาน (HR)' };
+    const kind = String(d.kind || '');
+    if (!EXIT_OPEN_KINDS.includes(kind)) return { ok: false, error: 'สายของเคสไม่ถูกต้อง' };
+    if (!d.emp_id) return { ok: false, error: 'ไม่ระบุพนักงาน' };
+    const reason = String(d.reason_text || '').trim();
+    if (!reason) return { ok: false, error: 'ต้องระบุเหตุผล — หนังสือที่ไม่ระบุเหตุ จะยกเหตุนั้นขึ้นอ้างภายหลังไม่ได้' };
+
+    try {
+      const { data: emp } = await sb().from('employees')
+        .select('emp_id,name,nickname,branch_id,position,start_date,end_date,active').eq('emp_id', String(d.emp_id)).maybeSingle();
+      if (!emp) return { ok: false, error: 'ไม่พบพนักงานรหัสนี้' };
+
+      const { data: dup } = _exitThrow(await sb().from('exit_cases').select('id,case_no,status').eq('emp_id', emp.emp_id).in('status', EXIT_LIVE).limit(1));
+      if (dup && dup.length) return { ok: false, error: 'พนักงานคนนี้มีเคสที่ยังไม่จบอยู่แล้ว (' + dup[0].case_no + ' · ' + (EXIT_STATUS[dup[0].status] || dup[0].status) + ')' };
+
+      const hire = emp.start_date || null;
+      const sevDate = hire ? addDays(String(hire), 120) : null;
+      const { data: br } = await sb().from('branches').select('name').eq('branch_id', emp.branch_id || '').maybeSingle();
+      const case_no = await _exitNextNo();
+      const today = bkkToday();
+
+      const row = {
+        case_no, kind, emp_id: emp.emp_id, emp_name: emp.name || '', nickname: emp.nickname || '',
+        branch_id: emp.branch_id || '', branch_name: (br && br.name) || '', position: emp.position || '',
+        hire_date: hire, severance_date: sevDate,
+        reason_code: kind, reason_text: reason,
+        notice_days_req: await getSettingNum('exit_notice_days', 30),
+        unlocked_by: me.name, unlocked_at: new Date().toISOString(),
+        unlock_note: 'เปิดโดยสำนักงาน — สาย ' + (EXIT_KIND[kind] || kind),
+      };
+
+      if (kind === 'abandon') {
+        // ★ สาย C ไม่ตั้งวันพ้นสภาพ ไม่แตะ end_date — ยังเป็นลูกจ้างอยู่
+        const recallDays = Math.max(1, Number(d.recall_days) || await getSettingNum('exit_recall_days', 7));
+        row.status = 'recall_sent';
+        row.notice_date = today;
+        row.recall_deadline = addDays(today, recallDays);
+      } else {
+        const last = String(d.last_work_date || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(last)) return { ok: false, error: 'ต้องระบุวันทำงานวันสุดท้าย' };
+        const nd = String(d.notice_date || today).slice(0, 10);
+        if (last < nd) return { ok: false, error: 'วันทำงานวันสุดท้ายต้องไม่อยู่ก่อนวันที่แจ้ง' };
+        const sev = _exitSeverance(hire, last);
+        row.status = 'notice_sent';
+        row.notice_date = nd;
+        row.last_work_date = last;
+        row.effective_date = last;
+        row.notice_days_given = _exitDiffD(nd, last);
+        row.notice_short = (row.notice_days_given || 0) < row.notice_days_req;
+        row.severance_days = sev.days;
+        row.severance_note = sev.tier + ' (ประมาณการ — ต้องให้ทนายยืนยันก่อนจ่ายจริง)';
+        if (kind === 'probation_fail' && d.probation_id) row.probation_id = String(d.probation_id);
+        if (kind === 'dismiss') {
+          if (!d.term_case_id) return { ok: false, error: 'สายเลิกจ้างต้องอ้างอิงเคสพิจารณาเลิกจ้าง' };
+          row.term_case_id = String(d.term_case_id);
+        }
+      }
+
+      const { data: ins, error } = await sb().from('exit_cases').insert(row).select('id,case_no').single();
+      if (error) throw error;
+
+      const warn = [];
+      if (kind !== 'abandon') {
+        if (row.severance_days > 0) warn.push('ครบ 120 วันแล้ว — เข้าเกณฑ์ค่าชดเชย ' + row.severance_days + ' วันของค่าจ้าง (ประมาณการ)');
+        else if (sevDate) warn.push('ยังไม่ครบ 120 วัน (ครบวันที่ ' + sevDate + ')');
+        if (row.notice_short) warn.push('บอกกล่าวล่วงหน้า ' + row.notice_days_given + ' วัน น้อยกว่ากติกา ' + row.notice_days_req + ' วัน — อาจต้องจ่ายค่าสินจ้างแทนการบอกกล่าว');
+      }
+      await sb().from('exit_steps').insert({
+        case_id: ins.id, seq: 1, stage: 'unlock', actor: me.name, actor_role: 'hr',
+        note: ('เปิดใบพ้นสภาพสาย ' + (EXIT_KIND[kind] || kind) + ' — ' + reason
+            + (warn.length ? (' · ' + warn.join(' · ')) : '')).slice(0, 2000),
+      });
+
+      // แจ้งพนักงาน — โปร่งใส ไม่ลับหลัง (สาย C คือเรียกกลับ ไม่ใช่บอกเลิกจ้าง)
+      try {
+        const T = kind === 'abandon'
+          ? { title: 'เรียกกลับเข้าทำงาน (' + case_no + ')',
+              body: 'ร้านยังถือว่าท่านเป็นพนักงานอยู่ ขอให้กลับเข้าปฏิบัติงานตามปกติ'
+                  + ' หรือติดต่อชี้แจงเหตุขัดข้องต่อผู้จัดการสาขา ภายในวันที่ ' + row.recall_deadline }
+          : { title: (kind === 'probation_fail' ? 'แจ้งการพ้นสภาพ (ไม่ผ่านทดลองงาน) ' : 'แจ้งการเลิกจ้าง ') + case_no,
+              body: 'เหตุผล: ' + reason
+                  + '\nวันทำงานวันสุดท้าย ' + row.last_work_date
+                  + '\nเงินงวดสุดท้ายจ่ายตามรอบปกติ — สำนักงานจะแจ้งวันจ่ายให้ทราบอีกครั้ง' };
+        await sb().from('emp_notifications').insert({
+          emp_id: emp.emp_id, kind: 'warn', title: T.title, body: T.body,
+          ref: 'exit:' + ins.id, created_by: me.name,
+        });
+      } catch (_e) { }
+
+      await logAct('เปิดใบพ้นสภาพ ' + case_no + ' · ' + (EXIT_KIND[kind] || kind), emp.emp_id, reason.slice(0, 120), me.name);
+      return { ok: true, id: ins.id, case_no: ins.case_no, status: row.status, warn,
+               severance_date: sevDate, severance_days: row.severance_days || 0,
+               recall_deadline: row.recall_deadline || null };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ---- สาย C: ออกหนังสือเรียกกลับเข้าทำงาน (บันทึกช่องทางส่ง + หลักฐาน + ออกเอกสารในครั้งเดียว) ----
+  async function hrExitRecall(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role !== 'hr') return { ok: false, error: 'ออกหนังสือเรียกกลับได้เฉพาะสำนักงาน (HR)' };
+    if (!d.case_id) return { ok: false, error: 'ไม่ระบุเคส' };
+    const way = String(d.method || '');
+    if (!EXIT_RECALL_WAY[way]) return { ok: false, error: 'เลือกช่องทางการส่งให้ถูกต้อง' };
+    const ref = String(d.ref || '').trim();
+    // ★ ส่งทางไปรษณีย์ต้องมีเลขอ้างอิง ไม่งั้นพิสูจน์การส่งไม่ได้เลย
+    if (way === 'post_ems' && !ref) return { ok: false, error: 'ส่งทางไปรษณีย์ต้องกรอกเลขพัสดุ/เลขตอบรับ' };
+    try {
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.case_id)).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      if (c.kind !== 'abandon') return { ok: false, error: 'หนังสือเรียกกลับใช้กับเคสสายละทิ้งหน้าที่เท่านั้น' };
+      if (!['recall_sent'].includes(c.status)) return { ok: false, error: 'เคสนี้ไม่ได้อยู่ขั้นรอผลหนังสือเรียกกลับ' };
+
+      const today = bkkToday();
+      const days = Math.max(1, Number(d.recall_days) || await getSettingNum('exit_recall_days', 7));
+      const deadline = String(d.deadline || '').slice(0, 10) || addDays(today, days);
+      const photos = (Array.isArray(d.photos) && d.photos.length) ? await _uploadMany('exit', d.photos) : null;
+
+      const patch = {
+        recall_sent_at: today, recall_method: way, recall_ref: ref,
+        recall_deadline: deadline, updated_at: new Date().toISOString(),
+      };
+      await sb().from('exit_cases').update(patch).eq('id', c.id);
+
+      const c2 = Object.assign({}, c, patch);
+      const text = _exitDocText('recall_letter', c2, [], { today, doc_no: c.case_no, note: d.note });
+      const sha = await _exitSha(text);
+      await sb().from('exit_docs').insert({
+        case_id: c.id, doc_type: 'recall_letter', doc_no: c.case_no, title: EXIT_DOC_NAME.recall_letter,
+        note: String(d.note || '').trim(),
+        sha256: sha, issued_at: new Date().toISOString(), issued_by: me.name,
+      });
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'doc', actor: me.name, actor_role: 'hr', photos,
+        note: ('ออกหนังสือเรียกกลับเข้าทำงาน · ส่งทาง ' + EXIT_RECALL_WAY[way]
+            + (ref ? (' · อ้างอิง ' + ref) : '') + ' · ให้กลับภายใน ' + deadline
+            + ' · sha256 ' + sha.slice(0, 16)
+            + (String(d.note || '').trim() ? (' — ' + String(d.note).trim()) : '')).slice(0, 2000),
+      });
+      try {
+        await sb().from('emp_notifications').insert({
+          emp_id: c.emp_id, kind: 'warn', title: 'หนังสือเรียกกลับเข้าทำงาน (' + c.case_no + ')',
+          body: 'ร้านได้ส่งหนังสือเรียกกลับเข้าทำงานถึงท่านทาง ' + EXIT_RECALL_WAY[way]
+              + '\nขอให้กลับเข้าปฏิบัติงานหรือติดต่อชี้แจงภายในวันที่ ' + deadline,
+          ref: 'exit:' + c.id, created_by: me.name,
+        });
+      } catch (_e) { }
+      await logAct('ออกหนังสือเรียกกลับ ' + c.case_no, c.emp_id, EXIT_RECALL_WAY[way] + ' ' + ref, me.name);
+      return { ok: true, doc_no: c.case_no, sha256: sha, title: EXIT_DOC_NAME.recall_letter, text, deadline };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ---- สาย C: ผลของหนังสือเรียกกลับ ----
+  //   returned = กลับมาแล้ว → ปิดใบพ้นสภาพ (ไม่ได้พ้นสภาพ) แล้วไปว่ากันตามสายวินัยปกติ
+  //   no_show  = ไม่กลับ    → ส่งต่อเป็นเคสพิจารณาเลิกจ้าง ★ ไม่ปิดงานเองที่นี่
+  async function hrExitRecallResult(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role !== 'hr') return { ok: false, error: 'บันทึกผลได้เฉพาะสำนักงาน (HR)' };
+    if (!d.case_id) return { ok: false, error: 'ไม่ระบุเคส' };
+    const res = String(d.result || '');
+    if (!['returned', 'no_show'].includes(res)) return { ok: false, error: 'ผลต้องเป็น "กลับมาแล้ว" หรือ "ไม่กลับ"' };
+    const note = String(d.note || '').trim();
+    if (!note) return { ok: false, error: 'ต้องระบุรายละเอียดประกอบผล' };
+    try {
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.case_id)).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      if (c.kind !== 'abandon') return { ok: false, error: 'ใช้กับเคสสายละทิ้งหน้าที่เท่านั้น' };
+      if (c.status !== 'recall_sent') return { ok: false, error: 'เคสนี้ไม่ได้อยู่ขั้นรอผล' };
+      if (!c.recall_sent_at) return { ok: false, error: 'ยังไม่ได้ออกหนังสือเรียกกลับ — ต้องส่งหนังสือก่อนจึงจะบันทึกผลได้' };
+
+      const now = new Date().toISOString();
+      const patch = { recall_result: res, updated_at: now };
+      let extra = '', termOut = null;
+
+      if (res === 'returned') {
+        patch.status = 'cancelled'; patch.closed_at = now; patch.closed_by = me.name;
+        extra = ' · พนักงานกลับเข้าทำงานแล้ว — ปิดใบพ้นสภาพ ไม่ถือว่าพ้นสภาพ · เรื่องการขาดงานไปดำเนินการตามสายวินัยปกติ';
+      } else {
+        // ★ ไม่ตั้ง end_date / ไม่ปิด active — การเลิกจ้างต้องผ่านเคสพิจารณาก่อน
+        patch.status = 'escalated'; patch.closed_at = now; patch.closed_by = me.name;
+        try {
+          const t = await hrTermCaseOpen({
+            emp_id: c.emp_id,
+            reasons: [{ key: 'abandon', name: 'ละทิ้งหน้าที่ — ไม่กลับเข้าทำงานตามหนังสือเรียกกลับ' }],
+            detail: 'ส่งต่อจากใบพ้นสภาพ ' + c.case_no + ' · ' + (c.reason_text || '')
+                  + ' · ส่งหนังสือเรียกกลับเมื่อ ' + c.recall_sent_at
+                  + ' ทาง ' + (EXIT_RECALL_WAY[c.recall_method] || c.recall_method || '-')
+                  + (c.recall_ref ? (' อ้างอิง ' + c.recall_ref) : '')
+                  + ' · ครบกำหนด ' + c.recall_deadline + ' แล้วไม่กลับเข้าทำงานและไม่ติดต่อชี้แจง'
+                  + ' · ' + note,
+            opened_by: me.name, notify_emp: true,
+          }, auth);
+          if (t && t.ok) { patch.term_case_id = t.id; termOut = { id: t.id, case_no: t.case_no }; extra = ' · ส่งต่อเป็นเคสพิจารณาเลิกจ้าง ' + t.case_no; }
+          else extra = ' · เปิดเคสพิจารณาเลิกจ้างอัตโนมัติไม่สำเร็จ (' + ((t && t.error) || '-') + ') — ต้องเปิดเองที่หน้าพิจารณาเลิกจ้าง';
+        } catch (_e) { extra = ' · เปิดเคสพิจารณาเลิกจ้างอัตโนมัติไม่สำเร็จ — ต้องเปิดเองที่หน้าพิจารณาเลิกจ้าง'; }
+      }
+
+      await sb().from('exit_cases').update(patch).eq('id', c.id);
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: res === 'returned' ? 'cancel' : 'note',
+        actor: me.name, actor_role: 'hr', decision: res,
+        note: (note + extra).slice(0, 2000),
+      });
+      await logAct('ผลหนังสือเรียกกลับ ' + c.case_no, c.emp_id, res + ' · ' + note.slice(0, 100), me.name);
+      return { ok: true, status: patch.status, term_case: termOut, note: extra.trim() };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ---- ประมาณการค่าชดเชย + ธง ม.119 (สาย B/D) ----
+  //   ★ ตัวเลขนี้ไม่ไปโผล่ในสลิปหรือรอบเงินเดือน — เป็นข้อมูลประกอบการตัดสินใจเท่านั้น
+  async function hrExitSeveranceSet(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role !== 'hr') return { ok: false, error: 'เฉพาะสำนักงาน (HR)' };
+    if (!d.case_id) return { ok: false, error: 'ไม่ระบุเคส' };
+    const s119 = String(d.s119 || '');
+    if (!['', 'yes', 'no'].includes(s119)) return { ok: false, error: 'ค่าธง ม.119 ไม่ถูกต้อง' };
+    const note = String(d.note || '').trim();
+    // ★ จะบอกว่า "ไม่ต้องจ่ายค่าชดเชย" ต้องเขียนเหตุไว้เสมอ — ข้อยกเว้น ม.119 ต้องพิสูจน์ได้
+    if (s119 === 'yes' && !note) return { ok: false, error: 'ถ้าถือว่าเข้าข่ายข้อยกเว้น ต้องระบุเหตุและหลักฐานประกอบ' };
+    try {
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.case_id)).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      const eff = c.effective_date || c.last_work_date;
+      // ★ ไม่มีวันพ้นสภาพ = ยังไม่พ้นสภาพ (เช่นสายละทิ้งหน้าที่ที่ยังรอผลหนังสือเรียกกลับ)
+      //   คำนวณค่าชดเชยตอนนี้จะกลายเป็นการชี้ว่าเลิกจ้างแล้ว ทั้งที่ยังไม่ได้เลิกจ้าง
+      if (!eff) return { ok: false, error: 'ใบนี้ยังไม่มีวันพ้นสภาพ — ยังคิดค่าชดเชยไม่ได้' };
+      const sev = _exitSeverance(c.hire_date, eff);
+      const days = (s119 === 'yes') ? 0 : sev.days;
+      const patch = {
+        s119, severance_days: days,
+        severance_note: (s119 === 'yes'
+          ? ('เข้าข่ายข้อยกเว้นตาม ม.119 — ' + note)
+          : (sev.tier + (note ? (' · ' + note) : '') + ' (ประมาณการ — ต้องให้ทนายยืนยันก่อนจ่ายจริง)')).slice(0, 500),
+        updated_at: new Date().toISOString(),
+      };
+      if (!c.severance_date && c.hire_date) patch.severance_date = addDays(String(c.hire_date), 120);
+      await sb().from('exit_cases').update(patch).eq('id', c.id);
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'note', actor: me.name, actor_role: 'hr',
+        note: ('บันทึกประมาณการค่าชดเชย: ' + (days > 0 ? (days + ' วันของค่าจ้าง') : 'ไม่เข้าเกณฑ์/เข้าข่ายข้อยกเว้น')
+            + ' · ' + patch.severance_note).slice(0, 2000),
+      });
+      await logAct('ประมาณการค่าชดเชย ' + c.case_no, c.emp_id, String(days) + ' วัน', me.name);
+      return { ok: true, severance_days: days, tier: sev.tier, service_years: sev.service_years, service_days: sev.service_days, note: patch.severance_note };
     } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
   }
 
