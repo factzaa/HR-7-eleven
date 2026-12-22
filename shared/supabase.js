@@ -2420,23 +2420,39 @@
         const d0 = new Date(today + 'T00:00:00Z'); d0.setUTCDate(d0.getUTCDate() - (out.late_window_days - 1));
         let from = d0.toISOString().slice(0, 10);
         if (out.count_from > from) from = out.count_from;
-        const [rAtt, rSch, rLv] = await Promise.all([
-          sb.from('attendance').select('work_date,check_in,late_min').eq('emp_id', String(empId)).gte('work_date', from).lte('work_date', today),
+        // ★ 22 ธ.ค. 69 — ต้องตรงกับ hrDiscipline ทุกประการ (บทเรียนจากคะแนนวินัยไม่ตรงกันเมื่อ 19 ธ.ค.)
+        //   · นับเฉพาะเหตุที่เกิดหลังวันปิดเอกสารใบตักเตือนล่าสุด — ความผิดที่ดำเนินการไปแล้วไม่นับซ้ำ
+        //   · นาทีที่โชว์ต้องเป็น "สายจริง" ก่อนหักผ่อนผัน ไม่งั้นอ่านว่าสายนิดเดียวทั้งที่สายมาก
+        const [rAtt, rSch, rLv, rAct, rShf] = await Promise.all([
+          sb.from('attendance').select('work_date,check_in,late_min,shift_id').eq('emp_id', String(empId)).gte('work_date', from).lte('work_date', today),
           sb.from('schedules').select('work_date,shift_id,note').eq('emp_id', String(empId)).gte('work_date', from).lte('work_date', today),
           sb.from('leaves').select('start_date,end_date,status').eq('emp_id', String(empId)).neq('status', 'rejected').lte('start_date', today).gte('end_date', from),
+          sb.from('disc_actions').select('action_type,doc_at,status').eq('emp_id', String(empId)).neq('status', 'cancelled'),
+          sb.from('shifts').select('shift_id,grace_min'),
         ]);
+        const _grace = {}; ((rShf.data) || []).forEach(x => { _grace[x.shift_id] = Number(x.grace_min != null ? x.grace_min : 5) || 0; });
+        const _lastDoc = ((rAct.data) || [])
+          .filter(a => ['verbal', 'written', 'warning'].includes(a.action_type) && a.doc_at)
+          .map(a => String(a.doc_at).slice(0, 10)).sort().pop() || null;
+        const _afterDoc = d => !_lastDoc || String(d) > _lastDoc;
+        out.count_after_doc = _lastDoc;
         const wk = new Set(((rAtt.data) || []).filter(a => a.check_in).map(a => a.work_date));
         const lv = new Set();
         ((rLv.data) || []).forEach(l => {
           let d = new Date(l.start_date + 'T00:00:00Z'), z = new Date((l.end_date || l.start_date) + 'T00:00:00Z');
           for (let i = 0; i < 200 && d <= z; i++) { lv.add(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 86400000); }
         });
-        const _rlRows = ((rAtt.data) || []).filter(a => a.check_in && a.late_min > 0);
+        const _rlAllRows = ((rAtt.data) || []).filter(a => a.check_in && a.late_min > 0);
+        const _rlRows = _rlAllRows.filter(a => _afterDoc(a.work_date));
         out.roll_late_dates = _rlRows.map(a => a.work_date).sort();
-        out.roll_late_min = _rlRows.reduce((s, a) => s + (Number(a.late_min) || 0), 0);   // ★ นาทีสายรวมในหน้าต่าง
-        out.roll_absent_dates = ((rSch.data) || []).filter(s =>
+        out.roll_late_min = _rlRows.reduce((s, a) => s + (Number(a.late_min) || 0), 0);   // นาทีที่นับเข้าเกณฑ์ (หลังหักผ่อนผัน)
+        out.roll_late_min_raw = _rlRows.reduce((s, a) => s + (Number(a.late_min) || 0) + (_grace[a.shift_id] || 0), 0);   // ★ นาทีที่สายจริง
+        out.roll_late_before = Math.max(0, _rlAllRows.length - _rlRows.length);
+        const _raAll = ((rSch.data) || []).filter(s =>
           s.shift_id && s.work_date < today && String(s.note || '') !== 'เพิ่มเข้ากะเฉพาะกิจ'
           && !wk.has(s.work_date) && !lv.has(s.work_date)).map(s => s.work_date).sort();
+        out.roll_absent_dates = _raAll.filter(_afterDoc);
+        out.roll_absent_before = Math.max(0, _raAll.length - out.roll_absent_dates.length);
         out.roll_late = out.roll_late_dates.length;
         out.roll_absent = out.roll_absent_dates.length;
         // ขาดติดกันยาวสุด
