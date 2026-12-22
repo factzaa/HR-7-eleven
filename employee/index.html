@@ -1060,24 +1060,41 @@ async function refreshExitCard(){
   if(!r || !r.ok || r.not_installed) return;
   EXIT=r;
 
-  // ยื่นไปแล้ว — โชว์สถานะอย่างเดียว
+  // ยื่นไปแล้ว / สำนักงานเปิดเรื่องแล้ว — โชว์สถานะอย่างเดียว
+  // ★ 22 ธ.ค. 69 (เฟส 4) — ห้ามเรียกทุกใบว่า "ใบลาออก"
+  //   ใบเลิกจ้าง/ไม่ผ่านทดลองงาน/ละทิ้งหน้าที่ ไม่ใช่สิ่งที่พนักงานยื่นเอง และถอนไม่ได้
+  //   ถ้าขึ้นปุ่ม "ขอถอนใบลาออก" ให้คนที่กำลังถูกเลิกจ้าง จะเข้าใจผิดหนักและเป็นความผิดของเราเอง
   if(r.case && r.case.status!=='unlocked'){
     const c=r.case;
-    const lbl={ submitted:'ยื่นแล้ว — รอผู้จัดการรับทราบ', mgr_ack:'ผู้จัดการรับทราบแล้ว — รอสำนักงาน',
-                hr_logged:'สำนักงานลงรับแล้ว', clearing:'กำลังตรวจยอดหักงวดสุดท้าย',
-                completed:'ดำเนินการครบแล้ว' }[c.status]||c.status;
-    const canWd=['submitted','mgr_ack','hr_logged'].includes(c.status);
+    const isResign=(c.kind||'resign')==='resign';
+    const isRecall=(c.kind==='abandon' && c.status==='recall_sent');
+    const lbl = isRecall
+      ? 'ร้านส่งหนังสือเรียกกลับเข้าทำงานถึงคุณ'
+      : ({ submitted:'ยื่นแล้ว — รอผู้จัดการรับทราบ', mgr_ack:'ผู้จัดการรับทราบแล้ว — รอสำนักงาน',
+           notice_sent:'สำนักงานแจ้งเรื่องแล้ว', hr_logged:'สำนักงานบันทึกเรื่องแล้ว',
+           clearing:'กำลังตรวจยอดหักงวดสุดท้าย',
+           completed:'ดำเนินการครบแล้ว' }[c.status]||c.status);
+    const head = isResign ? 'ใบลาออกของคุณ' : (isRecall ? 'หนังสือเรียกกลับเข้าทำงาน' : 'การพ้นสภาพของคุณ');
+    const canWd=isResign && ['submitted','mgr_ack','hr_logged'].includes(c.status);
     const canCert=['hr_logged','clearing','completed'].includes(c.status);
-    box.innerHTML='<div style="background:#eef6ff;border:1.5px solid #bcd9f5;border-radius:12px;padding:12px">'
-      +'<div style="font-weight:700;color:#1d4e89;font-size:14px">ใบลาออกของคุณ · '+escH(c.case_no||'')+'</div>'
+    const col = isRecall ? {bg:'#fff7e8',bd:'#f3d38a',fg:'#8a5a06'}
+              : (isResign ? {bg:'#eef6ff',bd:'#bcd9f5',fg:'#1d4e89'} : {bg:'#fef2f2',bd:'#fecaca',fg:'#b91c1c'});
+    box.innerHTML='<div style="background:'+col.bg+';border:1.5px solid '+col.bd+';border-radius:12px;padding:12px">'
+      +'<div style="font-weight:700;color:'+col.fg+';font-size:14px">'+head+' · '+escH(c.case_no||'')+'</div>'
       +'<div style="font-size:13px;margin-top:3px">'+escH(lbl)+'</div>'
-      +'<div style="font-size:13px;margin-top:6px">วันทำงานวันสุดท้าย <b>'+exDate(c.last_work_date)+'</b></div>'
-      +(c.final_pay_date?('<div style="font-size:13px">เงินงวดสุดท้ายจ่ายวันที่ <b>'+exDate(c.final_pay_date)+'</b> ตามรอบปกติ</div>'):'')
+      +(isRecall
+        ? ('<div style="font-size:13px;margin-top:6px">ขอให้กลับเข้าปฏิบัติงานตามปกติ หรือติดต่อชี้แจงต่อผู้จัดการสาขา'
+           +(c.recall_deadline?(' ภายในวันที่ <b>'+exDate(c.recall_deadline)+'</b>'):'')+'</div>'
+           +'<div style="font-size:12px;color:#6b7280;margin-top:4px">คุณยังเป็นพนักงานอยู่ — ยังไม่ได้พ้นสภาพ</div>')
+        : ('<div style="font-size:13px;margin-top:6px">วันทำงานวันสุดท้าย <b>'+exDate(c.last_work_date)+'</b></div>'
+           +(!isResign&&c.reason_text?('<div style="font-size:13px">เหตุผล: '+escH(c.reason_text)+'</div>'):'')
+           +(c.final_pay_date?('<div style="font-size:13px">เงินงวดสุดท้ายจ่ายวันที่ <b>'+exDate(c.final_pay_date)+'</b> ตามรอบปกติ</div>'):'')))
       +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
       +(canWd?'<button class="minibtn" id="exWd">ขอถอนใบลาออก</button>':'')
       +(canCert?'<button class="minibtn" id="exCert">ขอใบผ่านงาน</button>':'')
       +'</div>'
       +(canWd?'<div style="font-size:11.5px;color:#6b7280;margin-top:5px">การถอนต้องให้สำนักงานยินยอมด้วย ไม่ใช่กดแล้วมีผลทันที</div>':'')
+      +(!isResign&&!isRecall?'<div style="font-size:11.5px;color:#6b7280;margin-top:5px">ถ้าไม่เห็นด้วยหรือต้องการชี้แจง ติดต่อสำนักงานได้โดยตรง</div>':'')
       +(canCert?'<div style="font-size:11.5px;color:#6b7280;margin-top:3px">หนังสือรับรองการทำงาน ออกให้เมื่อร้องขอ — กดแล้วสำนักงานจะออกให้และติดต่อกลับ</div>':'')
       +'</div>';
     if($('exWd')) $('exWd').onclick=async()=>{
