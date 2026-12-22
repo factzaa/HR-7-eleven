@@ -8670,6 +8670,7 @@ async function openExitCase(id){
   const r=await post({ action:"hr_exit_get", ...authBody(), id });
   if(!r.ok){ toast("err", r.error||"เปิดเคสไม่สำเร็จ"); return; }
   const c=r.case, can=r.can||{};
+  if(window.EXITV) EXITV._openCase=c.id;
   const askedWithdraw=(r.steps||[]).some(s=>s.stage==="withdraw_ask");
   const rows=[
     ["วันที่ยื่น", exBD(c.notice_date)],
@@ -8682,7 +8683,6 @@ async function openExitCase(id){
     ["วันจ่ายงวดสุดท้าย", exBD(c.final_pay_date)],
     ["ยอดที่ตั้งหักไว้", (Number(c.owed_total)>0? Number(c.owed_total).toLocaleString()+" บาท":"ไม่มี")],
   ];
-  const debts=(r.debts||[]).map(d=>"<tr><td>"+esc(d.label||"")+"</td><td style=\"text-align:right\">"+Number(d.amount||0).toLocaleString()+"</td></tr>").join("");
   const tl=(r.steps||[]).map(s=>
     '<div style="padding:7px 0;border-bottom:1px dashed var(--line2)">'
     +'<div style="font-weight:700;font-size:13px">'+esc(s.stage)+' · '+esc(s.actor||"")+'</div>'
@@ -8692,7 +8692,8 @@ async function openExitCase(id){
   const btn=[];
   if(c.status==="submitted") btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'mgr_ack\')">ผจก. รับทราบ</button>');
   if(can.log && (c.status==="submitted"||c.status==="mgr_ack")) btn.push('<button class="minibtn primary" onclick="exStep(\''+c.id+'\',\'hr_log\')">ลงรับ (ตั้งวันสิ้นสุดการทำงาน)</button>');
-  if(can.log && c.status==="hr_logged") btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'clear_start\')">เริ่มตรวจยอดหักงวดสุดท้าย</button>');
+  if(can.log && ["hr_logged","clearing"].includes(c.status)) btn.push('<button class="minibtn primary" onclick="exOwedCheck(\''+c.id+'\')">ตรวจยอดหักกับงวดสุดท้าย</button>');
+  if(can.log && ["hr_logged","clearing"].includes(c.status)) btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'close\')">ปิดเคส</button>');
   btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'note\')">บันทึกข้อความเพิ่ม</button>');
   if(can.withdraw && askedWithdraw && ["submitted","mgr_ack","hr_logged"].includes(c.status))
     btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'withdraw\')">ยินยอมให้ถอนใบลาออก</button>');
@@ -8703,8 +8704,7 @@ async function openExitCase(id){
     +'<table style="width:100%;font-size:13.5px;border-collapse:collapse">'
     +rows.map(x=>'<tr><td style="color:var(--muted);padding:4px 8px 4px 0">'+esc(x[0])+'</td><td style="font-weight:700;text-align:right">'+esc(x[1])+'</td></tr>').join("")
     +'</table>'
-    +(debts?('<div style="margin-top:12px;font-weight:700;font-size:13.5px">ยอดที่ตั้งหักไว้ (ไม่ใช่หนี้ค้าง — หักคืนตามรอบอยู่แล้ว)</div>'
-        +'<table style="width:100%;font-size:13px;border-collapse:collapse;margin-top:4px">'+debts+'</table>'):'')
+    +exOwedBlock(c, r.debts||[], can)
     +(c.sign_url?('<div style="margin-top:12px;font-weight:700;font-size:13.5px">ลายเซ็นพนักงาน</div>'
         +'<img src="'+esc(c.sign_url)+'" style="max-width:260px;border:1px solid var(--line2);border-radius:8px;background:#fff">'
         +'<div style="font-size:11.5px;color:var(--muted);margin-top:3px">เซ็นเมื่อ '+esc(c.sign_at?new Date(c.sign_at).toLocaleString("th-TH"):"—")
@@ -8714,6 +8714,75 @@ async function openExitCase(id){
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+btn.join("")+'</div>'
     +'<div style="font-size:11.5px;color:var(--muted);margin-top:10px">ไม่มีปุ่ม “ไม่อนุมัติใบลาออก” โดยตั้งใจ — การลาออกไม่ต้องรออนุมัติ ถ้าต้องการคุยเรื่องวันที่ ให้บันทึกข้อความเพิ่มแล้วติดต่อพนักงานโดยตรง</div>'
   );
+}
+const EX_FIXL={ pending:'ยังไม่ตกลง', cash:'จ่ายสดก่อนออก', transfer:'โอนภายในวันที่ตกลง',
+                promissory:'ทำหนังสือรับสภาพหนี้ผ่อนต่อ', waived:'ยกเว้นให้' };
+// ★ 22 ธ.ค. 69 (เฟส 2) — ส่วน "ยอดที่ตั้งหักไว้ กับเงินงวดสุดท้าย"
+//   ไม่เรียกว่าหนี้ค้าง เพราะเงินเบิก/ผ่อนหักคืนตามรอบอยู่แล้ว
+//   หน้านี้ตอบคำถามเดียว: งวดสุดท้ายหักครบไหม ถ้าไม่ครบตกลงกันยังไง
+function exOwedBlock(c, debts, can){
+  if(!debts.length) return '<div style="margin-top:12px;font-size:13px;color:var(--muted)">ไม่มียอดเบิก/ผ่อนที่ตั้งหักไว้</div>';
+  const short=Number(c.owed_short||0);
+  const head='<div style="margin-top:14px;font-weight:700;font-size:13.5px">ยอดที่ตั้งหักไว้ กับเงินงวดสุดท้าย</div>'
+    +'<div style="font-size:11.5px;color:var(--muted);margin-bottom:5px">เงินเบิกล่วงหน้าและแผนผ่อนหักคืนตามรอบอยู่แล้ว ไม่ใช่หนี้ค้าง — ส่วนที่ต้องตัดสินใจคือเฉพาะที่งวดสุดท้ายหักไม่พอ</div>';
+  const rows=debts.map(d=>{
+    const sh=Number(d.shortfall||0);
+    const fixed=d.fix && d.fix!=='pending';
+    return '<tr>'
+      +'<td style="padding:5px 6px 5px 0"><b>'+esc(d.label||'')+'</b>'+(d.ref_no?('<br><span style="color:var(--muted);font-size:11.5px">'+esc(d.ref_no)+'</span>'):'')+'</td>'
+      +'<td style="text-align:right">'+Number(d.amount||0).toLocaleString()+'</td>'
+      +'<td style="text-align:right">'+Number(d.deducted||0).toLocaleString()+'</td>'
+      +'<td style="text-align:right">'+(sh>0?('<span style="color:var(--red);font-weight:700">'+sh.toLocaleString()+'</span>'):'<span style="color:var(--muted)">—</span>')+'</td>'
+      +'<td style="text-align:right">'+(sh>0
+          ? (fixed ? ('<span class="pill" style="background:#dcfce7;color:#15803d;font-weight:700">'+esc(EX_FIXL[d.fix]||d.fix)+'</span>')
+                   : (can.log?('<button class="minibtn" onclick="exFix(\''+d.id+'\')">ตกลงวิธี</button>'):'<span class="pill" style="background:#fee2e2;color:#b91c1c;font-weight:700">ยังไม่ตกลง</span>'))
+          : (fixed ? ('<span class="pill" style="background:#dcfce7;color:#15803d;font-weight:700">'+esc(EX_FIXL[d.fix]||d.fix)+'</span>')
+                   : '<span class="pill" style="background:#f1f5f9;color:#64748b">หักครบในงวด</span>'))+'</td></tr>'
+      +(d.note?('<tr><td colspan="5" style="padding:0 0 6px;font-size:12px;color:var(--muted)">'+esc(d.note)+'</td></tr>'):'');
+  }).join('');
+  const foot='<tr><td style="text-align:right;font-weight:800;padding-top:6px">รวม</td>'
+    +'<td style="text-align:right;font-weight:800;padding-top:6px">'+Number(c.owed_total||0).toLocaleString()+'</td>'
+    +'<td style="text-align:right;font-weight:800;padding-top:6px">'+(Number(c.owed_total||0)-short).toLocaleString()+'</td>'
+    +'<td style="text-align:right;font-weight:800;padding-top:6px;color:'+(short>0?'var(--red)':'var(--muted)')+'">'+(short>0?short.toLocaleString():'—')+'</td><td></td></tr>';
+  const msg = short>0
+    ? '<div style="margin-top:8px;background:#fff7e8;border:1.5px solid #f3d38a;color:#8a5a06;border-radius:10px;padding:9px 11px;font-size:13px">งวดสุดท้ายหักได้ไม่ครบ ขาดอีก <b>'+short.toLocaleString()+' บาท</b> — ต้องตกลงวิธีกับพนักงานก่อนปิดเคส ถ้าตกลงกันไม่ได้ อย่าหักเพิ่มเอง</div>'
+    : (Number(c.owed_total||0)>0 ? '<div style="margin-top:8px;background:#f0fdf4;border:1.5px solid #bbf7d0;color:#15803d;border-radius:10px;padding:9px 11px;font-size:13px">หักครบในงวดสุดท้ายตามปกติ — ไม่มีอะไรต้องตัดสินใจเพิ่ม</div>' : '');
+  return head
+    +'<div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse">'
+    +'<thead><tr><th style="text-align:left;font-size:11.5px;color:var(--muted)">รายการ</th>'
+    +'<th style="text-align:right;font-size:11.5px;color:var(--muted)">ตั้งหักไว้</th>'
+    +'<th style="text-align:right;font-size:11.5px;color:var(--muted)">หักได้</th>'
+    +'<th style="text-align:right;font-size:11.5px;color:var(--muted)">ยังขาด</th>'
+    +'<th style="text-align:right;font-size:11.5px;color:var(--muted)">วิธีจัดการส่วนที่ขาด</th></tr></thead>'
+    +'<tbody>'+rows+foot+'</tbody></table></div>'+msg;
+}
+async function exOwedCheck(id){
+  let r=await post({ action:'hr_exit_owed_check', ...authBody(), data:{ case_id:id } });
+  if(!r.ok && r.need_base){
+    const v=prompt('ระบบยังดึงยอดเงินงวดสุดท้ายเองไม่ได้\n('+(r.base_src||'')+')\n\nกรอกยอดที่พนักงานจะได้รับในงวดสุดท้าย "ก่อนหักเบิก/ผ่อน" (บาท)');
+    if(v===null) return;
+    const n=parseFloat(String(v).replace(/[^0-9.]/g,''));
+    if(!isFinite(n)||n<0){ toast('err','ยอดไม่ถูกต้อง'); return; }
+    r=await post({ action:'hr_exit_owed_check', ...authBody(), data:{ case_id:id, base:n } });
+  }
+  if(!r.ok){ toast('err', r.error||'ตรวจไม่สำเร็จ'); return; }
+  toast('ok', r.covered ? ('หักครบในงวดสุดท้าย ('+Number(r.owed_total).toLocaleString()+' บาท)')
+                        : ('หักได้ '+Number(r.deducted).toLocaleString()+' · ยังขาด '+Number(r.shortfall).toLocaleString()+' บาท'));
+  closeModal(); openExitCase(id);
+}
+async function exFix(debtId){
+  const opts=['cash','transfer','promissory','waived'];
+  const pick=prompt('ส่วนที่หักไม่พอ จะจัดการยังไง — พิมพ์เลข\n\n1 = จ่ายสดก่อนออก\n2 = โอนภายในวันที่ตกลง\n3 = ทำหนังสือรับสภาพหนี้ผ่อนต่อ\n4 = ยกเว้นให้');
+  if(pick===null) return;
+  const k=opts[parseInt(pick,10)-1];
+  if(!k){ toast('err','เลือก 1–4'); return; }
+  const note=prompt((k==='waived'?'ระบุเหตุผลที่ยกเว้นให้ (บังคับ)':'รายละเอียดข้อตกลง เช่น วันที่จะโอน'));
+  if(note===null) return;
+  if(k==='waived' && !String(note).trim()){ toast('err','ยกเว้นให้ต้องระบุเหตุผล'); return; }
+  const r=await post({ action:'hr_exit_debt_fix', ...authBody(), data:{ debt_id:debtId, fix:k, note:String(note||'').trim() } });
+  if(!r.ok){ toast('err', r.error||'บันทึกไม่สำเร็จ'); return; }
+  toast('ok','บันทึกข้อตกลงแล้ว');
+  const cid=(EXITV&&EXITV._openCase)||null; closeModal(); if(cid) openExitCase(cid); else loadExit();
 }
 async function exStep(id, stage){
   const ask={ mgr_ack:"ความเห็นของผู้จัดการ (จัดกะทดแทนได้ไหม มีของค้างไหม)",
