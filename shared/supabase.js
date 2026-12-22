@@ -2192,7 +2192,7 @@
       const today = bangkokDate();
       const [cR, rR, stR] = await Promise.all([
         sb.from('exit_cases').select('*').eq('emp_id', String(empId))
-          .in('status', ['unlocked', 'submitted', 'mgr_ack', 'hr_logged', 'clearing']).maybeSingle(),
+          .in('status', ['unlocked', 'submitted', 'mgr_ack', 'hr_logged', 'clearing', 'completed']).maybeSingle(),
         sb.from('exit_reasons').select('code,label,sort').eq('active', true),
         sb.from('app_settings').select('key,value').in('key', ['exit_notice_days']),
       ]);
@@ -2308,6 +2308,27 @@
         note: 'พนักงานขอถอนใบลาออก — ' + String(reason || '').slice(0, 500),
       });
       return { ok: true, msg: 'ส่งคำขอถอนแล้ว — การถอนต้องให้สำนักงานยินยอมด้วย จะยังไม่มีผลจนกว่าจะได้รับการยืนยัน' };
+    } catch (e) { if (_exitMiss(e)) return { ok: false, not_installed: true, error: 'ยังไม่ได้ติดตั้งระบบพ้นสภาพ' }; throw e; }
+  }
+
+  // ขอหนังสือรับรองการทำงาน (ใบผ่านงาน) — ออกเมื่อร้องขอเท่านั้น ตามที่เจ้าของร้านกำหนด
+  //   บันทึกเป็นคำขอในไทม์ไลน์ ไม่ได้ออกเอกสารเอง — สำนักงานเป็นคนออก
+  async function myExitCertAsk(empId, note) {
+    if (!empId) return { ok: false, error: 'ไม่ระบุรหัสพนักงาน' };
+    try {
+      const { data: c } = _exitThr(await sb.from('exit_cases').select('id,case_no,status,emp_name')
+        .eq('emp_id', String(empId)).in('status', ['hr_logged', 'clearing', 'completed']).maybeSingle());
+      if (!c) return { ok: false, error: 'ยังขอใบผ่านงานไม่ได้ — สำนักงานต้องลงรับใบลาออกก่อน' };
+      const { data: had } = _exitThr(await sb.from('exit_docs').select('id,doc_no,issued_at')
+        .eq('case_id', c.id).eq('doc_type', 'cert_employment'));
+      if (had && had.length) return { ok: true, already: true, doc_no: had[0].doc_no,
+        msg: 'ออกใบผ่านงานให้แล้ว (เลขที่ ' + had[0].doc_no + ') — ติดต่อรับได้ที่สำนักงาน' };
+      const { count } = await sb.from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb.from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'cert_ask', actor: c.emp_name || String(empId), actor_role: 'emp',
+        note: 'พนักงานขอหนังสือรับรองการทำงาน' + (String(note || '').trim() ? (' — ' + String(note).trim().slice(0, 300)) : ''),
+      });
+      return { ok: true, msg: 'ส่งคำขอแล้ว — สำนักงานจะออกหนังสือรับรองการทำงานให้ แล้วติดต่อกลับ' };
     } catch (e) { if (_exitMiss(e)) return { ok: false, not_installed: true, error: 'ยังไม่ได้ติดตั้งระบบพ้นสภาพ' }; throw e; }
   }
 
@@ -6657,7 +6678,7 @@
   window.HR = { sb, loadConfig, uploadPhoto, hardRefresh,
     reviewCheckPassword, reviewSetPassword, reviewCycleRange, reviewLoad, reviewSave, reviewSetDil, reviewShiftDetail, reviewShiftControllers, reviewMarkDay, reviewSetDayOT, installmentList, installmentCreate, installmentCancel, installmentDiscount,
     riderIsRider, riderMyVehicles, riderItems, riderEligibility, riderSubmitClaim, riderMyClaims, riderDistanceYear, riderTodayOdometer, riderLogOdometer,
-    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, myExitOpen, myExitPreview, myExitSubmit, myExitWithdrawAsk, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, myDiscContext, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
+    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, myExitOpen, myExitPreview, myExitSubmit, myExitWithdrawAsk, myExitCertAsk, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, myDiscContext, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     pendingCheckouts, releaseCheckout,   // ★ 11 ธ.ค. 69 — ตรวจแล้วปล่อยออกงานรายคน
