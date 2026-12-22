@@ -436,6 +436,8 @@
         case 'hr_exit_list':          return await hrExitList(p.status, p);
         case 'hr_exit_get':           return await hrExitGet(p.id, p);
         case 'hr_exit_step':          return await hrExitStep(p.data, p);
+        case 'hr_exit_owed_check':    return await hrExitOwedCheck(p.data, p);
+        case 'hr_exit_debt_fix':      return await hrExitDebtFix(p.data, p);
         // ---- เบิกเงินล่วงหน้า ----
         case 'hr_advance_config_get': return await hrAdvanceConfigGet();
         case 'hr_advance_config_save':return await hrAdvanceConfigSave(p.data);
@@ -7619,7 +7621,7 @@
     const me = await _termActor(auth);
     if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
     const stage = String(d.stage || '');
-    if (!['mgr_ack', 'hr_log', 'note', 'withdraw', 'clear_start'].includes(stage)) return { ok: false, error: 'ขั้นตอนไม่ถูกต้อง' };
+    if (!['mgr_ack', 'hr_log', 'note', 'withdraw', 'clear_start', 'clear_done', 'close'].includes(stage)) return { ok: false, error: 'ขั้นตอนไม่ถูกต้อง' };
     if (!d.case_id) return { ok: false, error: 'ไม่ระบุเคส' };
     if (stage !== 'note' && stage !== 'mgr_ack' && !String(d.note || '').trim()) return { ok: false, error: 'ต้องระบุหมายเหตุ' };
 
@@ -7667,6 +7669,32 @@
         if (me.role !== 'hr') return { ok: false, error: 'เฉพาะสำนักงาน' };
         if (c.status !== 'hr_logged') return { ok: false, error: 'ยังไม่ถึงขั้นตรวจยอดหัก' };
         patch.status = 'clearing';
+      } else if (stage === 'clear_done') {
+        if (me.role !== 'hr') return { ok: false, error: 'เฉพาะสำนักงาน' };
+        if (!['hr_logged', 'clearing'].includes(c.status)) return { ok: false, error: 'ยังไม่ถึงขั้นนี้' };
+        // ทุกรายการที่ยังขาดอยู่ ต้องตกลงวิธีแล้ว ถึงจะปิดขั้นนี้ได้
+        const { data: dbs } = _exitThrow(await sb().from('exit_debts').select('*').eq('case_id', c.id));
+        const stuck = (dbs || []).filter(x => Number(x.shortfall || 0) > 0 && (!x.fix || x.fix === 'pending'));
+        if (stuck.length) return { ok: false, error: 'ยังมี ' + stuck.length + ' รายการที่หักไม่พอและยังไม่ได้ตกลงวิธี' };
+        patch.status = 'clearing'; patch.owed_settled_at = now;
+        extra = ' · ยอดคงค้างตกลงครบแล้ว';
+      } else if (stage === 'close') {
+        if (me.role !== 'hr') return { ok: false, error: 'ปิดเคสได้เฉพาะสำนักงาน' };
+        if (!['hr_logged', 'clearing'].includes(c.status)) return { ok: false, error: 'ยังปิดเคสไม่ได้' };
+        const { data: dbs2 } = _exitThrow(await sb().from('exit_debts').select('*').eq('case_id', c.id));
+        const stuck2 = (dbs2 || []).filter(x => Number(x.shortfall || 0) > 0 && (!x.fix || x.fix === 'pending'));
+        if (stuck2.length) return { ok: false, error: 'ยังมี ' + stuck2.length + ' รายการที่หักไม่พอและยังไม่ได้ตกลงวิธี — ปิดเคสไม่ได้' };
+        patch.status = 'completed'; patch.closed_at = now; patch.closed_by = me.name;
+        if (!c.owed_settled_at) patch.owed_settled_at = now;
+        // ★ ปิดใช้งานรหัสเฉพาะเมื่อเลยวันพ้นสภาพแล้วจริง ๆ
+        //   ถ้าปิดเคสล่วงหน้า ปล่อย active ไว้ — ทุกหน้ากรองด้วย end_date อยู่แล้ว
+        const eff = c.effective_date || c.last_work_date;
+        if (eff && String(eff) < bkkToday()) {
+          try { await sb().from('employees').update({ active: false }).eq('emp_id', c.emp_id); } catch (_e) { }
+          extra = ' · ปิดใช้งานรหัสพนักงานแล้ว (เลยวันพ้นสภาพ)';
+        } else {
+          extra = ' · ยังไม่ปิดใช้งานรหัส เพราะยังไม่ถึงวันพ้นสภาพ (' + (eff || '—') + ') — ระบบกรองด้วยวันสิ้นสุดการทำงานอยู่แล้ว';
+        }
       } else if (stage === 'withdraw') {
         // ★ ถอนใบลาออก = ต้องยินยอมสองฝ่าย · ฝั่งพนักงานกดขอมาก่อน (emp_withdraw_req)
         if (me.role !== 'hr') return { ok: false, error: 'ยินยอมให้ถอนได้เฉพาะสำนักงาน' };
@@ -7687,6 +7715,123 @@
       }
       await logAct('ใบพ้นสภาพ ' + c.case_no + ' · ' + stage, c.emp_id, String(d.note || '').slice(0, 120), me.name);
       return { ok: true, status: patch.status || c.status, final_pay_date: patch.final_pay_date || c.final_pay_date || null };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ------------------------------------------------------------
+  // เฟส 2 — ตรวจยอดที่ตั้งหักไว้ กับเงินงวดสุดท้าย   ★ 22 ธ.ค. 69
+  //   ★ ย้ำไว้ในโค้ดกันลืม: เงินเบิกล่วงหน้า/แผนผ่อนหัก "ไม่ใช่หนี้ค้าง"
+  //     hrPayrollRun หักคืนให้เองทุกรอบอยู่แล้ว ไม่ว่าพนักงานจะลาออกหรือไม่
+  //     ส่วนนี้ตอบคำถามเดียว: งวดสุดท้ายหักได้ครบไหม ถ้าไม่ครบตกลงกันยังไง
+  // ------------------------------------------------------------
+  const EXIT_FIX = { pending: 'ยังไม่ตกลง', cash: 'จ่ายสดก่อนออก', transfer: 'โอนภายในวันที่ตกลง',
+                     promissory: 'ทำหนังสือรับสภาพหนี้ผ่อนต่อ', waived: 'ยกเว้นให้' };
+
+  // เงินงวดสุดท้าย "ก่อนหักเบิก/ผ่อน" — ดึงจากรอบเงินเดือนถ้ามีแล้ว
+  //   net ในสลิปหักเบิกกับผ่อนไปแล้ว จึงต้องบวกกลับเพื่อให้ได้ฐานก่อนหัก
+  async function _exitPayBase(empId, cycStart) {
+    try {
+      const { data: run } = await sb().from('payroll_runs').select('id,status').eq('period_start', cycStart).maybeSingle();
+      if (!run) return { base: null, src: 'ยังไม่มีรอบเงินเดือนของงวดนี้' };
+      const { data: it } = await sb().from('payroll_items').select('*').eq('run_id', run.id).eq('emp_id', String(empId)).maybeSingle();
+      if (!it) return { base: null, src: 'รอบเงินเดือนยังไม่มีแถวของพนักงานคนนี้' };
+      let back = Number(it.advance_deduct || 0);
+      (Array.isArray(it.deductions) ? it.deductions : []).forEach(d => {
+        if (String(d.label || '').startsWith('ผ่อน:') || d.src === 'inst') back += Number(d.amount || 0);
+      });
+      return { base: Math.round((Number(it.net || 0) + back) * 100) / 100,
+               src: 'จากรอบเงินเดือน ' + cycStart + ' (' + (run.status || 'draft') + ')' };
+    } catch (_e) { return { base: null, src: 'อ่านรอบเงินเดือนไม่ได้' }; }
+  }
+
+  // คิดว่าหักได้เท่าไร ขาดเท่าไร แล้วบันทึกลง exit_debts
+  async function hrExitOwedCheck(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role !== 'hr') return { ok: false, error: 'เฉพาะสำนักงาน (HR)' };
+    if (!d.case_id) return { ok: false, error: 'ไม่ระบุเคส' };
+    try {
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.case_id)).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      if (['cancelled', 'withdrawn'].includes(c.status)) return { ok: false, error: 'เคสนี้ยกเลิก/ถอนไปแล้ว' };
+      if (!c.last_work_date) return { ok: false, error: 'ใบนี้ยังไม่มีวันทำงานวันสุดท้าย' };
+
+      const cyc = c.final_cycle ? { start: c.final_cycle.split('..')[0] } : _exitCycleOf(c.last_work_date);
+      const auto = await _exitPayBase(c.emp_id, cyc.start);
+      const manual = (d.base != null && d.base !== '') ? Number(d.base) : null;
+      const base = (manual != null && isFinite(manual) && manual >= 0) ? manual : auto.base;
+      if (base == null) return { ok: false, need_base: true, base_src: auto.src,
+        error: 'ยังไม่รู้ยอดเงินงวดสุดท้าย — ' + auto.src + ' · กรอกยอดเองได้' };
+
+      const { data: rows } = _exitThrow(await sb().from('exit_debts').select('*').eq('case_id', c.id));
+      // ★ เรียงเองเสมอ — ไม่พึ่ง order ของฐานข้อมูล ลำดับมีผลกับการจัดสรรเงิน
+      const list = (rows || []).slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      let pool = base, owed = 0, short = 0;
+      for (const r of list) {
+        const amt = Number(r.amount || 0);
+        // รายการที่ยกเว้นให้แล้ว ไม่ต้องหัก ไม่นับเป็นขาด
+        const take = (r.fix === 'waived') ? 0 : Math.min(amt, Math.max(0, pool));
+        if (r.fix !== 'waived') pool -= take;
+        const sh = (r.fix === 'waived') ? 0 : Math.round((amt - take) * 100) / 100;
+        owed += (r.fix === 'waived') ? 0 : amt; short += sh;
+        await sb().from('exit_debts').update({ deducted: Math.round(take * 100) / 100, shortfall: sh }).eq('id', r.id);
+      }
+      owed = Math.round(owed * 100) / 100; short = Math.round(short * 100) / 100;
+      await sb().from('exit_cases').update({
+        owed_total: owed, owed_short: short,
+        status: (c.status === 'hr_logged') ? 'clearing' : c.status,
+        updated_at: new Date().toISOString(),
+      }).eq('id', c.id);
+
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'clear', actor: me.name, actor_role: 'hr',
+        note: 'ตรวจยอดหักกับงวดสุดท้าย · เงินงวดสุดท้ายก่อนหัก ' + base.toLocaleString()
+            + (manual != null ? ' (กรอกเอง)' : ' (' + auto.src + ')')
+            + ' · ตั้งหักไว้ ' + owed.toLocaleString() + ' · หักได้ ' + (owed - short).toLocaleString()
+            + (short > 0 ? (' · ขาด ' + short.toLocaleString()) : ' · ครบ'),
+      });
+      await logAct('ตรวจยอดหักงวดสุดท้าย ' + c.case_no, c.emp_id, 'ขาด ' + short, me.name);
+      return { ok: true, base, base_src: manual != null ? 'กรอกเอง' : auto.src,
+               owed_total: owed, deducted: Math.round((owed - short) * 100) / 100, shortfall: short,
+               covered: short <= 0 };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ส่วนที่หักไม่พอ ตกลงกันยังไง
+  async function hrExitDebtFix(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role !== 'hr') return { ok: false, error: 'เฉพาะสำนักงาน (HR)' };
+    if (!d.debt_id) return { ok: false, error: 'ไม่ระบุรายการ' };
+    const fix = String(d.fix || '');
+    if (!EXIT_FIX[fix] || fix === 'pending') return { ok: false, error: 'เลือกวิธีให้ถูกต้อง' };
+    if (!String(d.note || '').trim() && fix === 'waived') return { ok: false, error: 'ยกเว้นให้ต้องระบุเหตุผล' };
+    try {
+      const { data: r } = _exitThrow(await sb().from('exit_debts').select('*').eq('id', String(d.debt_id)).maybeSingle());
+      if (!r) return { ok: false, error: 'ไม่พบรายการนี้' };
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', r.case_id).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสของรายการนี้' };
+      if (['completed', 'cancelled', 'withdrawn'].includes(c.status)) return { ok: false, error: 'เคสนี้จบแล้ว' };
+
+      const amt = (d.fix_amount != null && d.fix_amount !== '') ? Number(d.fix_amount) : Number(r.shortfall || 0);
+      const slip = (d.slip ? await _uploadMany('exit', [d.slip]) : null);
+      await sb().from('exit_debts').update({
+        fix, fix_amount: Math.round((isFinite(amt) ? amt : 0) * 100) / 100,
+        fix_at: new Date().toISOString(), fix_by: me.name,
+        slip_url: (slip && slip[0]) || r.slip_url || null,
+        note: String(d.note || r.note || '').slice(0, 1000),
+      }).eq('id', r.id);
+
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'clear', actor: me.name, actor_role: 'hr',
+        note: 'ส่วนที่หักไม่พอของ "' + (r.label || '') + '" → ' + EXIT_FIX[fix]
+            + ' ' + (isFinite(amt) ? amt.toLocaleString() : '0') + ' บาท'
+            + (String(d.note || '').trim() ? (' — ' + String(d.note).trim().slice(0, 300)) : ''),
+      });
+      await logAct('ตกลงวิธีเคลียร์ส่วนที่ขาด ' + c.case_no, c.emp_id, EXIT_FIX[fix], me.name);
+      return { ok: true };
     } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
   }
 
