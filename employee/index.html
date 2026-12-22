@@ -1064,17 +1064,31 @@ async function refreshExitCard(){
   if(r.case && r.case.status!=='unlocked'){
     const c=r.case;
     const lbl={ submitted:'ยื่นแล้ว — รอผู้จัดการรับทราบ', mgr_ack:'ผู้จัดการรับทราบแล้ว — รอสำนักงาน',
-                hr_logged:'สำนักงานลงรับแล้ว', clearing:'กำลังตรวจยอดหักงวดสุดท้าย' }[c.status]||c.status;
+                hr_logged:'สำนักงานลงรับแล้ว', clearing:'กำลังตรวจยอดหักงวดสุดท้าย',
+                completed:'ดำเนินการครบแล้ว' }[c.status]||c.status;
+    const canWd=['submitted','mgr_ack','hr_logged'].includes(c.status);
+    const canCert=['hr_logged','clearing','completed'].includes(c.status);
     box.innerHTML='<div style="background:#eef6ff;border:1.5px solid #bcd9f5;border-radius:12px;padding:12px">'
       +'<div style="font-weight:700;color:#1d4e89;font-size:14px">ใบลาออกของคุณ · '+escH(c.case_no||'')+'</div>'
       +'<div style="font-size:13px;margin-top:3px">'+escH(lbl)+'</div>'
       +'<div style="font-size:13px;margin-top:6px">วันทำงานวันสุดท้าย <b>'+exDate(c.last_work_date)+'</b></div>'
       +(c.final_pay_date?('<div style="font-size:13px">เงินงวดสุดท้ายจ่ายวันที่ <b>'+exDate(c.final_pay_date)+'</b> ตามรอบปกติ</div>'):'')
-      +'<button class="minibtn" id="exWd" style="margin-top:9px">ขอถอนใบลาออก</button>'
-      +'<div style="font-size:11.5px;color:#6b7280;margin-top:5px">การถอนต้องให้สำนักงานยินยอมด้วย ไม่ใช่กดแล้วมีผลทันที</div></div>';
-    $('exWd').onclick=async()=>{
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
+      +(canWd?'<button class="minibtn" id="exWd">ขอถอนใบลาออก</button>':'')
+      +(canCert?'<button class="minibtn" id="exCert">ขอใบผ่านงาน</button>':'')
+      +'</div>'
+      +(canWd?'<div style="font-size:11.5px;color:#6b7280;margin-top:5px">การถอนต้องให้สำนักงานยินยอมด้วย ไม่ใช่กดแล้วมีผลทันที</div>':'')
+      +(canCert?'<div style="font-size:11.5px;color:#6b7280;margin-top:3px">หนังสือรับรองการทำงาน ออกให้เมื่อร้องขอ — กดแล้วสำนักงานจะออกให้และติดต่อกลับ</div>':'')
+      +'</div>';
+    if($('exWd')) $('exWd').onclick=async()=>{
       const why=prompt('บอกเหตุผลที่ขอถอนใบลาออก'); if(why===null) return;
       try{ const w=await HR.myExitWithdrawAsk(empMatch.emp_id, why);
+        showToast(w.ok?'ok':'err', w.ok?w.msg:(w.error||'ส่งคำขอไม่สำเร็จ')); }
+      catch(e){ showToast('err','ส่งคำขอไม่สำเร็จ'); }
+    };
+    if($('exCert')) $('exCert').onclick=async()=>{
+      const n=prompt('จะเอาไปใช้ทำอะไร (ไม่บังคับ — ช่วยให้สำนักงานเตรียมให้ถูก)'); if(n===null) return;
+      try{ const w=await HR.myExitCertAsk(empMatch.emp_id, n);
         showToast(w.ok?'ok':'err', w.ok?w.msg:(w.error||'ส่งคำขอไม่สำเร็จ')); }
       catch(e){ showToast('err','ส่งคำขอไม่สำเร็จ'); }
     };
