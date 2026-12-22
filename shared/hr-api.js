@@ -438,6 +438,9 @@
         case 'hr_exit_step':          return await hrExitStep(p.data, p);
         case 'hr_exit_owed_check':    return await hrExitOwedCheck(p.data, p);
         case 'hr_exit_debt_fix':      return await hrExitDebtFix(p.data, p);
+        case 'hr_exit_doc_issue':     return await hrExitDocIssue(p.data, p);
+        case 'hr_exit_doc_get':       return await hrExitDocGet(p.data, p);
+        case 'hr_exit_sso':           return await hrExitSso(p.data, p);
         // ---- เบิกเงินล่วงหน้า ----
         case 'hr_advance_config_get': return await hrAdvanceConfigGet();
         case 'hr_advance_config_save':return await hrAdvanceConfigSave(p.data);
@@ -7831,6 +7834,194 @@
             + (String(d.note || '').trim() ? (' — ' + String(d.note).trim().slice(0, 300)) : ''),
       });
       await logAct('ตกลงวิธีเคลียร์ส่วนที่ขาด ' + c.case_no, c.emp_id, EXIT_FIX[fix], me.name);
+      return { ok: true };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // ------------------------------------------------------------
+  // เฟส 3 — เอกสารขาออก   ★ 22 ธ.ค. 69
+  //   ★ เก็บ "ข้อความฉบับที่ออก" เป็น sha256 ไว้ใน exit_docs
+  //     ระบบไม่ได้เก็บไฟล์ PDF — พิมพ์จากข้อมูลในเคสได้ตลอด
+  //     แต่ถ้าข้อมูลถูกแก้ภายหลัง hash จะไม่ตรง = รู้ทันทีว่าใบที่พิมพ์ใหม่ไม่ใช่ฉบับเดิม
+  //   ★ ใบผ่านงาน: ออกเมื่อพนักงานร้องขอ · HR เลือกเองว่าจะระบุเหตุที่ออกไหม
+  // ------------------------------------------------------------
+  const EXIT_DOC_NAME = {
+    resign_letter: 'หนังสือขอลาออกจากงาน',
+    clearance_receipt: 'ใบรับทราบการเคลียร์ยอดคงค้าง',
+    cert_employment: 'หนังสือรับรองการทำงาน',
+  };
+  function _exitTHd(d) {
+    const M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    if (!d) return '—';
+    const p = String(d).slice(0, 10).split('-'); if (p.length < 3) return String(d);
+    return (+p[2]) + ' ' + M[(+p[1]) - 1] + ' ' + ((+p[0]) + 543);
+  }
+  async function _exitSha(s) {
+    try {
+      const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+      return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+    } catch (_e) { return ''; }
+  }
+  function _exitYears(a, b) {
+    if (!a || !b) return '';
+    const s = new Date(a + 'T00:00:00'), e = new Date(b + 'T00:00:00');
+    let m = (e.getFullYear() - s.getFullYear()) * 12 + (e.getMonth() - s.getMonth());
+    if (e.getDate() < s.getDate()) m--;
+    if (m < 0) m = 0;
+    const y = Math.floor(m / 12), mm = m % 12;
+    return (y ? (y + ' ปี') : '') + (y && mm ? ' ' : '') + (mm ? (mm + ' เดือน') : (y ? '' : 'น้อยกว่า 1 เดือน'));
+  }
+  // ข้อความ "ฉบับจริง" ที่ใช้ทำ hash — หน้าจอเอาไปจัดรูปแบบพิมพ์ได้ แต่เนื้อความต้องตรงตัวนี้
+  function _exitDocText(kind, c, debts, opt) {
+    opt = opt || {};
+    const L = [];
+    const who = (c.emp_name || '') + ' (รหัสพนักงาน ' + c.emp_id + ')';
+    if (kind === 'resign_letter') {
+      L.push('หนังสือขอลาออกจากงาน', 'เลขที่เคส ' + c.case_no);
+      L.push('เขียนที่ ' + (c.branch_name || c.branch_id || ''), 'วันที่ ' + _exitTHd(c.notice_date));
+      L.push('เรียน ผู้จัดการ / ฝ่ายบุคคล');
+      L.push('ข้าพเจ้า ' + who + ' ตำแหน่ง ' + (c.position || '-') + ' สาขา ' + (c.branch_name || '-')
+           + ' เริ่มปฏิบัติงานเมื่อวันที่ ' + _exitTHd(c.hire_date));
+      L.push('มีความประสงค์ขอลาออกจากงานด้วยความสมัครใจ โดยขอให้การลาออกมีผลตั้งแต่วันที่ '
+           + _exitTHd(c.effective_date || c.last_work_date) + ' เป็นต้นไป'
+           + ' และขอกำหนดให้วันที่ ' + _exitTHd(c.last_work_date) + ' เป็นวันทำงานวันสุดท้าย');
+      L.push('เหตุผล: ' + (c.reason_text || c.reason_code || '-'));
+      if (c.notice_short) L.push('ข้าพเจ้ารับทราบว่าได้แจ้งล่วงหน้าเป็นเวลา ' + (c.notice_days_given || 0)
+           + ' วัน ซึ่งน้อยกว่าระยะเวลาที่กติกาของร้านกำหนดไว้ ' + (c.notice_days_req || 30) + ' วัน');
+      L.push('ลงชื่อ ' + (c.emp_name || '') + ' ผู้ยื่น');
+      L.push('เซ็นผ่านแอปเมื่อ ' + (c.sign_at || '-') + ' · อุปกรณ์ ' + String(c.sign_ua || '-').slice(0, 80));
+      L.push('ค่าตรวจสอบข้อความที่เซ็น sha256 ' + (c.sign_hash || '-'));
+    } else if (kind === 'clearance_receipt') {
+      L.push('ใบรับทราบการเคลียร์ยอดคงค้าง', 'เลขที่เคส ' + c.case_no);
+      L.push('ชื่อ ' + who + ' สาขา ' + (c.branch_name || '-'));
+      L.push('วันทำงานวันสุดท้าย ' + _exitTHd(c.last_work_date));
+      L.push('รอบเงินเดือนสุดท้าย ' + String(c.final_cycle || '').split('..').map(_exitTHd).join(' ถึง ')
+           + ' · จ่ายวันที่ ' + _exitTHd(c.final_pay_date) + ' ตามรอบปกติ');
+      L.push('รายการที่ตั้งหักไว้ (เงินเบิกล่วงหน้า/แผนผ่อนหัก — หักคืนตามรอบตามปกติ ไม่ใช่หนี้ค้างแยกต่างหาก):');
+      (debts || []).forEach(d => {
+        L.push('- ' + (d.label || '') + ' · ตั้งหักไว้ ' + Number(d.amount || 0).toLocaleString()
+             + ' · หักได้ ' + Number(d.deducted || 0).toLocaleString()
+             + (Number(d.shortfall || 0) > 0
+                 ? (' · ยังขาด ' + Number(d.shortfall).toLocaleString() + ' → ' + (EXIT_FIX[d.fix] || 'ยังไม่ตกลง')
+                    + (d.note ? (' (' + d.note + ')') : ''))
+                 : ' · หักครบในงวด'));
+      });
+      L.push('รวมตั้งหักไว้ ' + Number(c.owed_total || 0).toLocaleString()
+           + ' · ยังขาด ' + Number(c.owed_short || 0).toLocaleString() + ' บาท');
+      L.push('ลงชื่อพนักงาน ______________________    ลงชื่อผู้แทนร้าน ______________________');
+    } else if (kind === 'cert_employment') {
+      L.push('หนังสือรับรองการทำงาน', 'เลขที่ ' + (opt.doc_no || ''));
+      L.push('วันที่ ' + _exitTHd(opt.today));
+      L.push('หนังสือฉบับนี้ให้ไว้เพื่อรับรองว่า');
+      L.push(who + ' เคยเป็นพนักงานของร้าน สาขา ' + (c.branch_name || '-') + ' ตำแหน่ง ' + (c.position || '-'));
+      L.push('ปฏิบัติงานตั้งแต่วันที่ ' + _exitTHd(c.hire_date) + ' ถึงวันที่ ' + _exitTHd(c.last_work_date)
+           + ' รวมระยะเวลา ' + _exitYears(c.hire_date, c.last_work_date));
+      if (opt.with_reason) {
+        L.push('พ้นสภาพการเป็นพนักงานด้วยเหตุ: ' + (EXIT_KIND[c.kind] || c.kind)
+             + (c.kind === 'resign' && c.reason_text ? (' (' + c.reason_text + ')') : ''));
+      }
+      if (String(opt.note || '').trim()) L.push(String(opt.note).trim());
+      L.push('ให้ไว้ ณ วันที่ ' + _exitTHd(opt.today));
+      L.push('ลงชื่อ ______________________ ผู้มีอำนาจลงนาม');
+    }
+    return L.join('\n');
+  }
+
+  async function _exitNextCertNo() {
+    const pre = (await getSettingStr('exit_cert_prefix', 'CERT-')) + (new Date().getFullYear() + 543) + '-';
+    const { data } = await sb().from('exit_docs').select('doc_no').eq('doc_type', 'cert_employment');
+    let max = 0;
+    (data || []).forEach(x => {
+      const s = String(x.doc_no || '');
+      if (s.startsWith(pre)) { const n = parseInt(s.slice(pre.length), 10); if (isFinite(n) && n > max) max = n; }
+    });
+    return pre + String(max + 1).padStart(3, '0');
+  }
+
+  // ออกเอกสาร — คืนข้อความฉบับจริงกลับไปให้หน้าจอจัดรูปแบบพิมพ์
+  async function hrExitDocIssue(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role !== 'hr') return { ok: false, error: 'ออกเอกสารได้เฉพาะสำนักงาน (HR)' };
+    const kind = String(d.doc_type || '');
+    if (!EXIT_DOC_NAME[kind]) return { ok: false, error: 'ชนิดเอกสารไม่ถูกต้อง' };
+    if (!d.case_id) return { ok: false, error: 'ไม่ระบุเคส' };
+    try {
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.case_id)).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      if (kind === 'resign_letter' && !c.sign_at) return { ok: false, error: 'ใบนี้ยังไม่มีลายเซ็นพนักงาน' };
+      if (kind === 'cert_employment' && !c.last_work_date) return { ok: false, error: 'ยังไม่มีวันทำงานวันสุดท้าย' };
+
+      const { data: dbs } = _exitThrow(await sb().from('exit_debts').select('*').eq('case_id', c.id));
+      const debts = (dbs || []).slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      const today = bkkToday();
+      const doc_no = (kind === 'cert_employment') ? await _exitNextCertNo() : (c.case_no || '');
+      const text = _exitDocText(kind, c, debts, { today, doc_no, with_reason: d.with_reason === true, note: d.note });
+      const sha = await _exitSha(text);
+
+      await sb().from('exit_docs').insert({
+        case_id: c.id, doc_type: kind, doc_no, title: EXIT_DOC_NAME[kind],
+        sha256: sha, issued_at: new Date().toISOString(), issued_by: me.name,
+      });
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'doc', actor: me.name, actor_role: 'hr',
+        note: 'ออก ' + EXIT_DOC_NAME[kind] + (doc_no ? (' เลขที่ ' + doc_no) : '')
+            + (kind === 'cert_employment' ? (d.with_reason === true ? ' · ระบุเหตุที่ออก' : ' · ไม่ระบุเหตุที่ออก') : '')
+            + ' · sha256 ' + sha.slice(0, 16),
+      });
+      await logAct('ออกเอกสารขาออก ' + c.case_no, c.emp_id, EXIT_DOC_NAME[kind], me.name);
+      return { ok: true, doc_no, sha256: sha, title: EXIT_DOC_NAME[kind], text, case: c, debts };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // พิมพ์ซ้ำ — เทียบ hash กับฉบับที่ออกไว้ ถ้าไม่ตรงแปลว่าข้อมูลในเคสถูกแก้ภายหลัง
+  async function hrExitDocGet(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง' };
+    if (!d.doc_id) return { ok: false, error: 'ไม่ระบุเอกสาร' };
+    try {
+      const { data: doc } = _exitThrow(await sb().from('exit_docs').select('*').eq('id', String(d.doc_id)).maybeSingle());
+      if (!doc) return { ok: false, error: 'ไม่พบเอกสารนี้' };
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', doc.case_id).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสของเอกสารนี้' };
+      if (me.role === 'mgr' && String(c.branch_id || '') !== me.branch_id) return { ok: false, error: 'เคสนี้ไม่ใช่ของสาขาท่าน' };
+      const { data: dbs } = _exitThrow(await sb().from('exit_debts').select('*').eq('case_id', c.id));
+      const debts = (dbs || []).slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      // ใบผ่านงานผูกกับวันที่ออกจริง จึงต้องใช้วันเดิม ไม่ใช่วันนี้
+      const issued = String(doc.issued_at || '').slice(0, 10);
+      let text = _exitDocText(doc.doc_type, c, debts, { today: issued, doc_no: doc.doc_no, with_reason: false });
+      let sha = await _exitSha(text);
+      if (sha !== doc.sha256 && doc.doc_type === 'cert_employment') {
+        const t2 = _exitDocText(doc.doc_type, c, debts, { today: issued, doc_no: doc.doc_no, with_reason: true });
+        const s2 = await _exitSha(t2);
+        if (s2 === doc.sha256) { text = t2; sha = s2; }
+      }
+      return { ok: true, doc, text, match: sha === doc.sha256, sha256_now: sha, case: c, debts };
+    } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
+  }
+
+  // แจ้งออกประกันสังคมแล้ว
+  async function hrExitSso(d, auth) {
+    d = d || {};
+    const me = await _termActor(auth);
+    if (me.role !== 'hr') return { ok: false, error: 'เฉพาะสำนักงาน (HR)' };
+    if (!d.case_id) return { ok: false, error: 'ไม่ระบุเคส' };
+    const day = String(d.date || bkkToday()).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false, error: 'วันที่ไม่ถูกต้อง' };
+    try {
+      const { data: c } = _exitThrow(await sb().from('exit_cases').select('*').eq('id', String(d.case_id)).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่พบเคสนี้' };
+      await sb().from('exit_cases').update({ sso_reported_at: day, sso_note: String(d.note || '').slice(0, 500),
+        updated_at: new Date().toISOString() }).eq('id', c.id);
+      const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb().from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'doc', actor: me.name, actor_role: 'hr',
+        note: 'แจ้งออกประกันสังคม (สปส. 6-09) เมื่อ ' + _exitTHd(day)
+            + (String(d.note || '').trim() ? (' — ' + String(d.note).trim().slice(0, 300)) : ''),
+      });
+      await logAct('แจ้งออกประกันสังคม ' + c.case_no, c.emp_id, day, me.name);
       return { ok: true };
     } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
   }
