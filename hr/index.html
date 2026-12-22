@@ -8705,6 +8705,8 @@ async function openExitCase(id){
     +rows.map(x=>'<tr><td style="color:var(--muted);padding:4px 8px 4px 0">'+esc(x[0])+'</td><td style="font-weight:700;text-align:right">'+esc(x[1])+'</td></tr>').join("")
     +'</table>'
     +exOwedBlock(c, r.debts||[], can)
+    +exDocsBlock(c, r.docs||[], r.steps||[], can)
+    +exSsoBlock(c, can)
     +(c.sign_url?('<div style="margin-top:12px;font-weight:700;font-size:13.5px">ลายเซ็นพนักงาน</div>'
         +'<img src="'+esc(c.sign_url)+'" style="max-width:260px;border:1px solid var(--line2);border-radius:8px;background:#fff">'
         +'<div style="font-size:11.5px;color:var(--muted);margin-top:3px">เซ็นเมื่อ '+esc(c.sign_at?new Date(c.sign_at).toLocaleString("th-TH"):"—")
@@ -8783,6 +8785,88 @@ async function exFix(debtId){
   if(!r.ok){ toast('err', r.error||'บันทึกไม่สำเร็จ'); return; }
   toast('ok','บันทึกข้อตกลงแล้ว');
   const cid=(EXITV&&EXITV._openCase)||null; closeModal(); if(cid) openExitCase(cid); else loadExit();
+}
+// ---- เฟส 3: เอกสารขาออก + นาฬิกาแจ้งออกประกันสังคม  ★ 22 ธ.ค. 69 ----
+const EX_DOCN={ resign_letter:'หนังสือขอลาออกจากงาน', clearance_receipt:'ใบรับทราบการเคลียร์ยอดคงค้าง', cert_employment:'หนังสือรับรองการทำงาน' };
+function exDocsBlock(c, docs, steps, can){
+  const certAsked=(steps||[]).some(x=>x.stage==='cert_ask');
+  const has=t=>(docs||[]).find(x=>x.doc_type===t);
+  const row=(t)=>{ const d=has(t);
+    return '<tr><td style="padding:5px 6px 5px 0">'+esc(EX_DOCN[t])
+      +(t==='cert_employment'&&certAsked&&!d?' <span class="pill" style="background:#fff7e8;color:#8a5a06;font-weight:700">พนักงานขอมาแล้ว</span>':'')+'</td>'
+      +'<td style="text-align:right;font-size:12.5px;color:var(--muted)">'
+        +(d?(esc(d.doc_no||'')+'<br>'+esc(new Date(d.issued_at).toLocaleDateString('th-TH'))+' · sha '+esc(String(d.sha256||'').slice(0,12))):'ยังไม่ออก')+'</td>'
+      +'<td style="text-align:right">'
+        +(d?('<button class="minibtn" onclick="exDocPrint(\''+d.id+'\')">พิมพ์ซ้ำ</button>')
+            :(can.log?('<button class="minibtn" onclick="exDocIssue(\''+c.id+'\',\''+t+'\')">ออกเอกสาร</button>'):'—'))
+      +'</td></tr>'; };
+  const types=['resign_letter','clearance_receipt','cert_employment'];
+  return '<div style="margin-top:14px;font-weight:700;font-size:13.5px">เอกสารขาออก</div>'
+    +'<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px">ระบบไม่ได้เก็บไฟล์ แต่เก็บค่าตรวจสอบ (sha256) ของข้อความฉบับที่ออก — พิมพ์ซ้ำแล้วเทียบได้ว่าตรงฉบับเดิมไหม</div>'
+    +'<table style="width:100%;font-size:13px;border-collapse:collapse">'+types.map(row).join('')+'</table>';
+}
+function exSsoBlock(c, can){
+  if(!c.last_work_date) return '';
+  const eff=c.effective_date||c.last_work_date;
+  const d=new Date(eff+'T00:00:00'); const due=new Date(d.getFullYear(), d.getMonth()+1, 15);
+  const iso=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+  const done=!!c.sso_reported_at;
+  const late=!done && (new Date() > due);
+  return '<div style="margin-top:14px;padding:10px 12px;border-radius:10px;border:1.5px solid '+(done?'#bbf7d0':(late?'#fecaca':'#f3d38a'))
+    +';background:'+(done?'#f0fdf4':(late?'#fef2f2':'#fff7e8'))+';color:'+(done?'#15803d':(late?'#b91c1c':'#8a5a06'))+'">'
+    +'<div style="font-weight:700;font-size:13px">แจ้งออกประกันสังคม (สปส. 6-09)</div>'
+    +'<div style="font-size:12.5px;margin-top:2px">กำหนดภายใน <b>'+exBD(iso(due))+'</b> (วันที่ 15 ของเดือนถัดจากวันพ้นสภาพ)</div>'
+    +(done?('<div style="font-size:12.5px;margin-top:2px">แจ้งแล้วเมื่อ <b>'+exBD(c.sso_reported_at)+'</b>'+(c.sso_note?(' — '+esc(c.sso_note)):'')+'</div>')
+          :(can.log?('<button class="minibtn" style="margin-top:7px" onclick="exSso(\''+c.id+'\')">บันทึกว่าแจ้งแล้ว</button>')
+                   :'<div style="font-size:12.5px;margin-top:2px">ยังไม่ได้แจ้ง</div>'))
+    +'<div style="font-size:11px;margin-top:5px;opacity:.8">ต้องไปทำในเว็บประกันสังคมเอง ระบบนี้แค่เตือนและเก็บหลักฐาน</div></div>';
+}
+function exDocWindow(title, text, meta){
+  const w=window.open('','_blank','width=820,height=1000');
+  if(!w){ toast('err','เบราว์เซอร์บล็อกป๊อปอัพ — อนุญาตป๊อปอัพก่อน'); return; }
+  const body=String(text||'').split('\n').map(l=>'<div class="ln">'+esc(l)+'</div>').join('');
+  w.document.open();
+  w.document.write('<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>'+esc(title)+'</title>'
+    +'<style>@page{size:A4 portrait;margin:18mm} body{font-family:"Noto Sans Thai","Sarabun","Leelawadee UI",system-ui,sans-serif;font-size:15px;line-height:2;color:#111;margin:0;padding:24px}'
+    +'.ln{margin:0 0 4px} .ln:first-child{text-align:center;font-size:19px;font-weight:800;margin-bottom:10px}'
+    +'.meta{margin-top:26px;border-top:1px solid #ccc;padding-top:8px;font-size:11.5px;color:#666;line-height:1.7}'
+    +'.pbtn{text-align:center;margin:18px 0}@media print{.pbtn{display:none}}</style></head><body>'
+    +body+'<div class="meta">'+esc(meta||'')+'</div>'
+    +'<div class="pbtn"><button onclick="window.print()" style="padding:9px 22px;font-size:15px;border-radius:9px;border:0;background:#16a34a;color:#fff;cursor:pointer">พิมพ์เอกสารนี้</button></div>'
+    +'</body></html>');
+  w.document.close();
+}
+async function exDocIssue(caseId, kind){
+  const data={ case_id:caseId, doc_type:kind };
+  if(kind==='cert_employment'){
+    const a=confirm('หนังสือรับรองการทำงาน\n\nจะระบุ "เหตุที่ออก" ลงในหนังสือด้วยไหม?\n\nOK = ระบุ   ·   Cancel = ไม่ระบุ (ธรรมเนียมทั่วไป)');
+    data.with_reason=!!a;
+    const n=prompt('ข้อความเพิ่มเติมในหนังสือ (ไม่บังคับ)'); if(n===null) return;
+    data.note=String(n||'').trim();
+  } else if(!confirm('ออก '+EX_DOCN[kind]+' ?\n\nระบบจะเก็บค่าตรวจสอบของข้อความฉบับนี้ไว้ถาวร')) return;
+  const r=await post({ action:'hr_exit_doc_issue', ...authBody(), data });
+  if(!r.ok){ toast('err', r.error||'ออกเอกสารไม่สำเร็จ'); return; }
+  toast('ok','ออก '+r.title+' แล้ว'+(r.doc_no?(' ('+r.doc_no+')'):''));
+  exDocWindow(r.title, r.text, 'ออกโดยระบบเมื่อ '+new Date().toLocaleString('th-TH')+' · เลขที่ '+(r.doc_no||'-')+' · sha256 '+r.sha256);
+  closeModal(); openExitCase(caseId);
+}
+async function exDocPrint(docId){
+  const r=await post({ action:'hr_exit_doc_get', ...authBody(), data:{ doc_id:docId } });
+  if(!r.ok){ toast('err', r.error||'เปิดเอกสารไม่สำเร็จ'); return; }
+  if(!r.match) toast('err','⚠ ข้อมูลในเคสถูกแก้หลังออกเอกสาร — ฉบับที่พิมพ์ตอนนี้ไม่ตรงกับฉบับเดิม');
+  exDocWindow(r.doc.title, r.text,
+    'ออกเมื่อ '+new Date(r.doc.issued_at).toLocaleString('th-TH')+' โดย '+(r.doc.issued_by||'-')
+    +' · เลขที่ '+(r.doc.doc_no||'-')
+    +' · sha256 ฉบับที่ออก '+(r.doc.sha256||'-')
+    +(r.match?' · ตรวจแล้วตรงกับฉบับเดิม':' · ไม่ตรงกับฉบับเดิม (ข้อมูลในเคสถูกแก้ภายหลัง)'));
+}
+async function exSso(caseId){
+  const d=prompt('แจ้งออกประกันสังคมเมื่อวันที่ไหน (YYYY-MM-DD)', new Date(Date.now()+7*3600e3).toISOString().slice(0,10));
+  if(d===null) return;
+  const n=prompt('หมายเหตุ/เลขอ้างอิง (ไม่บังคับ)'); if(n===null) return;
+  const r=await post({ action:'hr_exit_sso', ...authBody(), data:{ case_id:caseId, date:String(d).trim(), note:String(n||'').trim() } });
+  if(!r.ok){ toast('err', r.error||'บันทึกไม่สำเร็จ'); return; }
+  toast('ok','บันทึกแล้ว'); closeModal(); openExitCase(caseId);
 }
 async function exStep(id, stage){
   const ask={ mgr_ack:"ความเห็นของผู้จัดการ (จัดกะทดแทนได้ไหม มีของค้างไหม)",
