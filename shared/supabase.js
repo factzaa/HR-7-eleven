@@ -2126,6 +2126,191 @@
     return out;
   }
 
+  // ============================================================
+  // ★ 22 ธ.ค. 69 — ยื่นใบลาออกเอง (เฟส 1)
+  // ------------------------------------------------------------
+  //   เมนูนี้ไม่โผล่เอง — ต้องให้สำนักงานกด "เปิดเมนู" ให้รายคนก่อน (exit_cases.status='unlocked')
+  //   กันการกดเล่นและกันการกดตอนอารมณ์ชั่ววูบ
+  //
+  //   ★ ไม่มีการบล็อกการยื่นด้วยเหตุ "แจ้งล่วงหน้าไม่ครบ" โดยตั้งใจ
+  //     กฎหมายไม่ให้บังคับคนทำงานต่อ · เราแค่ให้เขารับทราบแล้วเก็บไว้เป็นหลักฐาน
+  //   ★ ไม่มีข้อกฎหมาย/เลขมาตราบนจอพนักงาน — บอกเป็น "วันจ่ายจริง" แทน
+  //     ไม่งั้นพนักงานจะเข้าใจผิดว่าได้เงินทันทีหลังออก ทั้งที่เงินเดือนจ่ายตามรอบ
+  // ============================================================
+  function _exitMiss(e) {
+    const m = String((e && (e.message || e.code)) || '');
+    return /exit_cases|exit_steps|exit_reasons|42P01|PGRST205|does not exist|schema cache/i.test(m);
+  }
+  // ★ supabase-js คืน { data, error } ไม่ได้ throw — ถ้าไม่เช็กเอง ตารางหายจะกลายเป็น "ยังไม่ได้เปิดเมนู" ซึ่งหลอกพนักงาน
+  function _exitThr(r) { if (r && r.error) throw r.error; return r; }
+  function _exitCyc(dateIso) {
+    const t = new Date(String(dateIso) + 'T00:00:00'); const day = t.getDate();
+    const endRef = (day <= 20) ? new Date(t.getFullYear(), t.getMonth(), 20)
+                               : new Date(t.getFullYear(), t.getMonth() + 1, 20);
+    return { start: _iso(new Date(endRef.getFullYear(), endRef.getMonth() - 1, 21)), end: _iso(endRef) };
+  }
+  async function _exitPayDay(cycEnd) {
+    let pd = 1;
+    try {
+      const { data } = await sb.from('payroll_config').select('key,value').eq('key', 'payday').maybeSingle();
+      const n = Number(((data || {}).value || {}).day); if (n > 0) pd = n;
+    } catch (_e) { }
+    const e = new Date(String(cycEnd) + 'T00:00:00');
+    return _iso(new Date(e.getFullYear(), e.getMonth() + 1, pd));
+  }
+  // ยอดที่ "ตั้งหักไว้" — ไม่ใช่หนี้ค้าง · ระบบหักคืนตามรอบอยู่แล้วไม่ว่าจะลาออกหรือไม่
+  async function _exitOwedMine(empId) {
+    const out = [];
+    try {
+      const { data } = await sb.from('advance_requests').select('id,req_no,amount,approved_amount')
+        .eq('emp_id', String(empId)).eq('status', 'paid').eq('deducted', false);
+      (data || []).forEach(r => {
+        const a = Number(r.approved_amount != null ? r.approved_amount : r.amount) || 0;
+        if (a > 0) out.push({ label: 'เงินเบิกล่วงหน้า ' + (r.req_no || ''), amount: a });
+      });
+    } catch (_e) { }
+    try {
+      const { data: pls } = await sb.from('payroll_installments').select('*').eq('emp_id', String(empId)).eq('status', 'active');
+      const ids = (pls || []).map(p => p.id); const paid = {};
+      if (ids.length) {
+        const { data: chs } = await sb.from('payroll_installment_charges').select('installment_id,amount,finalized').in('installment_id', ids);
+        (chs || []).forEach(c => { if (c.finalized) paid[c.installment_id] = (paid[c.installment_id] || 0) + Number(c.amount || 0); });
+      }
+      (pls || []).forEach(p => {
+        const rm = Number(p.total_amount) - Number(p.discount || 0) - (paid[p.id] || 0);
+        if (rm > 0) out.push({ label: 'แผนผ่อนหัก: ' + (p.label || ''), amount: Math.round(rm * 100) / 100 });
+      });
+    } catch (_e) { }
+    return out;
+  }
+
+  // เมนูลาออกเปิดให้ฉันอยู่ไหม + ข้อมูลที่ต้องโชว์ก่อนเซ็น
+  async function myExitOpen(empId) {
+    const out = { ok: false, unlocked: false, case: null, reasons: [], notice_days: 30, owed: [], owed_total: 0, ojt_open: 0, shifts_after: 0 };
+    if (!empId) return out;
+    try {
+      const today = bangkokDate();
+      const [cR, rR, stR] = await Promise.all([
+        sb.from('exit_cases').select('*').eq('emp_id', String(empId))
+          .in('status', ['unlocked', 'submitted', 'mgr_ack', 'hr_logged', 'clearing']).maybeSingle(),
+        sb.from('exit_reasons').select('code,label,sort').eq('active', true),
+        sb.from('app_settings').select('key,value').in('key', ['exit_notice_days']),
+      ]);
+      _exitThr(cR); _exitThr(rR); _exitThr(stR);
+      out.ok = true;
+      (stR.data || []).forEach(s => { if (s.key === 'exit_notice_days') { const n = parseInt(s.value); if (n > 0) out.notice_days = n; } });
+      out.reasons = (rR.data || []).slice().sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0));
+      const c = cR.data;
+      if (!c) return out;
+      out.case = c;
+      const expired = !!(c.unlock_expires_at && new Date(c.unlock_expires_at).getTime() < Date.now());
+      out.unlocked = (c.status === 'unlocked') && !expired;
+      out.expired = expired;
+      if (c.status === 'unlocked' && !expired) {
+        out.owed = await _exitOwedMine(empId);
+        out.owed_total = out.owed.reduce((s, o) => s + Number(o.amount || 0), 0);
+        try {
+          const { data: oj } = await sb.from('ojt_enrollments').select('id').eq('emp_id', String(empId)).in('status', ['open', 'extended']);
+          out.ojt_open = (oj || []).length;
+        } catch (_e) { }
+        try {
+          const { data: sc } = await sb.from('schedules').select('work_date').eq('emp_id', String(empId)).gt('work_date', today);
+          out.shifts_after = (sc || []).length;
+        } catch (_e) { }
+      }
+      return out;
+    } catch (e) { if (_exitMiss(e)) { out.not_installed = true; return out; } throw e; }
+  }
+
+  // ดูตัวอย่างผลก่อนเซ็น (เรียกซ้ำได้ตอนพนักงานเปลี่ยนวันทำงานวันสุดท้าย)
+  async function myExitPreview(empId, lastWorkDate) {
+    const o = { ok: false };
+    if (!empId || !lastWorkDate) return o;
+    const today = bangkokDate();
+    const cyc = _exitCyc(lastWorkDate);
+    const given = Math.round((new Date(lastWorkDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+    let req = 30;
+    try {
+      const { data } = await sb.from('app_settings').select('value').eq('key', 'exit_notice_days').maybeSingle();
+      const n = parseInt((data || {}).value); if (n > 0) req = n;
+    } catch (_e) { }
+    let shifts = 0;
+    try {
+      const { data: sc } = await sb.from('schedules').select('work_date').eq('emp_id', String(empId)).gt('work_date', lastWorkDate);
+      shifts = (sc || []).length;
+    } catch (_e) { }
+    return {
+      ok: true, last_work_date: lastWorkDate, notice_days_req: req, notice_days_given: given,
+      notice_short: given < req, final_cycle: cyc, final_pay_date: await _exitPayDay(cyc.end), shifts_after: shifts,
+    };
+  }
+
+  // ยื่นใบลาออก + ลายเซ็น
+  //   sign_hash = sha256 ของตัวหนังสือฉบับที่แสดงบนจอตอนกดเซ็น — ผูกลายเซ็นกับข้อความ
+  async function myExitSubmit(p) {
+    p = p || {};
+    const empId = String(p.emp_id || '');
+    if (!empId) return { ok: false, error: 'ไม่ระบุรหัสพนักงาน' };
+    if (!p.last_work_date) return { ok: false, error: 'ยังไม่ได้เลือกวันทำงานวันสุดท้าย' };
+    if (!p.sign_data) return { ok: false, error: 'ยังไม่ได้ลงลายมือชื่อ' };
+    try {
+      const { data: c } = _exitThr(await sb.from('exit_cases').select('*').eq('emp_id', empId).eq('status', 'unlocked').maybeSingle());
+      if (!c) return { ok: false, error: 'ยังไม่ได้เปิดเมนูลาออกให้คุณ หรือเมนูถูกปิดไปแล้ว — ติดต่อสำนักงาน' };
+      if (c.unlock_expires_at && new Date(c.unlock_expires_at).getTime() < Date.now())
+        return { ok: false, error: 'เมนูหมดอายุแล้ว — ติดต่อสำนักงานให้เปิดใหม่' };
+
+      const today = bangkokDate();
+      if (String(p.last_work_date) < today) return { ok: false, error: 'วันทำงานวันสุดท้ายอยู่ก่อนวันนี้' };
+      const given = Math.round((new Date(p.last_work_date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+      const req = Number(c.notice_days_req) || 30;
+      const short = given < req;
+      // แจ้งไม่ครบ = ยื่นได้ แต่ต้องติ๊กรับทราบก่อน (เก็บเป็นหลักฐาน ไม่ใช่การห้าม)
+      if (short && p.notice_ack !== true) return { ok: false, error: 'กรุณาติ๊กรับทราบว่าแจ้งล่วงหน้าไม่ครบก่อนยื่น' };
+
+      const now = new Date().toISOString();
+      const url = await uploadPhoto('employee-docs', 'exit-sign/' + c.id + '-' + Date.now() + '.png', p.sign_data);
+      const cyc = _exitCyc(p.last_work_date);
+      const patch = {
+        status: 'submitted', notice_date: today, last_work_date: p.last_work_date,
+        effective_date: p.last_work_date,
+        notice_days_given: given, notice_short: short, notice_ack: !!p.notice_ack,
+        reason_code: String(p.reason_code || ''), reason_text: String(p.reason_text || '').slice(0, 2000),
+        contact_after: String(p.contact_after || '').slice(0, 300),
+        submitted_at: now, submit_ua: String(p.ua || '').slice(0, 300),
+        sign_url: url, sign_at: now, sign_ua: String(p.ua || '').slice(0, 300),
+        sign_hash: String(p.sign_hash || '').slice(0, 128),
+        final_cycle: cyc.start + '..' + cyc.end, final_pay_date: await _exitPayDay(cyc.end),
+        updated_at: now,
+      };
+      const { error } = await sb.from('exit_cases').update(patch).eq('id', c.id).eq('status', 'unlocked');
+      if (error) throw error;
+      const { count } = await sb.from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb.from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'submit', actor: c.emp_name || empId, actor_role: 'emp',
+        note: 'ยื่นใบลาออก · วันทำงานวันสุดท้าย ' + p.last_work_date + ' · แจ้งล่วงหน้า ' + given + ' วัน'
+            + (short ? ' (ไม่ครบ ' + req + ' วัน — รับทราบแล้ว)' : '')
+            + (p.reason_text ? ' · ' + String(p.reason_text).slice(0, 200) : ''),
+      });
+      return { ok: true, case_no: c.case_no, final_pay_date: patch.final_pay_date, notice_short: short };
+    } catch (e) { if (_exitMiss(e)) return { ok: false, not_installed: true, error: 'ยังไม่ได้ติดตั้งระบบพ้นสภาพ' }; throw e; }
+  }
+
+  // ขอถอนใบลาออก — ฝ่ายเดียวถอนไม่ได้ บันทึกคำขอไว้ให้สำนักงานพิจารณายินยอม
+  async function myExitWithdrawAsk(empId, reason) {
+    if (!empId) return { ok: false, error: 'ไม่ระบุรหัสพนักงาน' };
+    try {
+      const { data: c } = _exitThr(await sb.from('exit_cases').select('id,case_no,status,emp_name')
+        .eq('emp_id', String(empId)).in('status', ['submitted', 'mgr_ack', 'hr_logged']).maybeSingle());
+      if (!c) return { ok: false, error: 'ไม่มีใบลาออกที่ถอนได้' };
+      const { count } = await sb.from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
+      await sb.from('exit_steps').insert({
+        case_id: c.id, seq: (count || 0) + 1, stage: 'withdraw_ask', actor: c.emp_name || String(empId), actor_role: 'emp',
+        note: 'พนักงานขอถอนใบลาออก — ' + String(reason || '').slice(0, 500),
+      });
+      return { ok: true, msg: 'ส่งคำขอถอนแล้ว — การถอนต้องให้สำนักงานยินยอมด้วย จะยังไม่มีผลจนกว่าจะได้รับการยืนยัน' };
+    } catch (e) { if (_exitMiss(e)) return { ok: false, not_installed: true, error: 'ยังไม่ได้ติดตั้งระบบพ้นสภาพ' }; throw e; }
+  }
+
   // ---------- สรุปวินัยของตัวเอง (ใช้ในประกาศ/หน้าพนักงาน) ----------
   // ★ 7 ธ.ค. 69 — พนักงานต้องเห็นตัวเลขของตัวเองถึงจะเข้าใจว่ากติกาใหม่กระทบตัวเองอย่างไร
   //   คืนสองชุดที่ "คนละเรื่องกัน" โดยตั้งใจ — เพราะเดิมสองอย่างนี้ใช้ชื่อซ้ำกันจนเข้าใจผิด
@@ -6472,7 +6657,7 @@
   window.HR = { sb, loadConfig, uploadPhoto, hardRefresh,
     reviewCheckPassword, reviewSetPassword, reviewCycleRange, reviewLoad, reviewSave, reviewSetDil, reviewShiftDetail, reviewShiftControllers, reviewMarkDay, reviewSetDayOT, installmentList, installmentCreate, installmentCancel, installmentDiscount,
     riderIsRider, riderMyVehicles, riderItems, riderEligibility, riderSubmitClaim, riderMyClaims, riderDistanceYear, riderTodayOdometer, riderLogOdometer,
-    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, myDiscContext, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
+    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, myExitOpen, myExitPreview, myExitSubmit, myExitWithdrawAsk, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, myDiscContext, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     pendingCheckouts, releaseCheckout,   // ★ 11 ธ.ค. 69 — ตรวจแล้วปล่อยออกงานรายคน
