@@ -388,6 +388,7 @@
         case 'hr_disc_doc_complete': return await hrDiscDocComplete(p.data);
         case 'hr_disc_sign':      return await hrDiscSign(p.data, p);
         case 'hr_disc_timeline':  return await hrDiscTimeline(p.emp_id);
+        case 'hr_disc_action_void': return await hrDiscActionVoid(p);
         case 'hr_disc_step_change': return await hrDiscStepChange(p.data || p, p);
         case 'hr_disc_doc_data':  return await hrDiscDocData(p.data || p);
         case 'hr_disc_pending':   return await hrDiscPending(p.cycle, p.branch);
@@ -2925,7 +2926,11 @@
   async function hrDiscWaive(p) {
     p = p || {};
     if (!p.emp_id) return { ok: false, error: 'ไม่ระบุพนักงาน' };
-    const me = await _scActor(p.auth);
+    // ★ 22 ธ.ค. 69 — แก้ช่องโหว่: เดิมอ่าน p.auth อย่างเดียว แต่หน้าเว็บส่ง mgr_emp/mgr_pin มาที่ระดับบนสุด
+    //   (authBody() คืน { mgr_emp, mgr_pin }) → p.auth เป็น undefined เสมอ → _scActor คืน 'hr' ทุกครั้ง
+    //   ผล: ผจก. กด "ขออนุโลม" แล้วได้อนุโลมทันทีแทนที่จะเป็นคำขอ และอนุมัติคำขอเองได้ด้วย
+    //   ซึ่งขัดกับที่ออกแบบไว้ว่า ผจก. "ขอ" · สำนักงาน "อนุมัติ"
+    const me = await _scActor(p.auth || p);
     if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
     const isMgr = me.role === 'mgr';
     if (isMgr) {
@@ -2978,7 +2983,7 @@
   async function hrDiscWaiveDecide(p) {
     p = p || {};
     if (!p.emp_id) return { ok: false, error: 'ไม่ระบุพนักงาน' };
-    const me = await _scActor(p.auth);
+    const me = await _scActor(p.auth || p);     // ★ ดูหมายเหตุใน hrDiscWaive
     if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
     if (me.role === 'mgr') return { ok: false, error: 'เฉพาะสำนักงานเท่านั้นที่อนุมัติคำขออนุโลมได้' };
     const cyc = (p.range && p.range.start && p.range.end) ? { start: p.range.start } : cycleRange(cycleBack(p.cycle));
@@ -3409,6 +3414,62 @@
         + ' (ใบเดิม ไม่ได้ออกใบใหม่)' };
   }
 
+  // ============================================================
+  // ยกเลิกรายการตักเตือน (วาจา / ลายลักษณ์อักษร / คุยปรับพฤติกรรม / บันทึกเพิ่มเติม)   ★ 22 ธ.ค. 69
+  // ------------------------------------------------------------
+  //   ของจริงที่เจอ: ออกใบตักเตือนไปแล้ว พนักงานเซ็นรับทราบแล้ว ภายหลังพบว่าเหตุในใบไม่เป็นจริง
+  //   (วันที่ระบบนับว่า "ขาดงานไม่ยื่นลา" แท้จริงพนักงานป่วย แล้วมาบันทึกใบลาย้อนหลังทีหลัง)
+  //   เดิมไม่มีทางแก้เลย — hrDiscStepChange ล็อกไว้เพราะเซ็นไปแล้ว
+  //   ส่วน hrWarningVoid ใช้ได้เฉพาะใบเตือนจริงในตาราง warnings
+  //
+  //   ★ ไม่ลบแถวทิ้ง — ใช้ status='cancelled' + closed_reason แบบเดียวกับการเคลียร์ย้อนหลัง
+  //     · ตัวกรอง _live ในหน้าวินัยตัดด้วย status!=='cancelled' อยู่แล้ว → เลิกนับเป็นขั้นวินัยทันที
+  //     · hrDiscTimeline แสดงแถวที่ cancelled ต่อเมื่อมี closed_reason → ยังเห็นเป็นหลักฐานว่าเคยออกและเคยยกเลิก
+  //   ★ ใบเตือนจริง (action_type='warning') ห้ามยกเลิกทางนี้ — ต้องผ่าน hrWarningVoid
+  //     ไม่งั้นแถวใน warnings จะยังมีผลอยู่ทั้งที่แถวดำเนินการถูกยกเลิกไปแล้ว
+  // ============================================================
+  async function hrDiscActionVoid(p) {
+    p = p || {};
+    const id = String(p.id || '').trim();
+    if (!id) return { ok: false, error: 'ไม่ระบุรายการ' };
+    const me = await _scActor(p.auth || p);
+    if (me.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
+    // ★ ผจก. บันทึกตักเตือนได้ แต่ลบล้างประวัติวินัยไม่ได้ — ไม่งั้นใครทำใครลบเองได้หมด
+    if (me.role !== 'hr') return { ok: false, error: 'ยกเลิกรายการตักเตือนได้เฉพาะสำนักงาน (HR)' };
+    const reason = String(p.reason || '').trim();
+    if (!reason) return { ok: false, error: 'ต้องระบุเหตุผลที่ยกเลิก (เก็บไว้ในไทม์ไลน์เป็นหลักฐาน)' };
+
+    const { data: cur } = await sb().from('disc_actions').select('*').eq('id', id).maybeSingle();
+    if (!cur) return { ok: false, error: 'ไม่พบรายการนี้' };
+    if (String(cur.status || '') === 'cancelled') return { ok: false, error: 'รายการนี้ถูกยกเลิก/ปิดไปแล้ว' };
+    if (cur.action_type === 'warning' || cur.warning_id) {
+      return { ok: false, error: 'รายการนี้เป็นใบเตือนจริง — ต้องยกเลิกที่หน้าใบเตือน (จะยกเลิกทั้งใบและรายการดำเนินการให้พร้อมกัน)' };
+    }
+
+    const today = bkkToday();
+    const note = 'ยกเลิกใบ — ' + reason + ' · โดย ' + me.name + ' เมื่อ ' + today;
+    const { error } = await sb().from('disc_actions')
+      .update({ status: 'cancelled', closed_reason: note.slice(0, 500) }).eq('id', id);
+    if (error) return { ok: false, error: error.message };
+
+    // แจ้งพนักงาน — เขาเคยกดรับทราบใบนี้ไว้ ต้องรู้ว่าใบถูกยกเลิกแล้ว
+    try {
+      await sb().from('emp_notifications').insert({
+        emp_id: cur.emp_id, kind: 'info',
+        title: 'ยกเลิก' + (cur.level_name || 'รายการตักเตือน'),
+        body: 'บริษัทได้ยกเลิก "' + (cur.level_name || 'รายการตักเตือน') + '" ลงวันที่ '
+            + String(cur.performed_at || '').slice(0, 10) + ' แล้ว'
+            + '\nเหตุผล: ' + reason
+            + '\nรายการนี้ไม่นับเป็นขั้นทางวินัยอีกต่อไป แต่ยังเก็บไว้ในประวัติเพื่อความโปร่งใส',
+        ref: 'disc:' + id, created_by: me.name,
+      });
+    } catch (_e) { /* ตารางแจ้งเตือนยังไม่มีก็ข้าม */ }
+
+    await logAct('ยกเลิกรายการตักเตือน', cur.emp_id,
+      (cur.level_name || cur.action_type) + ' ' + String(cur.performed_at || '').slice(0, 10) + ' · ' + reason.slice(0, 120), me.name);
+    return { ok: true, emp_id: cur.emp_id, level_name: cur.level_name || cur.action_type, note };
+  }
+
   async function hrDiscTimeline(empId) {
     if (!empId) return { ok: false, error: 'ไม่ระบุพนักงาน' };
     const [{ data: emp }, { data: acts }, { data: wrs }] = await Promise.all([
@@ -3438,7 +3499,10 @@
       // ★ 7 ธ.ค. 69 — เหตุที่ปิดเอกสาร + ยังนับเป็นขั้นวินัยอยู่ไหม
       closed_reason: a.closed_reason || null,
       counts_in_ladder: a.status !== 'cancelled',
-      status_label: (a.status === 'cancelled' && a.closed_reason) ? 'ปิดแล้ว · ไม่นับขั้นวินัย'
+      // ★ 22 ธ.ค. 69 — แยก "ยกเลิกใบ" (เหตุในใบไม่เป็นจริง) ออกจาก "ปิดย้อนหลัง" (ปิดงานค้าง)
+      //   ทั้งสองอย่างใช้ status='cancelled' เหมือนกัน ต่างกันที่ข้อความใน closed_reason
+      status_label: (a.status === 'cancelled' && a.closed_reason)
+                      ? (/^ยกเลิกใบ/.test(String(a.closed_reason)) ? 'ยกเลิกใบแล้ว · ไม่นับขั้นวินัย' : 'ปิดแล้ว · ไม่นับขั้นวินัย')
                   : (a.status === 'cancelled' ? 'ยกเลิก' : ''),
       // ★ 21 ก.ย. 69 — ลายเซ็นที่เซ็นบนจอ · ใช้ || null เผื่อดีพลอยที่ยังไม่ได้รัน SQL เพิ่มคอลัมน์
       ack_signature: a.ack_signature || null, ack_typed_name: a.ack_typed_name || null,
@@ -3457,8 +3521,10 @@
       });
     });
     items.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    // ★ 22 ธ.ค. 69 — ป้ายนับขั้นด้านบนไทม์ไลน์ ต้องนับเฉพาะใบที่ยังนับเป็นขั้นวินัยจริง
+    //   เดิมนับใบที่ยกเลิก/ปิดแล้วด้วย → ป้ายบอก "วาจา 2" ทั้งที่ในใบเขียนว่า "ไม่นับขั้นวินัย" อ่านแล้วขัดกัน
     const counts = { verbal: 0, written: 0, warning: 0, coaching: 0, note: 0 };
-    items.forEach(i => { if (counts[i.type] != null) counts[i.type]++; });
+    items.forEach(i => { if (counts[i.type] != null && i.counts_in_ladder !== false) counts[i.type]++; });
     return { ok: true, emp: emp || { emp_id: empId }, items, counts, pending_ack: items.filter(i => i.need_ack && !i.ack_at).length };
   }
 
