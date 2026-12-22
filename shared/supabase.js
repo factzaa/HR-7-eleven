@@ -2192,7 +2192,9 @@
       const today = bangkokDate();
       const [cR, rR, stR] = await Promise.all([
         sb.from('exit_cases').select('*').eq('emp_id', String(empId))
-          .in('status', ['unlocked', 'submitted', 'mgr_ack', 'hr_logged', 'clearing', 'completed']).maybeSingle(),
+          // ★ เฟส 4: รวมสถานะของสาย B/C/D ด้วย — พนักงานต้องเห็นเรื่องของตัวเอง ไม่ใช่รู้ทีหลัง
+          //   แต่การ์ดฝั่งพนักงานต้องแยกข้อความตาม kind (ดู refreshExitCard) — ห้ามเรียกทุกใบว่า "ใบลาออก"
+          .in('status', ['unlocked', 'submitted', 'mgr_ack', 'hr_logged', 'clearing', 'completed', 'notice_sent', 'recall_sent']).maybeSingle(),
         sb.from('exit_reasons').select('code,label,sort').eq('active', true),
         sb.from('app_settings').select('key,value').in('key', ['exit_notice_days']),
       ]);
@@ -2299,9 +2301,11 @@
   async function myExitWithdrawAsk(empId, reason) {
     if (!empId) return { ok: false, error: 'ไม่ระบุรหัสพนักงาน' };
     try {
-      const { data: c } = _exitThr(await sb.from('exit_cases').select('id,case_no,status,emp_name')
+      // ★ ถอนได้เฉพาะ "ใบลาออกที่ตัวเองยื่น" — เลิกจ้าง/ไม่ผ่านทดลองงาน/ละทิ้งหน้าที่ ไม่ใช่เรื่องที่พนักงานถอนได้
+      const { data: c } = _exitThr(await sb.from('exit_cases').select('id,case_no,status,emp_name,kind')
         .eq('emp_id', String(empId)).in('status', ['submitted', 'mgr_ack', 'hr_logged']).maybeSingle());
       if (!c) return { ok: false, error: 'ไม่มีใบลาออกที่ถอนได้' };
+      if (c.kind !== 'resign') return { ok: false, error: 'ใบนี้ไม่ใช่ใบลาออกที่ท่านยื่นเอง จึงถอนไม่ได้ — ถ้าต้องการชี้แจง ให้ติดต่อสำนักงานโดยตรง' };
       const { count } = await sb.from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
       await sb.from('exit_steps').insert({
         case_id: c.id, seq: (count || 0) + 1, stage: 'withdraw_ask', actor: c.emp_name || String(empId), actor_role: 'emp',
