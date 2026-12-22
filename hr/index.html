@@ -1779,6 +1779,33 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
     <div id="ex_cases"><div class="empty">—</div></div>
   </div>
 
+  <!-- เฟส 4 — ต้นทางของสาย B/C/D (เห็นเฉพาะสำนักงาน) -->
+  <div id="ex_src_abandon" class="card" style="display:none;margin:0 4px 14px;border-color:#fca5a5">
+    <div class="card-h"><b style="color:#b91c1c">เฝ้าระวังละทิ้งหน้าที่</b>
+      <span style="font-size:12.5px;color:var(--muted);font-weight:400">ขาดติดกันถึงเกณฑ์ — ยังไม่ใช่การลาออก</span></div>
+    <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:10px 12px;margin:0 2px 10px;font-size:13px;color:#7f1d1d;line-height:1.6">
+      <b>ขาดงาน ≠ ลาออก</b> — ลูกจ้างยังเป็นลูกจ้างจนกว่านายจ้างจะเลิกจ้าง
+      ถ้าตั้งวันสิ้นสุดแล้วหยุดจ่ายค่าจ้างเอง เรากลายเป็นฝ่ายผิดทันที<br>
+      ขั้นตอนคือ <b>ออกหนังสือเรียกกลับเข้าทำงาน</b> → รอตามกำหนด → ถ้าไม่กลับ จึงส่งต่อเป็นเคสพิจารณาเลิกจ้าง
+    </div>
+    <div id="ex_abandon"><div class="empty">—</div></div>
+  </div>
+
+  <div id="ex_src_prob" class="card" style="display:none;margin:0 4px 14px">
+    <div class="card-h"><b>ผลทดลองงาน "ไม่ผ่าน" ที่ยังไม่ได้เปิดใบพ้นสภาพ</b></div>
+    <div style="background:#fff7ed;border:1.5px solid #fed7aa;border-radius:10px;padding:10px 12px;margin:0 2px 10px;font-size:13px;color:#7c2d12;line-height:1.6">
+      กฎหมายไม่มีข้อยกเว้นสำหรับคำว่า <b>“ทดลองงาน”</b> — ทำงานครบ <b>120 วัน</b> ก็มีสิทธิค่าชดเชยและต้องบอกกล่าวล่วงหน้าเหมือนลูกจ้างทั่วไป
+      ตัวเลขค่าชดเชยในระบบเป็น <u>ประมาณการ</u> เท่านั้น
+    </div>
+    <div id="ex_prob"><div class="empty">—</div></div>
+  </div>
+
+  <div id="ex_src_dis" class="card" style="display:none;margin:0 4px 14px">
+    <div class="card-h"><b>มติ “เสนอเลิกจ้าง” ที่ยังไม่ได้เปิดใบพ้นสภาพ</b>
+      <span style="font-size:12.5px;color:var(--muted);font-weight:400">มาจากหน้าพิจารณาเลิกจ้าง</span></div>
+    <div id="ex_dis"><div class="empty">—</div></div>
+  </div>
+
   <div class="card" style="margin:0 4px 14px">
     <div class="card-h"><b>เมนูลาออกที่เปิดค้างอยู่</b>
       <span style="font-size:12.5px;color:var(--muted);font-weight:400">หมดอายุเองตามเวลาที่ตั้งไว้ · ปิดก่อนได้</span></div>
@@ -8578,15 +8605,18 @@ let EXITV=null, EXIT_SEARCH="";
 const EXIT_KINDC={ resign:"#0f766e", probation_fail:"#b45309", abandon:"#b91c1c", dismiss:"#7f1d1d" };
 function exBD(d){ return (typeof beDate==="function"&&d)?beDate(d):(d||"—"); }
 async function loadExit(){
-  const [bd, lst] = await Promise.all([
+  const [bd, lst, src] = await Promise.all([
     post({ action:"hr_exit_board", ...authBody() }),
     post({ action:"hr_exit_list", ...authBody(), status:"open" }),
+    post({ action:"hr_exit_sources", ...authBody() }),
   ]);
   const miss = (bd && bd.not_installed) || (lst && lst.not_installed);
   $("ex_notinstalled").style.display = miss ? "block" : "none";
-  if(miss){ $("ex_cases").innerHTML=""; $("ex_unlocked").innerHTML=""; $("ex_emps").innerHTML=""; return; }
+  if(miss){ $("ex_cases").innerHTML=""; $("ex_unlocked").innerHTML=""; $("ex_emps").innerHTML="";
+    ["ex_src_abandon","ex_src_prob","ex_src_dis"].forEach(k=>{ const n=$(k); if(n) n.style.display="none"; });
+    return; }
   if(!bd.ok){ $("ex_emps").innerHTML='<div class="empty">'+esc(bd.error||"โหลดไม่สำเร็จ")+'</div>'; return; }
-  EXITV = { board:bd, cases:(lst.ok?lst.cases:[])||[] };
+  EXITV = { board:bd, cases:(lst.ok?lst.cases:[])||[], src:(src&&src.ok)?src:null };
   const rb=$("ex_rolebar");
   if(rb){
     if(bd.role==="mgr"){ rb.style.display="block";
@@ -8597,7 +8627,7 @@ async function loadExit(){
   }
   const sb=$("ex_search");
   if(sb && !sb._wired){ sb._wired=true; sb.addEventListener("input", ()=>{ EXIT_SEARCH=sb.value; renderExEmps(); }); }
-  renderExCases(); renderExUnlocked(); renderExEmps();
+  renderExCases(); renderExUnlocked(); renderExEmps(); renderExSources();
 }
 function renderExCases(){
   const list=(EXITV.cases||[]).filter(c=>c.status!=="unlocked");
@@ -8672,11 +8702,13 @@ async function openExitCase(id){
   const c=r.case, can=r.can||{};
   if(window.EXITV) EXITV._openCase=c.id;
   const askedWithdraw=(r.steps||[]).some(s=>s.stage==="withdraw_ask");
+  const isResign=(c.kind==="resign");
   const rows=[
-    ["วันที่ยื่น", exBD(c.notice_date)],
+    [isResign?"วันที่ยื่น":"วันที่แจ้ง", exBD(c.notice_date)],
     ["วันทำงานวันสุดท้าย", exBD(c.last_work_date)],
     ["แจ้งล่วงหน้า", (c.notice_days_given==null?"—":(c.notice_days_given+" วัน (กติกา "+c.notice_days_req+" วัน)"))
-       +(c.notice_short?(c.notice_ack?" · พนักงานรับทราบแล้ว":" · ยังไม่รับทราบ"):"")],
+       +(c.notice_short?(isResign?(c.notice_ack?" · พนักงานรับทราบแล้ว":" · ยังไม่รับทราบ")
+                                :" · อาจต้องจ่ายค่าสินจ้างแทนการบอกกล่าว"):"")],
     ["เหตุผล", (c.reason_text||c.reason_code||"—")],
     ["ติดต่อหลังออก", (c.contact_after||"—")],
     ["รอบเงินเดือนสุดท้าย", (c.final_cycle? c.final_cycle.split("..").map(exBD).join(" – ") : "—")],
@@ -8691,7 +8723,9 @@ async function openExitCase(id){
     +'</div>').join("");
   const btn=[];
   if(c.status==="submitted") btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'mgr_ack\')">ผจก. รับทราบ</button>');
-  if(can.log && (c.status==="submitted"||c.status==="mgr_ack")) btn.push('<button class="minibtn primary" onclick="exStep(\''+c.id+'\',\'hr_log\')">ลงรับ (ตั้งวันสิ้นสุดการทำงาน)</button>');
+  if(can.log && (c.status==="submitted"||c.status==="mgr_ack"||c.status==="notice_sent"))
+    btn.push('<button class="minibtn primary" onclick="exStep(\''+c.id+'\',\'hr_log\')">'
+      +(c.status==="notice_sent"?'บันทึกการพ้นสภาพ (ตั้งวันสิ้นสุดการทำงาน)':'ลงรับ (ตั้งวันสิ้นสุดการทำงาน)')+'</button>');
   if(can.log && ["hr_logged","clearing"].includes(c.status)) btn.push('<button class="minibtn primary" onclick="exOwedCheck(\''+c.id+'\')">ตรวจยอดหักกับงวดสุดท้าย</button>');
   if(can.log && ["hr_logged","clearing"].includes(c.status)) btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'close\')">ปิดเคส</button>');
   btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'note\')">บันทึกข้อความเพิ่ม</button>');
@@ -8704,6 +8738,8 @@ async function openExitCase(id){
     +'<table style="width:100%;font-size:13.5px;border-collapse:collapse">'
     +rows.map(x=>'<tr><td style="color:var(--muted);padding:4px 8px 4px 0">'+esc(x[0])+'</td><td style="font-weight:700;text-align:right">'+esc(x[1])+'</td></tr>').join("")
     +'</table>'
+    +exRecallBlock(c, can)
+    +exSevBlock(c, can)
     +exOwedBlock(c, r.debts||[], can)
     +exDocsBlock(c, r.docs||[], r.steps||[], can)
     +exSsoBlock(c, can)
@@ -8714,8 +8750,222 @@ async function openExitCase(id){
         +(c.sign_hash?('<br>ผูกกับข้อความ sha256 '+esc(String(c.sign_hash).slice(0,16))+'…'):'')+'</div>'):'')
     +'<div style="margin-top:14px;font-weight:700;font-size:13.5px">ไทม์ไลน์</div>'+tl
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+btn.join("")+'</div>'
-    +'<div style="font-size:11.5px;color:var(--muted);margin-top:10px">ไม่มีปุ่ม “ไม่อนุมัติใบลาออก” โดยตั้งใจ — การลาออกไม่ต้องรออนุมัติ ถ้าต้องการคุยเรื่องวันที่ ให้บันทึกข้อความเพิ่มแล้วติดต่อพนักงานโดยตรง</div>'
+    +'<div style="font-size:11.5px;color:var(--muted);margin-top:10px">'
+      +(isResign
+        ? 'ไม่มีปุ่ม “ไม่อนุมัติใบลาออก” โดยตั้งใจ — การลาออกไม่ต้องรออนุมัติ ถ้าต้องการคุยเรื่องวันที่ ให้บันทึกข้อความเพิ่มแล้วติดต่อพนักงานโดยตรง'
+        : (c.kind==='abandon'
+          ? 'ขาดงานไม่ใช่การลาออก — ใบนี้จะไม่ตั้งวันสิ้นสุดการทำงานให้เอง ทางเดียวคือออกหนังสือเรียกกลับ แล้วถ้าไม่กลับจึงส่งต่อเป็นเคสพิจารณาเลิกจ้าง'
+          : 'หนังสือบอกกล่าว/หนังสือเลิกจ้างต้องระบุเหตุผล ณ วันที่เลิกจ้าง — เหตุที่ไม่ได้ระบุไว้ จะยกขึ้นอ้างภายหลังไม่ได้ · ต้องออกหนังสือก่อนจึงจะบันทึกการพ้นสภาพได้'))
+      +'</div>'
   );
+}
+/* ============================================================
+   เฟส 4 — สาย B (ไม่ผ่านทดลองงาน) · C (ละทิ้งหน้าที่) · D (เลิกจ้าง)   ★ 22 ธ.ค. 69
+   ★ การ์ดสาย C ไม่มีปุ่ม "ปิดใบ/ให้ออก" โดยตั้งใจ — ขาดงานไม่ใช่การลาออก
+     ทางเดียวคือออกหนังสือเรียกกลับ แล้วถ้าไม่กลับจึงส่งต่อเป็นเคสพิจารณาเลิกจ้าง
+   ============================================================ */
+const EX_RECALL_WAY={ post_ems:'ไปรษณีย์ลงทะเบียนตอบรับ (EMS)', line:'ส่งทาง LINE', phone:'โทรศัพท์แจ้ง',
+                      hand:'ส่งมอบด้วยตนเอง', other:'ช่องทางอื่น' };
+function renderExSources(){
+  const S=EXITV&&EXITV.src;
+  const show=(k,on)=>{ const n=$(k); if(n) n.style.display=on?'block':'none'; };
+  if(!S){ show('ex_src_abandon',false); show('ex_src_prob',false); show('ex_src_dis',false); return; }
+  const ab=S.abandon||[], pb=S.probation||[], ds=S.dismiss||[];
+  show('ex_src_abandon', ab.length>0);
+  show('ex_src_prob',    pb.length>0);
+  show('ex_src_dis',     ds.length>0);
+
+  if(ab.length) $('ex_abandon').innerHTML = ab.map(x=>
+    '<div class="shift-row"><div style="flex:1;min-width:0">'
+    +'<div style="font-weight:700">'+esc(x.name||x.emp_id)+(x.nickname?' ('+esc(x.nickname)+')':'')+'</div>'
+    +'<div style="font-size:12.5px;color:var(--muted)">'+esc(x.emp_id)+' · '+esc(x.branch_id||'')
+      +' · ขาดติดกัน <b style="color:#b91c1c">'+x.absent_run+' วันทำงาน</b>'
+      +(x.absent_run_from?(' ตั้งแต่ '+exBD(x.absent_run_from)):'')
+      +' (เกณฑ์ '+x.rule_run+')</div></div>'
+    +'<div style="text-align:right">'
+    +(x.live_case
+      ? '<button class="minibtn" onclick="openExitCase(\''+x.live_case.id+'\')">เปิดเคส '+esc(x.live_case.case_no||'')+'</button>'
+      : (S.can_open?('<button class="minibtn" style="background:#b91c1c;color:#fff;border-color:#b91c1c" onclick="exOpen4(\'abandon\',\''+x.emp_id+'\')">ตั้งเรื่องเรียกกลับ</button>'):'—'))
+    +'</div></div>').join('');
+
+  if(pb.length) $('ex_prob').innerHTML = pb.map(x=>{
+    const due=x.severance_due;
+    return '<div class="shift-row"><div style="flex:1;min-width:0">'
+    +'<div style="font-weight:700">'+esc(x.name||x.emp_id)+(x.nickname?' ('+esc(x.nickname)+')':'')
+      +(due?' <span class="pill" style="background:#fee2e2;color:#b91c1c;font-weight:700">ครบ 120 วันแล้ว</span>':'')+'</div>'
+    +'<div style="font-size:12.5px;color:var(--muted)">'+esc(x.emp_id)+' · เริ่มงาน '+exBD(x.hire_date)
+      +' · <b>ครบ 120 วัน '+exBD(x.severance_date)+'</b>'
+      +(x.last_day?(' · วันทำงานวันสุดท้ายตามผลตัดสิน '+exBD(x.last_day)):' · ยังไม่ระบุวันทำงานวันสุดท้าย')+'</div>'
+    +'<div style="font-size:12.5px;color:'+(due?'#b91c1c':'var(--muted)')+'">'
+      +(due?('ประมาณการค่าชดเชย '+x.severance_days+' วันของค่าจ้าง — '+esc(x.severance_tier))
+           :esc(x.severance_tier||''))+'</div>'
+    +(x.reason?('<div style="font-size:12.5px;color:var(--muted)">เหตุผล: '+esc(x.reason)+'</div>'):'')
+    +'</div><div style="text-align:right">'
+    +(x.live_case
+      ? '<button class="minibtn" onclick="openExitCase(\''+x.live_case.id+'\')">เปิดเคส '+esc(x.live_case.case_no||'')+'</button>'
+      : (S.can_open?('<button class="minibtn primary" onclick="exOpen4(\'probation_fail\',\''+x.emp_id+'\')">เปิดใบพ้นสภาพ</button>'):'—'))
+    +'</div></div>'; }).join('');
+
+  if(ds.length) $('ex_dis').innerHTML = ds.map(x=>
+    '<div class="shift-row"><div style="flex:1;min-width:0">'
+    +'<div style="font-weight:700">'+esc(x.name||x.emp_id)+(x.nickname?' ('+esc(x.nickname)+')':'')
+      +(x.severance_due?' <span class="pill" style="background:#fee2e2;color:#b91c1c;font-weight:700">เข้าเกณฑ์ค่าชดเชย</span>':'')+'</div>'
+    +'<div style="font-size:12.5px;color:var(--muted)">'+esc(x.emp_id)+' · '+esc(x.branch_name||x.branch_id||'')
+      +' · เคสพิจารณา '+esc(x.term_case_no||'')+' ปิดเมื่อ '+exBD(String(x.closed_at||'').slice(0,10))+'</div>'
+    +'<div style="font-size:12.5px;color:var(--muted)">อายุงาน '+(x.service_years!=null?(x.service_years+' ปี'):'—')
+      +' · เริ่มงาน '+exBD(x.hire_date)+' · ครบ 120 วัน '+exBD(x.severance_date)+'</div>'
+    +'<div style="font-size:12.5px;color:'+(x.severance_due?'#b91c1c':'var(--muted)')+'">'
+      +(x.severance_due?('ประมาณการค่าชดเชย '+x.severance_days+' วันของค่าจ้าง — '+esc(x.severance_tier)):esc(x.severance_tier||''))+'</div>'
+    +(x.decision_note?('<div style="font-size:12.5px;color:var(--muted)">มติ: '+esc(x.decision_note)+'</div>'):'')
+    +'</div><div style="text-align:right">'
+    +(x.live_case
+      ? '<button class="minibtn" onclick="openExitCase(\''+x.live_case.id+'\')">เปิดเคส '+esc(x.live_case.case_no||'')+'</button>'
+      : (S.can_open?('<button class="minibtn primary" onclick="exOpen4(\'dismiss\',\''+x.emp_id+'\')">เปิดใบพ้นสภาพ</button>'):'—'))
+    +'</div></div>').join('');
+}
+
+async function exOpen4(kind, empId){
+  const S=EXITV&&EXITV.src; if(!S) return;
+  const data={ kind, emp_id:empId };
+  if(kind==='abandon'){
+    const x=(S.abandon||[]).find(y=>String(y.emp_id)===String(empId)); if(!x) return;
+    const why='ขาดงานติดต่อกัน '+x.absent_run+' วันทำงาน'+(x.absent_run_from?(' ตั้งแต่ '+x.absent_run_from):'')+' โดยไม่ยื่นใบลา';
+    if(!confirm('ตั้งเรื่องเรียกกลับเข้าทำงาน — '+(x.name||empId)+'\n\n'+why
+      +'\n\nระบบจะเปิดใบพ้นสภาพสาย "ละทิ้งหน้าที่" และตั้งกำหนดให้กลับภายใน '+S.recall_days+' วัน'
+      +'\n★ ยังไม่ใช่การเลิกจ้าง ยังไม่ตั้งวันสิ้นสุดการทำงาน และยังไม่หยุดจ่ายค่าจ้าง'
+      +'\n\nขั้นถัดไปคือกด "ออกหนังสือเรียกกลับเข้าทำงาน" ในเคส แล้วบันทึกช่องทางที่ส่ง')) return;
+    data.reason_text=why; data.recall_days=S.recall_days;
+  } else {
+    const list = kind==='probation_fail' ? (S.probation||[]) : (S.dismiss||[]);
+    const x=list.find(y=>String(y.emp_id)===String(empId)); if(!x) return;
+    const dflt = kind==='probation_fail' ? (x.last_day||'') : '';
+    const ld=prompt('เปิดใบพ้นสภาพ — '+(x.name||empId)
+      +'\n\nวันทำงานวันสุดท้าย (YYYY-MM-DD)'
+      +'\nครบ 120 วันวันที่ '+(x.severance_date||'—')+' — ถ้าวันสุดท้ายอยู่หลังวันนี้ เข้าเกณฑ์ต้องจ่ายค่าชดเชย', dflt);
+    if(ld===null) return;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(ld).trim())){ toast('err','รูปแบบวันที่ต้องเป็น YYYY-MM-DD'); return; }
+    const nd=prompt('วันที่แจ้ง / วันที่ออกหนังสือบอกกล่าว (YYYY-MM-DD)',
+      kind==='probation_fail' ? (x.notice_date||S.today) : S.today);
+    if(nd===null) return;
+    const rs=prompt('เหตุผลในการเลิกจ้าง (บังคับ — ต้องระบุ ณ วันที่เลิกจ้าง)\n'
+      +'★ เหตุที่ไม่ได้ระบุไว้ในหนังสือ จะยกขึ้นอ้างภายหลังไม่ได้',
+      kind==='probation_fail' ? (x.reason||'') : (x.decision_note||''));
+    if(rs===null) return;
+    if(!String(rs).trim()){ toast('err','ต้องระบุเหตุผล'); return; }
+    data.last_work_date=String(ld).trim(); data.notice_date=String(nd).trim(); data.reason_text=String(rs).trim();
+    if(kind==='probation_fail') data.probation_id=empId;
+    if(kind==='dismiss') data.term_case_id=x.term_case_id;
+  }
+  const r=await post({ action:'hr_exit_open', ...authBody(), data });
+  if(!r.ok){ toast('err', r.error||'เปิดใบไม่สำเร็จ'); return; }
+  toast('ok','เปิดใบพ้นสภาพแล้ว ('+r.case_no+')');
+  if((r.warn||[]).length) alert('ข้อควรระวังของใบนี้\n\n· '+r.warn.join('\n· ')
+    +'\n\nตัวเลขค่าชดเชยเป็นประมาณการ ต้องให้ทนายยืนยันก่อนจ่ายจริง');
+  loadExit();
+  if(r.id) setTimeout(()=>openExitCase(r.id), 80);
+}
+
+// ---- สาย C: หนังสือเรียกกลับ + ผล ----
+function exRecallBlock(c, can){
+  if(c.kind!=='abandon') return '';
+  const sent=!!c.recall_sent_at;
+  const over=sent && c.recall_deadline && (new Date(c.recall_deadline+'T23:59:59') < new Date());
+  return '<div style="margin-top:14px;padding:10px 12px;border-radius:10px;border:1.5px solid '+(sent?(over?'#fecaca':'#f3d38a'):'#fecaca')
+    +';background:'+(sent?(over?'#fef2f2':'#fff7e8'):'#fef2f2')+';color:'+(sent?(over?'#b91c1c':'#8a5a06'):'#b91c1c')+'">'
+    +'<div style="font-weight:700;font-size:13px">หนังสือเรียกกลับเข้าทำงาน</div>'
+    +'<div style="font-size:12px;margin-top:3px;opacity:.9">ขาดงาน ≠ ลาออก — ใบนี้ยังไม่ได้ตั้งวันสิ้นสุดการทำงาน และยังไม่หยุดจ่ายค่าจ้าง</div>'
+    +(sent
+      ? ('<div style="font-size:12.5px;margin-top:5px">ส่งเมื่อ <b>'+exBD(c.recall_sent_at)+'</b> ทาง <b>'+esc(c.recall_method_label||c.recall_method||'-')+'</b>'
+         +(c.recall_ref?(' · อ้างอิง '+esc(c.recall_ref)):'')
+         +'<br>ให้กลับภายใน <b>'+exBD(c.recall_deadline)+'</b>'+(over?' — ครบกำหนดแล้ว':'')+'</div>')
+      : '<div style="font-size:12.5px;margin-top:5px">ยังไม่ได้ส่งหนังสือ — ต้องส่งก่อนจึงจะบันทึกผลได้</div>')
+    +(c.recall_result
+      ? ('<div style="font-size:12.5px;margin-top:4px">ผล: <b>'+(c.recall_result==='returned'?'กลับเข้าทำงานแล้ว':'ไม่กลับเข้าทำงาน')+'</b></div>')
+      : (can.recall && c.status==='recall_sent'
+        ? ('<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:8px">'
+           +(sent?'':'<button class="minibtn" onclick="exRecall(\''+c.id+'\')">ออกหนังสือเรียกกลับเข้าทำงาน</button>')
+           +(sent?'<button class="minibtn" onclick="exRecall(\''+c.id+'\')">ส่งซ้ำ/แก้ช่องทางส่ง</button>':'')
+           +(sent?'<button class="minibtn" onclick="exRecallRes(\''+c.id+'\',\'returned\')">กลับมาแล้ว — ปิดใบ</button>':'')
+           +(sent?'<button class="minibtn" style="background:#b91c1c;color:#fff;border-color:#b91c1c" onclick="exRecallRes(\''+c.id+'\',\'no_show\')">ไม่กลับ — ส่งต่อเคสเลิกจ้าง</button>':'')
+           +'</div>')
+        : ''))
+    +'</div>';
+}
+async function exRecall(caseId){
+  const ways=Object.keys(EX_RECALL_WAY);
+  const m=prompt('ส่งหนังสือเรียกกลับทางช่องทางไหน\n\n'
+    +ways.map((k,i)=>(i+1)+') '+EX_RECALL_WAY[k]).join('\n')+'\n\nพิมพ์เลข 1-'+ways.length,'1');
+  if(m===null) return;
+  const way=ways[(parseInt(m,10)||0)-1];
+  if(!way){ toast('err','เลือกช่องทางไม่ถูกต้อง'); return; }
+  const ref=prompt('เลขอ้างอิง / ผู้รับ / เบอร์ที่โทร'
+    +(way==='post_ems'?'\n★ ส่งทางไปรษณีย์ต้องกรอกเลขพัสดุหรือเลขตอบรับ (บังคับ)':' (ไม่บังคับ)'));
+  if(ref===null) return;
+  if(way==='post_ems' && !String(ref).trim()){ toast('err','ส่งทางไปรษณีย์ต้องกรอกเลขพัสดุ/เลขตอบรับ'); return; }
+  const dl=prompt('ให้กลับเข้าทำงานภายในวันที่ (YYYY-MM-DD)\nเว้นว่าง = ใช้กำหนดเดิมในใบ','');
+  if(dl===null) return;
+  const n=prompt('หมายเหตุเพิ่มเติม (ไม่บังคับ)\nเช่น แนบภาพใบ EMS / ภาพหน้าจอแชต ไว้ที่แฟ้มเอกสารของร้าน'); if(n===null) return;
+  const data={ case_id:caseId, method:way, ref:String(ref||'').trim(), note:String(n||'').trim() };
+  if(String(dl).trim()) data.deadline=String(dl).trim();
+  const r=await post({ action:'hr_exit_recall', ...authBody(), data });
+  if(!r.ok){ toast('err', r.error||'ออกหนังสือไม่สำเร็จ'); return; }
+  toast('ok','ออกหนังสือเรียกกลับแล้ว — ให้กลับภายใน '+r.deadline);
+  exDocWindow(r.title, r.text, 'ออกโดยระบบเมื่อ '+new Date().toLocaleString('th-TH')+' · เลขที่ '+(r.doc_no||'-')+' · sha256 '+r.sha256);
+  closeModal(); openExitCase(caseId);
+}
+async function exRecallRes(caseId, result){
+  const msg = result==='returned'
+    ? 'พนักงานกลับเข้าทำงานแล้ว\n\nระบบจะปิดใบพ้นสภาพใบนี้ (ไม่ถือว่าพ้นสภาพ)\nเรื่องการขาดงานให้ไปดำเนินการตามสายวินัยปกติ'
+    : 'พนักงานไม่กลับเข้าทำงานตามกำหนด\n\nระบบจะส่งต่อเป็น "เคสพิจารณาเลิกจ้าง" ให้อัตโนมัติ\n★ ยังไม่ใช่การเลิกจ้าง — การเลิกจ้างต้องผ่านการพิจารณาและออกหนังสือเลิกจ้างที่ระบุเหตุผล';
+  if(!confirm(msg+'\n\nดำเนินการต่อหรือไม่?')) return;
+  const n=prompt('รายละเอียดประกอบผล (บังคับ)\n'
+    +(result==='returned'?'เช่น กลับมาทำงานวันที่ ... ชี้แจงว่า ...':'เช่น ไม่ติดต่อกลับเลย / ติดต่อไม่ได้ / ปฏิเสธกลับเข้าทำงาน'));
+  if(n===null) return;
+  if(!String(n).trim()){ toast('err','ต้องระบุรายละเอียด'); return; }
+  const r=await post({ action:'hr_exit_recall_result', ...authBody(), data:{ case_id:caseId, result, note:String(n).trim() } });
+  if(!r.ok){ toast('err', r.error||'บันทึกไม่สำเร็จ'); return; }
+  toast('ok','บันทึกแล้ว'+(r.term_case?(' · เปิดเคสพิจารณาเลิกจ้าง '+r.term_case.case_no):''));
+  if(r.note) alert(r.note);
+  closeModal(); loadExit();
+}
+
+// ---- สาย B/D: ประมาณการค่าชดเชย + ธง ม.119 ----
+function exSevBlock(c, can){
+  if(c.kind==='resign') return '';
+  // ★ สาย C ตอนรอผลหนังสือเรียกกลับ ยังไม่มีวันพ้นสภาพ — โชว์ตัวเลขค่าชดเชยตอนนี้จะอ่านเหมือนถูกเลิกจ้างแล้ว
+  if(!c.last_work_date) return '';
+  const calc=c.severance_calc||{};
+  const set=Number(c.severance_days||0);
+  const y=c.s119==='yes';
+  return '<div style="margin-top:14px;padding:10px 12px;border-radius:10px;border:1.5px solid #ddd6fe;background:#f5f3ff;color:#4c1d95">'
+    +'<div style="font-weight:700;font-size:13px">ค่าชดเชยตาม ม.118 — ประมาณการ</div>'
+    +'<div style="font-size:12.5px;margin-top:4px">เริ่มงาน '+exBD(c.hire_date)
+      +' · <b>ครบ 120 วัน '+exBD(c.severance_date)+'</b>'
+      +(calc.service_days!=null?(' · อายุงาน '+calc.service_days+' วัน'+(calc.service_years?(' ('+calc.service_years+' ปี)'):'')):'')+'</div>'
+    +'<div style="font-size:12.5px;margin-top:2px">ขั้นที่คำนวณได้ตอนนี้: <b>'+esc(calc.tier||'—')+'</b>'
+      +(calc.days>0?(' → '+calc.days+' วันของค่าจ้าง'):' → ไม่เข้าเกณฑ์')+'</div>'
+    +'<div style="font-size:12.5px;margin-top:2px">ที่บันทึกไว้ในใบ: <b>'+(y?'เข้าข่ายข้อยกเว้น ม.119 — ไม่จ่าย':(set>0?(set+' วันของค่าจ้าง'):'ยังไม่ได้บันทึก'))+'</b>'
+      +(c.severance_note?('<br><span style="opacity:.85">'+esc(c.severance_note)+'</span>'):'')+'</div>'
+    +(can.severance?('<button class="minibtn" style="margin-top:8px" onclick="exSev(\''+c.id+'\')">บันทึก/แก้ไขประมาณการ</button>'):'')
+    +'<div style="font-size:11px;margin-top:6px;opacity:.8">ตัวเลขนี้ไม่ไปโผล่ในสลิปหรือรอบเงินเดือน — ใช้ประกอบการตัดสินใจเท่านั้น และต้องให้ทนายยืนยันก่อนจ่ายจริง</div></div>';
+}
+async function exSev(caseId){
+  const a=prompt('กรณีนี้เข้าข่ายข้อยกเว้นการจ่ายค่าชดเชยตาม ม.119 หรือไม่\n\n'
+    +'1) ไม่เข้าข่าย — ต้องจ่ายค่าชดเชยตามขั้น\n'
+    +'2) เข้าข่าย — ไม่ต้องจ่าย (ต้องระบุเหตุและหลักฐาน)\n'
+    +'3) ยังไม่สรุป\n\nพิมพ์เลข 1-3','1');
+  if(a===null) return;
+  const v={ '1':'no', '2':'yes', '3':'' }[String(a).trim()];
+  if(v===undefined){ toast('err','เลือกไม่ถูกต้อง'); return; }
+  const n=prompt(v==='yes'
+    ? 'ระบุเหตุและหลักฐานที่ถือว่าเข้าข่ายข้อยกเว้น (บังคับ)\n★ ภาระพิสูจน์อยู่ที่นายจ้าง — ถ้าพิสูจน์ไม่ได้ต้องจ่ายย้อนหลังพร้อมดอกเบี้ย'
+    : 'หมายเหตุประกอบ (ไม่บังคับ)');
+  if(n===null) return;
+  if(v==='yes' && !String(n).trim()){ toast('err','ต้องระบุเหตุและหลักฐาน'); return; }
+  const r=await post({ action:'hr_exit_severance', ...authBody(), data:{ case_id:caseId, s119:v, note:String(n||'').trim() } });
+  if(!r.ok){ toast('err', r.error||'บันทึกไม่สำเร็จ'); return; }
+  toast('ok','บันทึกแล้ว — ประมาณการ '+r.severance_days+' วันของค่าจ้าง');
+  closeModal(); openExitCase(caseId);
 }
 const EX_FIXL={ pending:'ยังไม่ตกลง', cash:'จ่ายสดก่อนออก', transfer:'โอนภายในวันที่ตกลง',
                 promissory:'ทำหนังสือรับสภาพหนี้ผ่อนต่อ', waived:'ยกเว้นให้' };
@@ -8787,7 +9037,15 @@ async function exFix(debtId){
   const cid=(EXITV&&EXITV._openCase)||null; closeModal(); if(cid) openExitCase(cid); else loadExit();
 }
 // ---- เฟส 3: เอกสารขาออก + นาฬิกาแจ้งออกประกันสังคม  ★ 22 ธ.ค. 69 ----
-const EX_DOCN={ resign_letter:'หนังสือขอลาออกจากงาน', clearance_receipt:'ใบรับทราบการเคลียร์ยอดคงค้าง', cert_employment:'หนังสือรับรองการทำงาน' };
+const EX_DOCN={ resign_letter:'หนังสือขอลาออกจากงาน', clearance_receipt:'ใบรับทราบการเคลียร์ยอดคงค้าง', cert_employment:'หนังสือรับรองการทำงาน',
+                notice_letter:'หนังสือบอกกล่าวล่วงหน้าเลิกจ้าง', recall_letter:'หนังสือเรียกกลับเข้าทำงาน', termination_letter:'หนังสือเลิกจ้าง' };
+// ชุดเอกสารต่อสาย — สาย B/D ต้องมีหนังสือที่ระบุเหตุผลก่อนจึงจะลงรับได้
+const EX_DOCSET={ resign:['resign_letter','clearance_receipt','cert_employment'],
+                  probation_fail:['notice_letter','clearance_receipt','cert_employment'],
+                  dismiss:['termination_letter','clearance_receipt','cert_employment'],
+                  // สาย C มีแค่หนังสือเรียกกลับ — ถ้าไม่กลับจะส่งต่อเป็นเคสพิจารณา แล้วออกใบสาย D ใหม่
+                  //   จึงไม่มี "หนังสือเลิกจ้าง" ในชุดนี้ เพราะใบนี้ไม่เคยมีวันพ้นสภาพ
+                  abandon:['recall_letter'] };
 function exDocsBlock(c, docs, steps, can){
   const certAsked=(steps||[]).some(x=>x.stage==='cert_ask');
   const has=t=>(docs||[]).find(x=>x.doc_type===t);
@@ -8798,9 +9056,11 @@ function exDocsBlock(c, docs, steps, can){
         +(d?(esc(d.doc_no||'')+'<br>'+esc(new Date(d.issued_at).toLocaleDateString('th-TH'))+' · sha '+esc(String(d.sha256||'').slice(0,12))):'ยังไม่ออก')+'</td>'
       +'<td style="text-align:right">'
         +(d?('<button class="minibtn" onclick="exDocPrint(\''+d.id+'\')">พิมพ์ซ้ำ</button>')
-            :(can.log?('<button class="minibtn" onclick="exDocIssue(\''+c.id+'\',\''+t+'\')">ออกเอกสาร</button>'):'—'))
+            // หนังสือเรียกกลับออกจากปุ่มในกล่องสาย C เท่านั้น (ต้องบันทึกช่องทางส่งไปพร้อมกัน)
+            :(t==='recall_letter'?'<span style="font-size:12px;color:var(--muted)">ออกจากกล่องด้านบน</span>'
+              :(can.log?('<button class="minibtn" onclick="exDocIssue(\''+c.id+'\',\''+t+'\')">ออกเอกสาร</button>'):'—')))
       +'</td></tr>'; };
-  const types=['resign_letter','clearance_receipt','cert_employment'];
+  const types=EX_DOCSET[c.kind]||EX_DOCSET.resign;
   return '<div style="margin-top:14px;font-weight:700;font-size:13.5px">เอกสารขาออก</div>'
     +'<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px">ระบบไม่ได้เก็บไฟล์ แต่เก็บค่าตรวจสอบ (sha256) ของข้อความฉบับที่ออก — พิมพ์ซ้ำแล้วเทียบได้ว่าตรงฉบับเดิมไหม</div>'
     +'<table style="width:100%;font-size:13px;border-collapse:collapse">'+types.map(row).join('')+'</table>';
@@ -8870,11 +9130,11 @@ async function exSso(caseId){
 }
 async function exStep(id, stage){
   const ask={ mgr_ack:"ความเห็นของผู้จัดการ (จัดกะทดแทนได้ไหม มีของค้างไหม)",
-              hr_log:"บันทึกการลงรับ", clear_start:"หมายเหตุ", note:"ข้อความที่ต้องการบันทึก",
+              hr_log:"บันทึกการลงรับ / การพ้นสภาพ", clear_start:"หมายเหตุ", note:"ข้อความที่ต้องการบันทึก",
               withdraw:"เหตุผลที่ยินยอมให้ถอน" }[stage]||"หมายเหตุ";
   const note=prompt(ask); if(note===null) return;
   if(stage!=="note" && stage!=="mgr_ack" && !String(note).trim()){ toast("err","ต้องระบุหมายเหตุ"); return; }
-  if(stage==="hr_log" && !confirm("ลงรับใบลาออกนี้\n\nระบบจะตั้งวันสิ้นสุดการทำงานให้พนักงานตามวันที่ในใบ และยกเลิกเวรหลังวันนั้น\nดำเนินการต่อหรือไม่?")) return;
+  if(stage==="hr_log" && !confirm("บันทึกการพ้นสภาพของใบนี้\n\nระบบจะตั้งวันสิ้นสุดการทำงานให้พนักงานตามวันที่ในใบ และยกเลิกเวรหลังวันนั้น\nดำเนินการต่อหรือไม่?")) return;
   const data={ case_id:id, stage, note:String(note||"").trim() };
   if(stage==="withdraw") data.emp_asked=true;
   const r=await post({ action:"hr_exit_step", ...authBody(), data });
