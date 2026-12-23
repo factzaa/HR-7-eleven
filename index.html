@@ -29,6 +29,42 @@
   .tic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:22px}
   .tlabel{font-size:14.5px;font-weight:600;text-align:left;line-height:1.25}
   .menu{display:flex;flex-direction:column;gap:8px;padding:0 14px 0;margin-top:-14px}
+  /* ★ 23 ธ.ค. 69 — หน้าแรกแบบใหม่: ฮีโร่ 2 ใบ + ช่องคู่แบ่งหมวด
+     ของเดิมเป็นแบนเนอร์รูปเต็มจอ 14 อัน สูงอันละ ~265px เห็นทีละ 2 อันครึ่ง
+     ต้องเลื่อน 6-7 หน้าจอกว่าจะครบ และโหลดรูปรวม ~13 MB ทุกครั้งที่เปิดแอป
+     แบบใหม่เหลือรูป 2 ใบ (ใช้แบนเนอร์เดิมเป็นพื้นหลังการ์ด ไม่ต้องตัดรูปใหม่) */
+  .hcard{display:flex;align-items:center;gap:13px;border-radius:18px;padding:15px 16px;text-decoration:none;
+    color:#fff;position:relative;overflow:hidden;min-height:92px;cursor:pointer;border:0;width:100%;text-align:left;
+    font:inherit;transition:transform .12s}
+  .hcard:active{transform:scale(.99)}
+  /* ★ ไม่ใส่รูปในการ์ดฮีโร่ — แบนเนอร์เดิมมีตัวหนังสือฝังอยู่ในภาพ ซ้อนกับตัวหนังสือของการ์ดเสมอ
+     ใช้ไล่เฉดสี + ไอคอนแทน อ่านง่ายกว่าและหน้าแรกโหลดเร็วขึ้นมาก (เดิมโหลดรูปรวม ~13 MB)
+     รูปเดิมยังอยู่ครบใน banners/ ถ้าวันหลังทำภาพที่ไม่มีตัวหนังสือมา ค่อยใส่กลับได้ */
+  .hcard::after{content:'';position:absolute;right:-18px;top:-26px;width:132px;height:132px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,.17) 0%,transparent 68%);z-index:0}
+  .hcard>*{position:relative;z-index:1}
+  .hcard.c1{background:linear-gradient(115deg,#0a66c2,#063f7a)}
+  .hcard.c2{background:linear-gradient(115deg,#0d7a44,#064523)}
+  .hci{width:46px;height:46px;border-radius:13px;background:rgba(255,255,255,.2);display:grid;place-items:center;flex:none}
+  .hct{flex:1;min-width:0}
+  .hct b{display:block;font-size:17px;font-weight:700;line-height:1.25}
+  .hct i{display:block;font-size:12.5px;opacity:.92;font-style:normal;margin-top:2px}
+  .sct{font-size:12px;font-weight:700;color:#6b7280;letter-spacing:.03em;margin:16px 4px 2px;
+    display:flex;align-items:center;gap:9px}
+  .sct::after{content:'';flex:1;height:1px;background:#e5e7eb}
+  .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .mtile{display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid #eceef1;border-radius:16px;
+    padding:13px 12px;text-decoration:none;color:var(--ink);cursor:pointer;position:relative;min-height:98px;
+    text-align:left;font:inherit;box-shadow:0 1px 3px rgba(16,24,40,.04);transition:transform .12s}
+  .mtile:active{transform:scale(.98)}
+  .mti{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none}
+  .mtn{font-size:13.5px;font-weight:600;line-height:1.3}
+  .mts{font-size:11.5px;color:#6b7280;line-height:1.35;margin-top:-5px}
+  .mtb{position:absolute;top:9px;right:9px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;
+    min-width:20px;height:20px;border-radius:999px;display:grid;place-items:center;padding:0 6px}
+  .ci-g{background:#e9f7ee;color:#15803d} .ci-o{background:#fff3e6;color:#c2410c}
+  .ci-b{background:#eef2ff;color:#3730a3} .ci-y{background:#f3f4f6;color:#44403c}
+  .ci-r{background:#fef2f2;color:#b91c1c} .ci-p{background:#f5f3ff;color:#6d28d9}
   .bgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:0}
   .banner{display:block;width:100%;border:0;background:none;padding:0;cursor:pointer;transition:transform .12s, filter .12s}
   .banner:active{transform:scale(.98)}
@@ -69,51 +105,99 @@
     </div>
 
     <div class="menu">
-      <a class="banner" href="./employee/"><img src="banners/checkin.png?v=2" alt="ลงเวลาเข้า-ออกงาน"></a>
-      <a class="banner" href="./handover/"><img src="banners/handover.png?v=2" alt="ตรวจรับ-ส่งผลัด"></a>
-      <a class="banner" href="./mgr/"><img src="banners/manager.png?v=1" alt="งานผู้จัดการ · บริหารทีม สาขา และผลลัพธ์"></a>
-      <!-- QA สินค้า: ย้ายไปอยู่ในงาน "เชลฟ์ที่ฉันดูแล" ของหน้ารับส่งผลัด (ปุ่ม "บันทึกสินค้าใกล้หมดอายุ")
-           และยังเข้าได้จากเมนูดูแลเชลฟ์ด้านล่าง -->
-      <a class="banner" href="./shelf/"><img src="banners/shelf.png?v=1" alt="ดูแลเชลฟ์ประจำเดือน"></a>
-      <a class="banner" href="./qssi/"><img src="banners/qssi.png?v=1" alt="เตรียมตรวจ QSSI · เช็คลิสต์งานก่อนผู้ตรวจมา"></a>
-      <a class="banner" href="./sca/"><img src="banners/sca.png?v=1" alt="เตรียมตรวจ SCA · ผู้ตรวจดูอะไร ต้องเตรียมหลักฐานแบบไหน แยกตามตำแหน่งและผลัด"></a>
-      <!-- ปุ่มเบิกเงินล่วงหน้า — โผล่เฉพาะวันที่ 10–12 ของเดือน -->
-      <button id="advBtn" style="display:none;align-items:center;gap:12px;margin:0 0 10px;padding:14px 16px;border:1.5px solid #16a34a;border-radius:16px;background:#f0fdf4;cursor:pointer;width:100%;text-align:left;color:var(--ink);box-shadow:0 4px 14px rgba(22,163,74,.12)">
-        <span style="width:42px;height:42px;border-radius:12px;background:#dcfce7;display:grid;place-items:center;font-size:21px;flex:none">💵</span>
-        <span style="flex:1"><span style="display:block;font-size:15px;font-weight:700">เบิกเงินล่วงหน้า</span><span id="advBtnSub" style="display:block;font-size:12.5px;color:#15803d;margin-top:1px">เปิดรอบเบิกแล้ววันนี้ — กดเพื่อดูวงเงินของคุณ</span></span>
-        <span style="font-size:22px;color:#16a34a">›</span>
-      </button>
-      <!-- เบิกซื้อเสื้อพนักงาน — หักจากเงินเดือนรอบที่นำจ่าย -->
-      <button id="shirtBtn" style="display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:14px 16px;border:1px solid #eceef1;border-radius:16px;background:#fff;cursor:pointer;width:100%;text-align:left;color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.04)">
-        <span style="width:42px;height:42px;border-radius:12px;background:#eef2ff;display:grid;place-items:center;font-size:21px;flex:none">👕</span>
-        <span style="flex:1"><span style="display:block;font-size:15px;font-weight:700">เบิกซื้อเสื้อพนักงาน</span><span style="display:block;font-size:12.5px;color:#6b7280;margin-top:1px">สั่งเสื้อพนักงาน / เสื้อ Delivery · หักจากเงินเดือน</span></span>
-        <span style="font-size:22px;color:#9ca3af">›</span>
-      </button>
-      <div class="bgrid">
-        <button class="banner" id="leaveBtn"><img src="banners/leave.png?v=2" alt="ยื่นคำขอลางาน"></button>
-        <a class="banner" href="./staff/"><img src="banners/profile.png?v=2" alt="กรอกข้อมูล/เอกสาร"></a>
-        <a class="banner" href="./rules/"><img src="banners/rules.png?v=2" alt="ระเบียบการทำงาน"></a>
-        <a class="banner" href="./hr/"><img src="banners/hr.png?v=2" alt="ฝ่าย HR"></a>
+      <!-- ★ สองอันนี้ใช้ทุกกะ จึงใหญ่และอยู่บนสุดเสมอ · ใช้แบนเนอร์เดิมเป็นพื้นหลัง -->
+      <a class="hcard c1" href="./employee/">
+        <span class="hci"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+        <span class="hct"><b>ลงเวลาเข้า-ออกงาน</b><i>สแกนใบหน้า + GPS ในเขตสาขา</i></span>
+        <span style="font-size:24px;opacity:.8">›</span>
+      </a>
+      <a class="hcard c2" href="./handover/">
+        <span class="hci"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9z"/><path d="M15 5h3v15H6V5h3"/><path d="M9 13l2 2 4-4"/></svg></span>
+        <span class="hct"><b>ตรวจรับ-ส่งผลัด</b><i>งานในกะ · ส่งผลัด · รับสินค้าจากคลัง</i></span>
+        <span style="font-size:24px;opacity:.8">›</span>
+      </a>
+      <div class="sct">งานในร้าน</div>
+      <div class="tgrid">
+        <a class="mtile" href="./shelf/">
+          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h20M2 16h20"/><rect x="4.5" y="4" width="4" height="4" rx=".6"/><rect x="11" y="3" width="5" height="5" rx=".6"/><rect x="5.5" y="12" width="5" height="4" rx=".6"/><rect x="13" y="11" width="5" height="5" rx=".6"/></svg></span>
+          <span class="mtn">ดูแลเชลฟ์</span>
+          <span class="mts">เช็กลิสต์ประจำเดือน</span>
+        </a>
+        <a class="mtile" href="./qssi/">
+          <span class="mti ci-b"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg></span>
+          <span class="mtn">เตรียมตรวจ QSSI</span>
+          <span class="mts">เช็กลิสต์ก่อนผู้ตรวจมา</span>
+        </a>
+        <a class="mtile" href="./sca/">
+          <span class="mti ci-r"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
+          <span class="mtn">เตรียมตรวจ SCA</span>
+          <span class="mts">ผู้ตรวจดูอะไร เตรียมยังไง</span>
+        </a>
+      </div>
+      <div class="sct">เรื่องของฉัน</div>
+      <div class="tgrid">
+        <button class="mtile" id="leaveBtn" type="button">
+          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+          <span class="mtn">ยื่นคำขอลา</span>
+          <span class="mts">ดูสถานะใบลาของตัวเอง</span>
+        </button>
+        <!-- ปุ่มเบิกเงินล่วงหน้า — โผล่เฉพาะวันที่ 10–12 ของเดือน (สคริปต์สั่ง display:flex) -->
+        <button class="mtile" id="advBtn" type="button" style="display:none">
+          <span class="mti ci-o"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span>
+          <span class="mtn">เบิกเงินล่วงหน้า</span>
+          <span class="mts" id="advBtnSub">ดูวงเงินคงเหลือ</span>
+        </button>
+        <button class="mtile" id="shirtBtn" type="button">
+          <span class="mti ci-b"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 2 4-2 5 3-2.5 4H18v11H6V10H3.5L1 6z"/></svg></span>
+          <span class="mtn">เบิกซื้อเสื้อ</span>
+          <span class="mts">เสื้อพนักงาน / Delivery</span>
+        </button>
+        <a class="mtile" href="./staff/">
+          <span class="mti ci-y"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+          <span class="mtn">ข้อมูล/เอกสาร</span>
+          <span class="mts">กรอกประวัติ แนบเอกสาร</span>
+        </a>
+      </div>
+      <div class="sct">เรียนรู้</div>
+      <div class="tgrid">
+        <a class="mtile" href="./rules/">
+          <span class="mti ci-y"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/></svg></span>
+          <span class="mtn">ระเบียบการทำงาน</span>
+          <span class="mts">อ่านแล้วกดรับทราบ</span>
+        </a>
+        <a class="mtile" href="./listen/">
+          <span class="mti ci-p"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.5" y="13" width="4" height="7" rx="2"/><rect x="17.5" y="13" width="4" height="7" rx="2"/></svg></span>
+          <span class="mtn">ฟังก่อนเริ่มงาน</span>
+          <span class="mts">เสียงปฐมนิเทศ 7 ตอน</span>
+        </a>
+        <a class="mtile" href="./manual/">
+          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.8-4.5-2-8-2v15c3.5 0 6 .4 8 2 2-1.6 4.5-2 8-2V4c-3.5 0-6 .2-8 2z"/><path d="M12 6v15"/></svg></span>
+          <span class="mtn">คู่มือการใช้งาน</span>
+          <span class="mts">วิธีใช้ระบบทุกเมนู</span>
+        </a>
+      </div>
+      <div class="sct">สำหรับหัวหน้าและสำนักงาน</div>
+      <div class="tgrid">
+        <a class="mtile" href="./mgr/">
+          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16.5 5.2a3.4 3.4 0 0 1 0 6.6M17.5 14.3A6.5 6.5 0 0 1 21.5 20"/></svg></span>
+          <span class="mtn">งานผู้จัดการ</span>
+          <span class="mts">ทีม · สาขา · ผลงาน</span>
+        </a>
+        <a class="mtile" href="./hr/">
+          <span class="mti ci-y"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M15 9h3a2 2 0 0 1 2 2v10"/><path d="M8 7h3M8 11h3M8 15h3M2 21h20"/></svg></span>
+          <span class="mtn">ฝ่ายบุคคล</span>
+          <span class="mts">สำนักงาน</span>
+        </a>
+      </div>
+      <div class="sct">อื่น ๆ</div>
+      <div class="tgrid">
+        <button class="mtile" id="applyBtn" type="button">
+          <span class="mti ci-o"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h7"/></svg></span>
+          <span class="mtn">สมัครงาน (QR)</span>
+          <span class="mts">ให้ผู้สมัครสแกนกรอกเอง</span>
+        </button>
       </div>
     </div>
-
-    <a href="./listen/" style="display:flex;align-items:center;gap:12px;margin:14px 16px 0;padding:14px 16px;border:1px solid #eceef1;border-radius:16px;text-decoration:none;color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.04)">
-      <span style="width:42px;height:42px;border-radius:12px;background:#e9f7ee;display:grid;place-items:center;font-size:21px;flex:none">🎧</span>
-      <span style="flex:1"><span style="display:block;font-size:15px;font-weight:700">ฟังก่อนเริ่มงาน</span><span style="display:block;font-size:12.5px;color:#6b7280;margin-top:1px">เสียงปฐมนิเทศ 7 ตอน · พนักงานใหม่ฟังให้จบก่อนลงหน้างาน</span></span>
-      <span style="font-size:22px;color:#9ca3af">›</span>
-    </a>
-
-    <a href="./manual/" style="display:flex;align-items:center;gap:12px;margin:12px 16px 0;padding:14px 16px;border:1px solid #eceef1;border-radius:16px;text-decoration:none;color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.04)">
-      <span style="width:42px;height:42px;border-radius:12px;background:#e9f7ee;display:grid;place-items:center;font-size:21px;flex:none">📖</span>
-      <span style="flex:1"><span style="display:block;font-size:15px;font-weight:700">คู่มือการใช้งาน</span><span style="display:block;font-size:12.5px;color:#6b7280;margin-top:1px">กฎระเบียบ + วิธีใช้ทุกเมนูแบบทีละขั้นตอน</span></span>
-      <span style="font-size:22px;color:#9ca3af">›</span>
-    </a>
-
-    <button id="applyBtn" style="display:flex;align-items:center;gap:12px;margin:12px 16px 0;padding:14px 16px;border:1px solid #eceef1;border-radius:16px;background:#fff;cursor:pointer;width:calc(100% - 32px);text-align:left;color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.04)">
-      <span style="width:42px;height:42px;border-radius:12px;background:#fff3e6;display:grid;place-items:center;font-size:21px;flex:none">📝</span>
-      <span style="flex:1"><span style="display:block;font-size:15px;font-weight:700">สมัครงาน (QR)</span><span style="display:block;font-size:12.5px;color:#6b7280;margin-top:1px">แสดง QR ให้ผู้สมัครสแกน กรอกใบสมัคร+แนบเอกสาร</span></span>
-      <span style="font-size:22px;color:#9ca3af">›</span>
-    </button>
 
     <div class="foot">กล้องและ GPS ทำงานบน HTTPS เท่านั้น</div>
   </div>
