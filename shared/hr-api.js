@@ -448,6 +448,17 @@
         case 'hr_exit_recall':        return await hrExitRecall(p.data, p);
         case 'hr_exit_recall_result': return await hrExitRecallResult(p.data, p);
         case 'hr_exit_severance':     return await hrExitSeveranceSet(p.data, p);
+
+        // ยืม/คืนสินค้าข้ามสาขา — พนักงานทุกคนใช้ได้ (ยืนยันด้วยรหัส+PIN ในตัว payload)
+        case 'hr_loan_me':        return await hrLoanMe(p);
+        case 'hr_loan_open':      return await hrLoanOpen(p);
+        case 'hr_loan_ack':       return await hrLoanAck(p);
+        case 'hr_loan_return':    return await hrLoanReturn(p);
+        case 'hr_loan_confirm':   return await hrLoanConfirm(p);
+        case 'hr_loan_extend':    return await hrLoanExtend(p);
+        case 'hr_loan_cancel':    return await hrLoanCancel(p);
+        case 'hr_loan_writeoff':  return await hrLoanWriteOff(p);
+        case 'hr_loan_get':       return await hrLoanGet(p);
         // ---- เบิกเงินล่วงหน้า ----
         case 'hr_advance_config_get': return await hrAdvanceConfigGet();
         case 'hr_advance_config_save':return await hrAdvanceConfigSave(p.data);
@@ -4210,7 +4221,7 @@
     };
     // ★ 10 ก.ย. 2569 — กันจัดกะซ้อนโดยไม่ตั้งใจ
     //   "ควบกะ" จริงต้องเป็นคนละช่วงเวลา (เช่น เช้า + ดึก) · ถ้าเวลาทับกันแปลว่าจัดผิด
-    //   เคสจริง: เอิร์ท 10 ก.ย. ได้ทั้ง A (12:30-22:30) และ M10 (10:00-20:00) → ทับกัน 7.5 ชม.
+    //   เคสจริง: พนักงานคนหนึ่งได้ทั้งกะ A (12:30-22:30) และ M10 (10:00-20:00) วันเดียวกัน → ทับกัน 7.5 ชม.
     //   ปล่อยผ่านไม่ได้เพราะทำให้จ่ายวันทำงานซ้ำ และตอน v171 ทำให้ระบบมองว่า "ไม่มีกะ"
     if (d.shift_id && !d.force) {
       const ovl = await _schedOverlap(d.emp_id, d.work_date, d.shift_id);
@@ -5148,7 +5159,7 @@
     const endEff = cyc.end < today ? cyc.end : today;
     // ★ 10 ธ.ค. 69 — ให้ "วันเริ่มนับกติกาวินัยใหม่" (disc_count_from) คุมการหักคะแนนอัตโนมัติด้วย
     //   ปัญหาเดิม: หน้าวินัยนับเหตุจาก disc_count_from แต่หน้าคะแนนนับทั้งรอบจ่าย 21–20
-    //   → สองหน้าสั่งคนละอย่างกับคนเดียวกัน (จอย 23024: วินัยเห็นขาด 1 วัน = ตักเตือนวาจา
+    //   → สองหน้าสั่งคนละอย่างกับคนเดียวกัน (เคสจริง: วินัยเห็นขาด 1 วัน = ตักเตือนวาจา
     //     แต่คะแนนเห็นขาด 3 วัน = 0 คะแนน ตกแบนด์ "วิกฤต" ที่สั่งออกใบเตือน)
     //   ตัดเฉพาะรอบที่วันเริ่มนับตกอยู่ในรอบนั้นจริง:
     //     • รอบที่จบก่อนวันเริ่มนับ (ประวัติเก่า) ไม่แตะ — ห้ามเขียนคะแนน/เบี้ยย้อนหลัง
@@ -5161,7 +5172,7 @@
     // ★ 10 ธ.ค. 69 — "เข้าเกณฑ์ตักเตือนในรอบนี้ = ไม่ได้เบี้ยวินัย" ไม่ว่าคะแนนจะสูงแค่ไหน
     //   ปัญหาเดิม: เกณฑ์วินัยนับ "ครั้ง" แต่คะแนนนับ "ความหนัก" → สาย 3 ครั้ง ครั้งละไม่เกิน 10 นาที
     //   หักแค่ 9 คะแนน เหลือ 91 = แบนด์ "ดีเยี่ยม ได้เบี้ย ฿500" ขณะที่หน้าวินัยสั่งตักเตือนด้วยวาจา
-    //   → คนเดียวกันได้ทั้งใบเตือนและโบนัสในรอบเดียว (ไอติม 2302416 ธ.ค. 69 เป็นเคสจริง)
+    //   → คนเดียวกันได้ทั้งใบเตือนและโบนัสในรอบเดียว (เคสจริง ธ.ค. 69 เป็นเคสจริง)
     //   ★ ใช้หน้าต่าง "ในรอบนี้ ตั้งแต่ dedFrom" ไม่ใช่หน้าต่างหมุน 30 วันของหน้าวินัย — ตั้งใจให้ต่าง
     //     เพราะเบี้ยเป็นรายรอบ ความผิดของรอบก่อนตัดเบี้ยรอบก่อนไปแล้ว ไม่ควรโดนตัดซ้ำอีกรอบ
     const discLateCnt = await getSettingNum('disc_late_count', 0);
@@ -17823,7 +17834,7 @@
       //   และ query ไม่มี order by → ลำดับแถวไม่แน่นอน
       //   ถ้ามีใครสักคนถูกปรับยอดหักลง (advance_override) หรือมีใบเบิกแต่ไม่มีสลิปในรอบนั้น
       //   ยอดรวมจะน้อยกว่าใบที่ถึงกำหนด → ใบท้ายแถวไม่ถูกตีธง ทั้งที่สลิปของเจ้าตัวหักไปแล้ว
-      //   → รอบถัดไปโดนหักอีกครั้ง (เคสจริง: 0874787 หัก 600 รอบ ก.ย. แล้วโดนหักซ้ำรอบ ต.ค.)
+      //   → รอบถัดไปโดนหักอีกครั้ง (เคสจริง: หักไปรอบหนึ่งแล้วโดนหักซ้ำรอบถัดไป ต.ค.)
       //   ใหม่: คิดเพดานหัก "รายคน" จากสลิปของคนนั้นเอง และเรียงใบเก่าก่อน
       let _capByEmp = null;   // null = อ่านสลิปไม่ได้ → ใช้พฤติกรรมเดิม (หักทุกใบที่ถึงกำหนด)
       try {
@@ -18378,6 +18389,328 @@
     if (error) throw error;
     await logAct('branch_profile_save', null, 'โปรไฟล์สาขา ' + branch, row.updated_by);
     return { ok: true };
+  }
+
+
+  // ============================================================
+  // ยืม/คืนสินค้าข้ามสาขา                               ★ 23 ธ.ค. 69
+  // ------------------------------------------------------------
+  //   สาขาเจ้าของเปิดใบตอนส่งของออกไป → สาขาที่ยืมกดรับทราบ
+  //   → ผู้ยืมแจ้งคืน → เจ้าของยืนยันรับคืน แล้วปิดใบ
+  //
+  //   ทำไมให้ "เจ้าของ" เป็นคนเปิดใบ: คนที่ปล่อยของออกจากร้านคือคนที่เสียถ้าไม่ได้คืน
+  //   จึงมีแรงจูงใจบันทึกมากที่สุด · และการให้ผู้ยืมกดรับทราบ ทำให้ปฏิเสธภายหลังว่าไม่รู้เรื่องไม่ได้
+  //
+  //   พนักงานทุกคนกดได้ (ไม่ต้องรอ ผจก.) แต่ยืนยันตัวตนด้วยรหัส+PIN ตอนเข้าเมนู
+  //   ระบบจึงรู้ทันทีว่าใครและสาขาไหน ไม่ต้องให้กรอกเอง
+  // ============================================================
+  const LOAN_KIND = { goods: 'สินค้าขาย', equipment: 'อุปกรณ์/เครื่องมือ', supply: 'ของใช้สิ้นเปลือง', crate: 'ลัง/อุปกรณ์คลัง' };
+  const LOAN_ST = {
+    pending_ack: 'รอสาขาผู้ยืมรับทราบ', borrowed: 'ค้างคืน', return_sent: 'แจ้งคืนแล้ว รอเจ้าของยืนยัน',
+    returned: 'คืนครบแล้ว', cancelled: 'ยกเลิก', written_off: 'ตัดจบ (ไม่ได้คืน)',
+  };
+  const LOAN_OPEN = ['pending_ack', 'borrowed', 'return_sent'];
+
+  // ยืนยันตัวตนพนักงานด้วยรหัส + PIN ส่วนตัว (ตัวเดียวกับที่ยื่นลา/เบิกเงินใช้)
+  async function _loanWho(p) {
+    const id = String((p && p.emp_id) || '').trim();
+    const pin = String((p && p.pin) || '').trim();
+    if (!id || !pin) return { ok: false, error: 'ต้องใส่รหัสพนักงานและ PIN' };
+    let res = null;
+    try { const r = await sb().rpc('staff_pin_login', { p_emp_id: id, p_pin: pin }); res = r.data; } catch (e) { return { ok: false, error: 'ยืนยันตัวตนไม่สำเร็จ — ลองใหม่' }; }
+    if (res === 'no_pin') return { ok: false, error: 'ยังไม่ได้ตั้ง PIN — ตั้งที่หน้าแรกก่อน' };
+    if (res === 'locked') return { ok: false, error: 'ใส่ PIN ผิดหลายครั้ง ระบบล็อกชั่วคราว' };
+    if (res !== 'ok') return { ok: false, error: 'รหัสพนักงานหรือ PIN ไม่ถูกต้อง' };
+    const { data: e } = await sb().from('employees').select('emp_id,name,nickname,branch_id,active').eq('emp_id', id).maybeSingle();
+    if (!e) return { ok: false, error: 'ไม่พบพนักงานรหัสนี้' };
+    if (e.active === false) return { ok: false, error: 'รหัสนี้ถูกปิดใช้งานแล้ว' };
+    if (!e.branch_id) return { ok: false, error: 'พนักงานคนนี้ยังไม่ได้ผูกกับสาขา — แจ้งสำนักงาน' };
+    return { ok: true, emp_id: String(e.emp_id), name: e.nickname || e.name || id, branch_id: String(e.branch_id) };
+  }
+
+  async function _loanBranches() {
+    const { data } = await sb().from('branches').select('branch_id,name').order('branch_id');
+    const map = {}; (data || []).forEach(b => { map[b.branch_id] = b.name || b.branch_id; });
+    return { list: data || [], map };
+  }
+
+  async function _loanCfg() {
+    const { data } = await sb().from('app_settings').select('key,value')
+      .in('key', ['loan_cctv_days', 'loan_cctv_pad_min', 'loan_remind_days', 'loan_unit_list']);
+    const g = {}; (data || []).forEach(r => { g[r.key] = r.value; });
+    return {
+      cctv_days: Number(g.loan_cctv_days || 30),
+      pad_min: Number(g.loan_cctv_pad_min || 5),
+      remind_days: String(g.loan_remind_days || '7,15,30').split(',').map(x => Number(x.trim())).filter(x => x > 0),
+      units: String(g.loan_unit_list || 'ชิ้น,อัน,ขวด,กล่อง,แพ็ค,ลัง,ถุง,ใบ,ถัง').split(',').map(x => x.trim()).filter(Boolean),
+    };
+  }
+
+  const _loanHHMM = iso => { try { return new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }); } catch (e) { return ''; } };
+  const _loanDay = iso => { try { return new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10); } catch (e) { return ''; } };
+
+  // ช่วงเวลาสำหรับเปิดกล้อง CCTV ย้อนดู (เผื่อหน้า-หลังตามที่ตั้งไว้)
+  //   รูปมักถ่ายหลังยื่นของจริงไปแล้วพักหนึ่ง จึงต้องเผื่อ ไม่ใช่จี้ที่นาทีเดียว
+  function _loanCctv(iso, branchLabel, cfg, today) {
+    if (!iso) return null;
+    const t = new Date(iso), pad = cfg.pad_min * 60000;
+    const day = _loanDay(iso);
+    const age = Math.floor((new Date(today + 'T00:00:00Z') - new Date(day + 'T00:00:00Z')) / 86400000);
+    return {
+      branch: branchLabel, date: day,
+      from: _loanHHMM(new Date(t - pad)), to: _loanHHMM(new Date(t.getTime() + pad)),
+      age_days: age, expired: age > cfg.cctv_days,
+    };
+  }
+
+  function _loanRow(c, brs, cfg, today) {
+    const over = c.due_date && String(c.due_date) < today && LOAN_OPEN.includes(c.status);
+    const base = c.due_date || _loanDay(c.lent_at);
+    const lateDays = Math.max(0, Math.floor((new Date(today + 'T00:00:00Z') - new Date(base + 'T00:00:00Z')) / 86400000));
+    return {
+      id: c.id, loan_no: c.loan_no,
+      owner_branch: c.owner_branch, owner_name: brs[c.owner_branch] || c.owner_branch,
+      borrower_branch: c.borrower_branch, borrower_name: brs[c.borrower_branch] || c.borrower_branch,
+      kind: c.kind, kind_label: LOAN_KIND[c.kind] || c.kind,
+      item_name: c.item_name, qty: Number(c.qty || 0), unit: c.unit || '',
+      unit_value: c.unit_value == null ? null : Number(c.unit_value),
+      due_date: c.due_date, note: c.note || '',
+      status: c.status, status_label: LOAN_ST[c.status] || c.status,
+      overdue: !!over, late_days: LOAN_OPEN.includes(c.status) ? lateDays : 0,
+      lent_at: c.lent_at, lent_time: _loanHHMM(c.lent_at), lent_date: _loanDay(c.lent_at),
+      lent_by_name: c.lent_by_name || '',
+      taken_by_name: c.taken_by_name || '', taken_by: c.taken_by || '', taken_outsider: !!c.taken_outsider,
+      lend_photos: c.lend_photos || [],
+      ack_at: c.ack_at, ack_by_name: c.ack_by_name || '', ack_note: c.ack_note || '',
+      ret_at: c.ret_at, ret_time: _loanHHMM(c.ret_at), ret_by_name: c.ret_by_name || '',
+      ret_qty: c.ret_qty == null ? null : Number(c.ret_qty), returner_name: c.returner_name || '',
+      ret_photos: c.ret_photos || [],
+      ok_at: c.ok_at, ok_by_name: c.ok_by_name || '', ok_photos: c.ok_photos || [],
+      closed_reason: c.closed_reason || '',
+      remain: Math.max(0, Number(c.qty || 0) - Number(c.ret_qty || 0)),
+      cctv_lend: _loanCctv(c.lent_at, brs[c.owner_branch] || c.owner_branch, cfg, today),
+      cctv_ret: _loanCctv(c.ret_at, brs[c.owner_branch] || c.owner_branch, cfg, today),
+    };
+  }
+
+  // ---------- หน้าสาขา: ของทั้งหมดที่เกี่ยวกับสาขาตัวเอง ----------
+  async function hrLoanMe(p) {
+    const me = await _loanWho(p);
+    if (!me.ok) return me;
+    const today = bkkToday();
+    const [{ map: brs, list: brList }, cfg] = await Promise.all([_loanBranches(), _loanCfg()]);
+    const { data, error } = await sb().from('branch_loans').select('*')
+      .or('owner_branch.eq.' + me.branch_id + ',borrower_branch.eq.' + me.branch_id)
+      .order('lent_at', { ascending: false }).limit(300);
+    if (error) {
+      if (/branch_loans|42P01|PGRST205|does not exist|schema cache/i.test(String(error.message || '')))
+        return { ok: false, installed: false, error: 'ยังไม่ได้ติดตั้งระบบยืมของในฐานข้อมูล — ต้องรัน supabase/branch_loans.sql ก่อน' };
+      return { ok: false, error: error.message };
+    }
+    const rows = (data || []).map(c => _loanRow(c, brs, cfg, today));
+    const mine = rows.filter(r => r.borrower_branch === me.branch_id);   // เรายืมเขามา
+    const lent = rows.filter(r => r.owner_branch === me.branch_id);      // เราให้เขายืม
+    const sortOpen = a => a.filter(r => LOAN_OPEN.includes(r.status))
+      .sort((x, y) => (y.overdue - x.overdue) || (y.late_days - x.late_days) || (x.due_date || 'z').localeCompare(y.due_date || 'z'));
+    return {
+      ok: true, installed: true, today,
+      me: { emp_id: me.emp_id, name: me.name, branch_id: me.branch_id, branch_name: brs[me.branch_id] || me.branch_id },
+      branches: brList.filter(b => String(b.branch_id) !== me.branch_id),
+      cfg, kinds: LOAN_KIND,
+      we_owe: sortOpen(mine),
+      we_lent: sortOpen(lent),
+      waiting_ack: mine.filter(r => r.status === 'pending_ack'),
+      history: rows.filter(r => !LOAN_OPEN.includes(r.status)).slice(0, 60),
+      badge: mine.filter(r => LOAN_OPEN.includes(r.status)).length + lent.filter(r => r.status === 'return_sent').length,
+    };
+  }
+
+  // ---------- ขั้น 1 · เจ้าของเปิดใบให้ยืม ----------
+  async function hrLoanOpen(p) {
+    const me = await _loanWho(p);
+    if (!me.ok) return me;
+    const d = (p && p.data) || {};
+    const to = String(d.borrower_branch || '').trim();
+    const item = String(d.item_name || '').trim();
+    const taken = String(d.taken_by_name || '').trim();
+    const qty = Number(d.qty || 0);
+    if (!to) return { ok: false, error: 'เลือกสาขาที่ยืม' };
+    if (to === me.branch_id) return { ok: false, error: 'สาขาที่ยืมต้องไม่ใช่สาขาเดียวกับเรา' };
+    if (!item) return { ok: false, error: 'กรอกรายการของ' };
+    if (!(qty > 0)) return { ok: false, error: 'จำนวนต้องมากกว่า 0' };
+    if (!taken) return { ok: false, error: 'ระบุชื่อคนที่มารับของ' };
+    const photos = await _uploadMany('loan', d.lend_photos);
+    if (!photos.length) return { ok: false, error: 'ต้องถ่ายรูปของตอนส่งมอบอย่างน้อย 1 รูป' };
+    const kind = LOAN_KIND[d.kind] ? d.kind : 'goods';
+    let no = null;
+    try { const r = await sb().rpc('next_loan_no'); no = r.data; } catch (e) { }
+    if (!no) no = 'LN-' + (new Date().getFullYear() + 543) + '-' + String(Date.now()).slice(-6);
+    const row = {
+      loan_no: no, owner_branch: me.branch_id, borrower_branch: to,
+      kind, item_name: item, qty, unit: String(d.unit || '').trim() || null,
+      unit_value: d.unit_value ? Number(d.unit_value) : null,
+      due_date: d.due_date || null, note: String(d.note || '').trim() || null,
+      status: 'pending_ack',
+      lent_at: d.lent_at || new Date().toISOString(),
+      lent_by: me.emp_id, lent_by_name: me.name,
+      taken_by: String(d.taken_by || '').trim() || null, taken_by_name: taken,
+      taken_outsider: !!d.taken_outsider, lend_photos: photos,
+    };
+    const { data, error } = await sb().from('branch_loans').insert(row).select('id,loan_no').single();
+    if (error) return { ok: false, error: error.message };
+    await logAct('เปิดใบให้ยืมข้ามสาขา', me.emp_id,
+      no + ' · ' + item + ' ' + qty + (row.unit || '') + ' → สาขา ' + to + ' · ผู้มารับ ' + taken, me.name);
+    return { ok: true, id: data.id, loan_no: data.loan_no };
+  }
+
+  // ---------- ขั้น 2 · ผู้ยืมกดรับทราบ / ปฏิเสธ ----------
+  async function hrLoanAck(p) {
+    const me = await _loanWho(p);
+    if (!me.ok) return me;
+    const d = (p && p.data) || {};
+    const { data: c } = await sb().from('branch_loans').select('*').eq('id', d.id).maybeSingle();
+    if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
+    if (String(c.borrower_branch) !== me.branch_id) return { ok: false, error: 'ใบนี้ไม่ใช่ของสาขาเรา — กดรับทราบแทนกันไม่ได้' };
+    if (c.status !== 'pending_ack') return { ok: false, error: 'ใบนี้ผ่านขั้นรับทราบไปแล้ว (' + (LOAN_ST[c.status] || c.status) + ')' };
+    const reject = d.accept === false;
+    if (reject && !String(d.note || '').trim()) return { ok: false, error: 'ถ้าไม่ได้รับของ ต้องบอกเหตุผล' };
+    const upd = reject
+      ? { status: 'cancelled', closed_reason: 'ผู้ยืมแจ้งว่าไม่ได้รับของ — ' + String(d.note).trim() + ' · โดย ' + me.name,
+          ack_at: new Date().toISOString(), ack_by: me.emp_id, ack_by_name: me.name }
+      : { status: 'borrowed', ack_at: new Date().toISOString(), ack_by: me.emp_id, ack_by_name: me.name,
+          ack_note: String(d.note || '').trim() || null };
+    const { error } = await sb().from('branch_loans').update(upd).eq('id', c.id);
+    if (error) return { ok: false, error: error.message };
+    await logAct(reject ? 'ปฏิเสธใบยืมข้ามสาขา' : 'รับทราบใบยืมข้ามสาขา', me.emp_id, c.loan_no + ' · ' + c.item_name, me.name);
+    return { ok: true, status: upd.status };
+  }
+
+  // ---------- ขั้น 3 · ผู้ยืมแจ้งคืน ----------
+  async function hrLoanReturn(p) {
+    const me = await _loanWho(p);
+    if (!me.ok) return me;
+    const d = (p && p.data) || {};
+    const { data: c } = await sb().from('branch_loans').select('*').eq('id', d.id).maybeSingle();
+    if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
+    if (String(c.borrower_branch) !== me.branch_id) return { ok: false, error: 'ใบนี้ไม่ใช่ของสาขาเรา' };
+    if (c.status !== 'borrowed') return { ok: false, error: 'ใบนี้ยังไม่ได้รับทราบ หรือแจ้งคืนไปแล้ว (' + (LOAN_ST[c.status] || c.status) + ')' };
+    const rq = Number(d.ret_qty || 0);
+    if (!(rq > 0)) return { ok: false, error: 'ระบุจำนวนที่คืนจริง' };
+    if (rq > Number(c.qty)) return { ok: false, error: 'คืนมากกว่าที่ยืมไม่ได้ (ยืม ' + Number(c.qty) + ')' };
+    const who = String(d.returner_name || '').trim();
+    if (!who) return { ok: false, error: 'ระบุชื่อคนที่นำของไปคืน' };
+    const photos = await _uploadMany('loanret', d.ret_photos);
+    if (!photos.length) return { ok: false, error: 'ต้องถ่ายรูปของที่คืนอย่างน้อย 1 รูป' };
+    const { error } = await sb().from('branch_loans').update({
+      status: 'return_sent', ret_at: d.ret_at || new Date().toISOString(),
+      ret_by: me.emp_id, ret_by_name: me.name, ret_qty: rq, returner_name: who, ret_photos: photos,
+    }).eq('id', c.id);
+    if (error) return { ok: false, error: error.message };
+    await logAct('แจ้งคืนของข้ามสาขา', me.emp_id, c.loan_no + ' · ' + c.item_name + ' คืน ' + rq + '/' + Number(c.qty), me.name);
+    return { ok: true };
+  }
+
+  // ---------- ขั้น 4 · เจ้าของยืนยันรับคืน ----------
+  //   คืนครบ → ปิดใบ · คืนไม่ครบ → ใบกลับไปค้างต่อด้วยจำนวนที่เหลือ
+  async function hrLoanConfirm(p) {
+    const me = await _loanWho(p);
+    if (!me.ok) return me;
+    const d = (p && p.data) || {};
+    const { data: c } = await sb().from('branch_loans').select('*').eq('id', d.id).maybeSingle();
+    if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
+    if (String(c.owner_branch) !== me.branch_id) return { ok: false, error: 'ใบนี้สาขาเราไม่ใช่เจ้าของ — ยืนยันรับคืนแทนกันไม่ได้' };
+    if (c.status !== 'return_sent') return { ok: false, error: 'ใบนี้ยังไม่มีการแจ้งคืน (' + (LOAN_ST[c.status] || c.status) + ')' };
+    const got = d.ret_qty != null ? Number(d.ret_qty) : Number(c.ret_qty || 0);
+    if (!(got > 0)) return { ok: false, error: 'ระบุจำนวนที่ได้รับคืนจริง' };
+    if (got > Number(c.qty)) return { ok: false, error: 'รับคืนมากกว่าที่ให้ยืมไม่ได้' };
+    const photos = await _uploadMany('loanok', d.ok_photos);
+    const full = got >= Number(c.qty);
+    const now = new Date().toISOString();
+    const upd = full
+      ? { status: 'returned', ret_qty: got, ok_at: now, ok_by: me.emp_id, ok_by_name: me.name, ok_photos: photos }
+      : { status: 'borrowed', ret_qty: got, ok_at: now, ok_by: me.emp_id, ok_by_name: me.name, ok_photos: photos,
+          note: ((c.note ? c.note + ' · ' : '') + 'รับคืนแล้ว ' + got + '/' + Number(c.qty) + ' เมื่อ ' + bkkToday() + ' ยังค้าง ' + (Number(c.qty) - got)).slice(0, 500) };
+    const { error } = await sb().from('branch_loans').update(upd).eq('id', c.id);
+    if (error) return { ok: false, error: error.message };
+    await logAct(full ? 'ปิดใบยืมข้ามสาขา (คืนครบ)' : 'รับคืนบางส่วน', me.emp_id,
+      c.loan_no + ' · ' + c.item_name + ' ' + got + '/' + Number(c.qty), me.name);
+    return { ok: true, closed: full, remain: Math.max(0, Number(c.qty) - got) };
+  }
+
+  // ---------- เลื่อนกำหนดคืน ----------
+  async function hrLoanExtend(p) {
+    const me = await _loanWho(p);
+    if (!me.ok) return me;
+    const d = (p && p.data) || {};
+    const { data: c } = await sb().from('branch_loans').select('*').eq('id', d.id).maybeSingle();
+    if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
+    if (![String(c.owner_branch), String(c.borrower_branch)].includes(me.branch_id)) return { ok: false, error: 'ใบนี้ไม่เกี่ยวกับสาขาเรา' };
+    if (!LOAN_OPEN.includes(c.status)) return { ok: false, error: 'ใบนี้ปิดไปแล้ว' };
+    const nd = d.due_date || null;
+    if (nd && !/^\d{4}-\d{2}-\d{2}$/.test(String(nd))) return { ok: false, error: 'รูปแบบวันที่ไม่ถูกต้อง' };
+    const { error } = await sb().from('branch_loans').update({ due_date: nd }).eq('id', c.id);
+    if (error) return { ok: false, error: error.message };
+    await logAct('เลื่อนกำหนดคืนของข้ามสาขา', me.emp_id, c.loan_no + ' → ' + (nd || 'ไม่กำหนด'), me.name);
+    return { ok: true };
+  }
+
+  // ---------- ยกเลิกใบ (เจ้าของ · ก่อนผู้ยืมรับทราบเท่านั้น) ----------
+  async function hrLoanCancel(p) {
+    const me = await _loanWho(p);
+    if (!me.ok) return me;
+    const d = (p && p.data) || {};
+    const reason = String(d.reason || '').trim();
+    if (!reason) return { ok: false, error: 'ต้องบอกเหตุผลที่ยกเลิก' };
+    const { data: c } = await sb().from('branch_loans').select('*').eq('id', d.id).maybeSingle();
+    if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
+    if (String(c.owner_branch) !== me.branch_id) return { ok: false, error: 'ยกเลิกได้เฉพาะสาขาเจ้าของ' };
+    if (c.status !== 'pending_ack') return { ok: false, error: 'ผู้ยืมรับทราบแล้ว ยกเลิกเองไม่ได้ — ให้แจ้งคืนตามปกติ' };
+    const { error } = await sb().from('branch_loans')
+      .update({ status: 'cancelled', closed_reason: 'ยกเลิกใบ — ' + reason + ' · โดย ' + me.name }).eq('id', c.id);
+    if (error) return { ok: false, error: error.message };
+    await logAct('ยกเลิกใบยืมข้ามสาขา', me.emp_id, c.loan_no + ' · ' + reason, me.name);
+    return { ok: true };
+  }
+
+  // ---------- ตัดจบ (ของหาย/ไม่ได้คืน) — สำนักงานเท่านั้น ----------
+  async function hrLoanWriteOff(p) {
+    const actor = await _scActor((p && p.auth) || p);
+    if (actor.role !== 'hr') return { ok: false, error: 'ปุ่มนี้เฉพาะสำนักงาน — สาขาตัดจบเองไม่ได้' };
+    const d = (p && p.data) || {};
+    const reason = String(d.reason || '').trim();
+    if (!reason) return { ok: false, error: 'ต้องบอกเหตุผลที่ตัดจบ' };
+    const { data: c } = await sb().from('branch_loans').select('*').eq('id', d.id).maybeSingle();
+    if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
+    if (!LOAN_OPEN.includes(c.status)) return { ok: false, error: 'ใบนี้ปิดไปแล้ว' };
+    const { error } = await sb().from('branch_loans')
+      .update({ status: 'written_off', closed_reason: 'ตัดจบ — ' + reason + ' · โดยสำนักงาน ' + bkkToday() }).eq('id', c.id);
+    if (error) return { ok: false, error: error.message };
+    await logAct('ตัดจบใบยืมข้ามสาขา', null, c.loan_no + ' · ' + c.item_name + ' · ' + reason, 'สำนักงาน (HR)');
+    return { ok: true };
+  }
+
+  // ---------- ดูใบเดียว + ไทม์ไลน์ ----------
+  async function hrLoanGet(p) {
+    const id = (p && (p.id || (p.data && p.data.id)));
+    const { data: c } = await sb().from('branch_loans').select('*').eq('id', id).maybeSingle();
+    if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
+    const today = bkkToday();
+    const [{ map: brs }, cfg] = await Promise.all([_loanBranches(), _loanCfg()]);
+    const r = _loanRow(c, brs, cfg, today);
+    const { data: pings } = await sb().from('branch_loan_pings').select('*').eq('loan_id', c.id).order('created_at');
+    const tl = [];
+    tl.push({ step: 'เปิดใบให้ยืม', at: c.lent_at, by: r.lent_by_name, branch: r.owner_name,
+              extra: 'ผู้มารับของ · ' + r.taken_by_name + (r.taken_outsider ? ' (คนนอก)' : ''),
+              photos: r.lend_photos, cctv: r.cctv_lend });
+    if (c.ack_at) tl.push({ step: c.status === 'cancelled' && !c.ret_at ? 'ผู้ยืมแจ้งว่าไม่ได้รับของ' : 'สาขาผู้ยืมรับทราบ',
+              at: c.ack_at, by: r.ack_by_name, branch: r.borrower_name, extra: r.ack_note, photos: [] });
+    if (c.ret_at) tl.push({ step: 'แจ้งคืน ' + r.ret_qty + (r.unit || '') , at: c.ret_at, by: r.ret_by_name, branch: r.borrower_name,
+              extra: 'ผู้นำของไปคืน · ' + r.returner_name, photos: r.ret_photos, cctv: r.cctv_ret });
+    if (c.ok_at) tl.push({ step: c.status === 'returned' ? 'เจ้าของยืนยันรับคืน · ปิดใบ' : 'เจ้าของรับคืนบางส่วน',
+              at: c.ok_at, by: r.ok_by_name, branch: r.owner_name, photos: r.ok_photos });
+    (pings || []).forEach(x => tl.push({ step: 'ทวงคืน (ค้าง ' + x.stage + ' วัน)', at: x.created_at, by: x.by_name || 'ระบบ', extra: x.note || '', photos: [] }));
+    tl.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    return { ok: true, loan: r, timeline: tl, cfg };
   }
 
   window.HRAPI = { dispatch };
