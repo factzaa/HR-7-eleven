@@ -104,6 +104,7 @@
     <p>ระบบจะได้รู้ว่าใครเป็นคนบันทึกและอยู่สาขาไหน<br>ยืนยันครั้งเดียว ใช้ได้ทั้งรอบที่อยู่ในหน้านี้</p>
     <input id="gEmp" type="text" inputmode="numeric" autocomplete="off" placeholder="รหัสพนักงาน">
     <input id="gPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN 4 หลัก" maxlength="6">
+    <div class="note" style="margin:-4px 0 6px">PIN พนักงานเป็นตัวเลข <b>4 หลัก</b> · สำนักงานใส่ <b>รหัสผู้ตรวจ 6 หลัก</b>แทนได้ แต่ใบจะบันทึกว่า “สำนักงานทำแทน”</div>
     <div class="err" id="gErr"></div>
     <button class="btn btn-pri" id="gGo">เข้าใช้งาน</button>
   </div>
@@ -211,6 +212,10 @@ $('gGo').onclick=async()=>{
   if(!r||!r.ok){ ME=null;PIN=null; $('gErr').textContent=(r&&r.error)||'เข้าใช้งานไม่สำเร็จ'; return; }
   ME=r.me; DATA=r;
   $('topSub').textContent=ME.name+' · '+ME.branch_name;
+  if(ME.via_master){ const w=document.createElement('div');
+    w.style.cssText='background:#fff7ed;border:1px solid #fed7aa;color:#b45309;border-radius:11px;padding:9px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.6';
+    w.innerHTML='กำลังใช้<b>รหัสผู้ตรวจของสำนักงาน</b> — ทุกใบที่บันทึกจะขึ้นชื่อว่า “สำนักงานทำแทน” ถ้าให้พนักงานกดเอง ให้เขาใส่ PIN 4 หลักของตัวเอง';
+    $('app').prepend(w); }
   $('gate').style.display='none'; $('app').style.display='';
   render();
 };
