@@ -8280,14 +8280,26 @@
       const { data: dbs } = _exitThrow(await sb().from('exit_debts').select('*').eq('case_id', c.id));
       const debts = (dbs || []).slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
       // ใบผ่านงานผูกกับวันที่ออกจริง จึงต้องใช้วันเดิม ไม่ใช่วันนี้
-      const issued = String(doc.issued_at || '').slice(0, 10);
+      // ★ 24 ธ.ค. 69 — ตอนออกเอกสารใช้ bkkToday() (เวลาไทย) แต่ issued_at เก็บเป็น UTC
+      //   เอกสารที่ออกระหว่างเที่ยงคืนถึง 7 โมงเช้าเวลาไทย จะได้วันที่ไม่ตรงกัน
+      //   พิมพ์ซ้ำแล้ว sha ไม่ตรง ระบบขึ้นว่า "เอกสารถูกแก้" ทั้งที่ไม่มีใครแก้
+      //   จึงลองวันแบบเวลาไทยก่อน แล้วค่อยถอยไปวันแบบ UTC เผื่อเอกสารเก่า
+      const _issUtc = String(doc.issued_at || '').slice(0, 10);
+      const _issBkk = doc.issued_at
+        ? new Date(new Date(doc.issued_at).getTime() + 7 * 3600e3).toISOString().slice(0, 10)
+        : _issUtc;
       const dnote = String(doc.note || '');
-      let text = _exitDocText(doc.doc_type, c, debts, { today: issued, doc_no: doc.doc_no, with_reason: false, note: dnote });
-      let sha = await _exitSha(text);
-      if (sha !== doc.sha256 && doc.doc_type === 'cert_employment') {
-        const t2 = _exitDocText(doc.doc_type, c, debts, { today: issued, doc_no: doc.doc_no, with_reason: true, note: dnote });
-        const s2 = await _exitSha(t2);
-        if (s2 === doc.sha256) { text = t2; sha = s2; }
+      const _days = (_issBkk === _issUtc) ? [_issBkk] : [_issBkk, _issUtc];
+      const _rs = (doc.doc_type === 'cert_employment') ? [false, true] : [false];
+      let text = null, sha = null;
+      for (const day of _days) {
+        for (const wr of _rs) {
+          const tx = _exitDocText(doc.doc_type, c, debts, { today: day, doc_no: doc.doc_no, with_reason: wr, note: dnote });
+          const sh = await _exitSha(tx);
+          if (text === null) { text = tx; sha = sh; }     // ตัวตั้งต้นไว้โชว์ถ้าไม่ตรงสักแบบ
+          if (sh === doc.sha256) { text = tx; sha = sh; break; }
+        }
+        if (sha === doc.sha256) break;
       }
       return { ok: true, doc, text, match: sha === doc.sha256, sha256_now: sha, case: c, debts };
     } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
