@@ -3162,6 +3162,13 @@
     const need = x.action_needed || null;
     const lateDs = (x.roll_late_dates || []).map(_thDate);
     const absDs = (x.roll_absent_dates || []).map(_thDate);
+    // ★ 23 ธ.ค. 69 — นาทีที่เขียนลงเอกสารต้องเป็น "นาทีสายจริง" ก่อนหักเวลาผ่อนผัน
+    //   เดิมใช้ late_total ซึ่งเป็นนาทีหลังหักผ่อนผัน และเป็นยอด "ทั้งรอบ" ไม่ใช่ยอดของเหตุที่ใช้ตักเตือน
+    //   ทำให้เอกสารเขียนว่า "สาย 4 ครั้ง รวม 3 นาที" ทั้งที่สายจริงหลายสิบนาที — พนักงานอ่านแล้วเข้าใจว่าโดนหนักเกินเหตุ
+    const _rawMin = x.roll_late_min_raw != null ? x.roll_late_min_raw
+                  : (x.roll_late_min != null ? x.roll_late_min : (x.late_total || 0));
+    const _cntMin = x.roll_late_min != null ? x.roll_late_min : (x.late_total || 0);
+    const _minTxt = 'สายจริงรวม ' + _rawMin + ' นาที' + (_cntMin !== _rawMin ? (' (นับเข้าเกณฑ์ ' + _cntMin + ' นาที หลังหักเวลาผ่อนผัน)') : '');
     const parts = [];
     if (x.roll_late_count > 0) parts.push('มาสาย ' + x.roll_late_count + ' ครั้งใน ' + (x.rule_late_window_days || 30) + ' วัน (' + lateDs.join(' · ') + ')');
     if (x.roll_absent_count > 0) parts.push('ขาดงานโดยไม่ยื่นลา ' + x.roll_absent_count + ' วัน (' + absDs.join(' · ') + ')');
@@ -3169,9 +3176,14 @@
     const reason = parts.join(' และ ') || 'เข้าเกณฑ์ดำเนินการทางวินัย';
     const lines = [];
     lines.push('ขั้นที่ควรได้: ' + (need ? ACT_LABEL[need] || need : '—'));
-    if (x.roll_late_count > 0) lines.push('• มาสาย ' + x.roll_late_count + ' ครั้ง รวม ' + (x.late_total || 0) + ' นาที — ' + lateDs.join(', '));
+    if (x.roll_late_count > 0) lines.push('• มาสาย ' + x.roll_late_count + ' ครั้ง ' + _minTxt + ' — ' + lateDs.join(', '));
     if (x.roll_absent_count > 0) lines.push('• ขาดงานไม่ยื่นลา ' + x.roll_absent_count + ' วัน — ' + absDs.join(', '));
     if (x.severe_run) lines.push('• ★ ขาดงานติดต่อกัน ' + x.absent_run + ' วัน ตั้งแต่ ' + _thDate(x.absent_run_from) + ' — เข้าข่ายละทิ้งหน้าที่');
+    if (x.count_after_doc) {
+      const _before = (x.roll_late_before || 0) + (x.roll_absent_before || 0);
+      lines.push('• นับเฉพาะเหตุที่เกิดหลังวันที่ ' + _thDate(x.count_after_doc) + ' (วันปิดเอกสารใบล่าสุด)'
+        + (_before > 0 ? (' — ไม่นับของเดิมที่ตักเตือนไปแล้ว ' + _before + ' รายการ') : ''));
+    }
     if (x.case_age_days != null) lines.push('• เข้าเงื่อนไขตั้งแต่ ' + _thDate(x.breach_since) + ' (ค้างมา ' + x.case_age_days + ' วัน)');
     if (need && NEXT[need] && NEXT[need] !== need) lines.push('• ถ้าทำผิดซ้ำในเรื่องเดิม ขั้นถัดไปคือ ' + (ACT_LABEL[NEXT[need]] || NEXT[need]));
     if (x.window_months) lines.push('• ขั้นวินัยนับย้อนหลัง ' + x.window_months + ' เดือน ไม่รีเซ็ตรายรอบ');
@@ -3184,7 +3196,7 @@
     else if (x.roll_absent_count > 0)
       s.push('"' + who + ' วันที่ ' + absDs.join(' และ ') + ' ไม่มีบันทึกเข้างานและไม่มีใบลา ผมต้องบันทึกเป็น' + (ACT_LABEL[need] || 'การตักเตือน') + '"');
     else
-      s.push('"' + who + ' ช่วง ' + (x.rule_late_window_days || 30) + ' วันนี้สาย ' + x.roll_late_count + ' ครั้ง รวม ' + (x.late_total || 0) + ' นาที ผมต้องบันทึกเป็น' + (ACT_LABEL[need] || 'การตักเตือน') + '"');
+      s.push('"' + who + ' ช่วง ' + (x.rule_late_window_days || 30) + ' วันนี้สาย ' + x.roll_late_count + ' ครั้ง สายจริงรวม ' + _rawMin + ' นาที ผมต้องบันทึกเป็น' + (ACT_LABEL[need] || 'การตักเตือน') + '"');
     if (need && NEXT[need] && NEXT[need] !== need)
       s.push('"ถ้าครั้งต่อไปยังเกิดเรื่องเดิม จะเป็น' + (ACT_LABEL[NEXT[need]] || '') + ' ซึ่งเข้าแฟ้มประวัติ"');
     s.push('"มีอะไรที่ผมช่วยได้ไหม เรื่องเวลาเดินทาง กะ หรือเรื่องที่บ้าน"');
