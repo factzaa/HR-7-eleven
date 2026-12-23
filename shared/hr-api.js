@@ -459,6 +459,8 @@
         case 'hr_loan_cancel':    return await hrLoanCancel(p);
         case 'hr_loan_writeoff':  return await hrLoanWriteOff(p);
         case 'hr_loan_get':       return await hrLoanGet(p);
+        case 'hr_loan_board':     return await hrLoanBoard(p);
+        case 'hr_loan_ping':      return await hrLoanPing(p);
         // ---- เบิกเงินล่วงหน้า ----
         case 'hr_advance_config_get': return await hrAdvanceConfigGet();
         case 'hr_advance_config_save':return await hrAdvanceConfigSave(p.data);
@@ -18412,20 +18414,36 @@
   const LOAN_OPEN = ['pending_ack', 'borrowed', 'return_sent'];
 
   // ยืนยันตัวตนพนักงานด้วยรหัส + PIN ส่วนตัว (ตัวเดียวกับที่ยื่นลา/เบิกเงินใช้)
+  //   ★ 23 ธ.ค. 69 — กติกาเดียวกับ HRSession.pinGate ของหน้าอื่น:
+  //     4 หลัก = PIN ส่วนตัวของพนักงาน · 6 หลัก = รหัสผู้ตรวจของสำนักงาน
+  //   รหัสผู้ตรวจใช้ได้ แต่จะต่อท้ายชื่อว่า "สำนักงานทำแทน" ในทุกใบที่บันทึก
+  //   เพราะใบยืมเป็นหลักฐาน ต้องแยกให้ออกว่าพนักงานกดเอง หรือสำนักงานกดแทน
   async function _loanWho(p) {
     const id = String((p && p.emp_id) || '').trim();
     const pin = String((p && p.pin) || '').trim();
     if (!id || !pin) return { ok: false, error: 'ต้องใส่รหัสพนักงานและ PIN' };
+    const master = /^[0-9]{6}$/.test(pin);
     let res = null;
-    try { const r = await sb().rpc('staff_pin_login', { p_emp_id: id, p_pin: pin }); res = r.data; } catch (e) { return { ok: false, error: 'ยืนยันตัวตนไม่สำเร็จ — ลองใหม่' }; }
-    if (res === 'no_pin') return { ok: false, error: 'ยังไม่ได้ตั้ง PIN — ตั้งที่หน้าแรกก่อน' };
-    if (res === 'locked') return { ok: false, error: 'ใส่ PIN ผิดหลายครั้ง ระบบล็อกชั่วคราว' };
-    if (res !== 'ok') return { ok: false, error: 'รหัสพนักงานหรือ PIN ไม่ถูกต้อง' };
+    try {
+      const r = master
+        ? await sb().rpc('staff_master_login', { p_emp_id: id, p_pin: pin, p_page: '/loan/' })
+        : await sb().rpc('staff_pin_login', { p_emp_id: id, p_pin: pin });
+      res = r.data;
+    } catch (e) { return { ok: false, error: 'ยืนยันตัวตนไม่สำเร็จ — ลองใหม่' }; }
+    if (res === 'no_pin')   return { ok: false, error: 'พนักงานคนนี้ยังไม่ได้ตั้ง PIN — ให้เขาเข้าหน้าแรกแล้วตั้ง PIN 4 หลักก่อน' };
+    if (res === 'not_set')  return { ok: false, error: 'ยังไม่ได้ตั้งรหัสผู้ตรวจของสำนักงานในระบบ' };
+    if (res === 'locked')   return { ok: false, error: 'ใส่รหัสผิดหลายครั้ง ระบบล็อกชั่วคราว — รอสักครู่แล้วลองใหม่' };
+    if (res === 'not_found') return { ok: false, error: 'ไม่พบรหัสพนักงานนี้' };
+    if (res !== 'ok') return { ok: false, error: master
+      ? 'รหัสผู้ตรวจไม่ถูกต้อง'
+      : 'PIN ไม่ถูกต้อง — PIN ของพนักงานเป็นตัวเลข 4 หลัก (ถ้าใส่ 6 หลักคือรหัสผู้ตรวจของสำนักงาน)' };
     const { data: e } = await sb().from('employees').select('emp_id,name,nickname,branch_id,active').eq('emp_id', id).maybeSingle();
     if (!e) return { ok: false, error: 'ไม่พบพนักงานรหัสนี้' };
     if (e.active === false) return { ok: false, error: 'รหัสนี้ถูกปิดใช้งานแล้ว' };
     if (!e.branch_id) return { ok: false, error: 'พนักงานคนนี้ยังไม่ได้ผูกกับสาขา — แจ้งสำนักงาน' };
-    return { ok: true, emp_id: String(e.emp_id), name: e.nickname || e.name || id, branch_id: String(e.branch_id) };
+    const base = e.nickname || e.name || id;
+    return { ok: true, emp_id: String(e.emp_id), branch_id: String(e.branch_id),
+             name: master ? (base + ' · สำนักงานทำแทน') : base, via_master: master };
   }
 
   async function _loanBranches() {
@@ -18514,7 +18532,7 @@
       .sort((x, y) => (y.overdue - x.overdue) || (y.late_days - x.late_days) || (x.due_date || 'z').localeCompare(y.due_date || 'z'));
     return {
       ok: true, installed: true, today,
-      me: { emp_id: me.emp_id, name: me.name, branch_id: me.branch_id, branch_name: brs[me.branch_id] || me.branch_id },
+      me: { emp_id: me.emp_id, name: me.name, branch_id: me.branch_id, branch_name: brs[me.branch_id] || me.branch_id, via_master: !!me.via_master },
       branches: brList.filter(b => String(b.branch_id) !== me.branch_id),
       cfg, kinds: LOAN_KIND,
       we_owe: sortOpen(mine),
@@ -18711,6 +18729,87 @@
     (pings || []).forEach(x => tl.push({ step: 'ทวงคืน (ค้าง ' + x.stage + ' วัน)', at: x.created_at, by: x.by_name || 'ระบบ', extra: x.note || '', photos: [] }));
     tl.sort((a, b) => String(a.at).localeCompare(String(b.at)));
     return { ok: true, loan: r, timeline: tl, cfg };
+  }
+
+
+  // ---------- สำนักงาน: ของค้างทุกสาขาในหน้าเดียว ----------
+  async function hrLoanBoard(p) {
+    const actor = await _scActor((p && p.auth) || p);
+    if (actor.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
+    const today = bkkToday();
+    const [{ map: brs }, cfg] = await Promise.all([_loanBranches(), _loanCfg()]);
+    const which = String((p && p.which) || 'open');
+    let q = sb().from('branch_loans').select('*').order('lent_at', { ascending: false }).limit(400);
+    if (which === 'open') q = q.in('status', LOAN_OPEN);
+    else if (which !== 'all') q = q.eq('status', which);
+    const { data, error } = await q;
+    if (error) {
+      if (/branch_loans|42P01|PGRST205|does not exist|schema cache/i.test(String(error.message || '')))
+        return { ok: false, installed: false, error: 'ยังไม่ได้ติดตั้งระบบยืมของ — ต้องรัน supabase/branch_loans.sql ก่อน' };
+      return { ok: false, error: error.message };
+    }
+    let rows = (data || []).map(c => _loanRow(c, brs, cfg, today));
+    // ผจก. เห็นเฉพาะใบที่เกี่ยวกับสาขาตัวเอง
+    if (actor.role === 'mgr') rows = rows.filter(r => r.owner_branch === actor.branch_id || r.borrower_branch === actor.branch_id);
+    const ids = rows.map(r => r.id);
+    const { data: pings } = ids.length
+      ? await sb().from('branch_loan_pings').select('loan_id,stage,created_at').in('loan_id', ids)
+      : { data: [] };
+    const pmap = {}; (pings || []).forEach(x => { (pmap[x.loan_id] = pmap[x.loan_id] || []).push(x.stage); });
+    rows.forEach(r => { r.pinged = (pmap[r.id] || []).sort((a, b) => a - b); });
+    rows.sort((a, b) => (b.overdue - a.overdue) || (b.late_days - a.late_days) || String(a.due_date || 'z').localeCompare(String(b.due_date || 'z')));
+    const open = rows.filter(r => LOAN_OPEN.includes(r.status));
+    const money = open.reduce((t, r) => t + (r.unit_value ? r.unit_value * Math.max(0, r.qty - (r.ret_qty || 0)) : 0), 0);
+    return {
+      ok: true, installed: true, today, which, cfg,
+      is_hq: actor.role === 'hr',
+      rows,
+      stat: {
+        open: open.length,
+        overdue: open.filter(r => r.overdue).length,
+        waiting_ack: open.filter(r => r.status === 'pending_ack').length,
+        waiting_confirm: open.filter(r => r.status === 'return_sent').length,
+        value: Math.round(money),
+        oldest_days: open.reduce((m, r) => Math.max(m, r.late_days), 0),
+        cctv_gone: open.filter(r => r.cctv_lend && r.cctv_lend.expired).length,
+      },
+    };
+  }
+
+  // ---------- บันทึกการทวง + คืนข้อความให้เอาไปส่งเข้ากลุ่ม ----------
+  //   เฟสนี้ยังไม่ยิง LINE เอง — คืนข้อความให้กดคัดลอกไปวาง
+  //   กันทวงซ้ำรอบเดิมด้วย unique index (loan_id, stage)
+  async function hrLoanPing(p) {
+    const actor = await _scActor((p && p.auth) || p);
+    if (actor.role !== 'hr') return { ok: false, error: 'ปุ่มทวงเฉพาะสำนักงาน' };
+    const d = (p && p.data) || {};
+    const { data: c } = await sb().from('branch_loans').select('*').eq('id', d.id).maybeSingle();
+    if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
+    if (!LOAN_OPEN.includes(c.status)) return { ok: false, error: 'ใบนี้ปิดไปแล้ว' };
+    const today = bkkToday();
+    const { map: brs } = await _loanBranches();
+    const cfg = await _loanCfg();
+    const r = _loanRow(c, brs, cfg, today);
+    // ขั้นการทวง = ด่านที่ค้างเกินแล้วและสูงที่สุด (7/15/30) · ยังไม่ถึงด่านแรกก็ทวงได้แบบ stage 0
+    const stage = cfg.remind_days.filter(x => r.late_days >= x).pop() || 0;
+    const txt = 'แจ้งเตือนของยืมข้ามสาขา · ' + r.loan_no + '\n'
+      + r.item_name + ' ' + r.qty + (r.unit || '') + '\n'
+      + 'สาขา ' + r.borrower_name + ' ยืมจาก ' + r.owner_name + ' เมื่อ ' + r.lent_date + '\n'
+      + (r.due_date ? ('กำหนดคืน ' + r.due_date + ' · ค้างมา ' + r.late_days + ' วัน') : ('ยืมมาแล้ว ' + r.late_days + ' วัน (ไม่ได้กำหนดวันคืน)')) + '\n'
+      + (r.ret_qty ? ('คืนแล้ว ' + r.ret_qty + ' · ยังค้าง ' + r.remain + '\n') : '')
+      + 'ผู้มารับของตอนนั้น: ' + r.taken_by_name + '\n'
+      + 'รบกวนคืนของหรือแจ้งกำหนดคืนใหม่ในแอปด้วยครับ';
+    if (d.record !== false) {
+      const { error } = await sb().from('branch_loan_pings').insert({
+        loan_id: c.id, stage, channel: String(d.channel || 'line'),
+        by_name: 'สำนักงาน (HR)', note: 'ทวงด้วยมือจากหน้าสำนักงาน',
+      });
+      if (error && !/duplicate|unique/i.test(String(error.message || '')))
+        return { ok: false, error: error.message };
+      if (error) return { ok: true, text: txt, stage, already: true };
+    }
+    await logAct('ทวงคืนของข้ามสาขา', null, r.loan_no + ' · ' + r.item_name + ' · ค้าง ' + r.late_days + ' วัน', 'สำนักงาน (HR)');
+    return { ok: true, text: txt, stage, already: false };
   }
 
   window.HRAPI = { dispatch };
