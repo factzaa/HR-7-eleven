@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ยืม/คืนสินค้าข้ามสาขา - 7-Eleven</title>
+<link rel="icon" href="../icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--green:#00703c;--green-d:#00582f;--green-soft:#e7f3ec;--orange:#f5821f;--red:#e11f26;
+        --bg:#eef1ec;--line:#dbe2dc;--line2:#c6d0c8;--muted:#6b756d;--txt:#1b2a21;
+        --blue:#1d4ed8;--blue-bg:#eff6ff;--blue-line:#bfdbfe;--amber:#b45309;--amber-bg:#fff7ed;--amber-line:#fed7aa;}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:'Kanit','Anuphan',sans-serif;background:var(--bg);color:var(--txt);min-height:100dvh}
+  .wrap{max-width:480px;margin:0 auto;min-height:100dvh;background:#fff;display:flex;flex-direction:column;
+        box-shadow:0 0 40px rgba(0,0,0,.06)}
+  .top{background:linear-gradient(135deg,var(--green),var(--green-d));color:#fff;padding:16px 18px;
+       display:flex;align-items:center;gap:11px;position:sticky;top:0;z-index:5}
+  .top h1{font-size:17px;font-weight:600;flex:1;line-height:1.25}
+  .top .sub{font-size:11.5px;opacity:.9;font-weight:400;display:block}
+  .home{color:#fff;text-decoration:none;font-size:12.5px;background:rgba(255,255,255,.17);padding:6px 11px;border-radius:9px}
+  .body{padding:15px;flex:1}
+  label{display:block;font-size:12.5px;color:var(--muted);margin:0 0 5px 2px;font-weight:500}
+  input[type=text],input[type=number],input[type=date],textarea,select{width:100%;font:inherit;font-size:16px;
+    border:1.5px solid var(--line);border-radius:11px;padding:11px 12px;background:#fff;color:var(--txt)}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+  textarea{resize:vertical;min-height:46px}
+  .btn{display:block;width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-size:15.5px;font-weight:600;cursor:pointer}
+  .btn:active{transform:scale(.985)} .btn:disabled{opacity:.55}
+  .btn-pri{background:var(--green);color:#fff}
+  .btn-sec{background:#fff;color:var(--txt);border:1.5px solid var(--line)}
+  .btn-danger{background:#fff;color:var(--red);border:1.5px solid #f1bcbe}
+  .btn-sm{padding:9px 12px;font-size:13.5px}
+  .row2{display:flex;gap:8px}.row2>*{flex:1}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:11px}
+  .card.late{border-color:#fecaca;background:#fef6f6}
+  .card.wait{border-color:var(--amber-line);background:var(--amber-bg)}
+  .card.ok{border-color:#b9ddc8;background:var(--green-soft)}
+  .hd{display:flex;align-items:flex-start;gap:9px;margin-bottom:5px}
+  .hd .nm{font-weight:600;font-size:15.5px;flex:1;line-height:1.3}
+  .badge{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid;white-space:nowrap}
+  .b-wait{background:var(--amber-bg);border-color:var(--amber-line);color:var(--amber)}
+  .b-out{background:var(--blue-bg);border-color:var(--blue-line);color:var(--blue)}
+  .b-late{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+  .b-done{background:var(--green-soft);border-color:#b9ddc8;color:var(--green-d)}
+  .kv{font-size:13px;color:var(--muted);line-height:1.6}
+  .kv b{color:var(--txt);font-weight:500}
+  .who{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:13px}
+  .av{width:25px;height:25px;border-radius:50%;background:var(--green-soft);border:1px solid #b9ddc8;color:var(--green-d);
+      display:grid;place-items:center;font-size:12px;flex:none}
+  .cctv{margin-top:8px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;padding:7px 10px}
+  .cctv .t{font-size:11px;font-weight:600;color:#334155;letter-spacing:.02em}
+  .cctv .v{font-size:12.5px;color:#0f172a;font-variant-numeric:tabular-nums;margin-top:1px}
+  .cctv .w{font-size:11.5px;color:#b91c1c;margin-top:2px}
+  .ph{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .ph img{width:62px;height:62px;object-fit:cover;border-radius:9px;border:1px solid var(--line)}
+  .acts{display:flex;gap:7px;margin-top:11px}.acts>*{flex:1}
+  .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .tb{flex:1;text-align:center;font-size:12.5px;padding:9px 4px;border-radius:10px;border:1px solid var(--line);
+      background:#fff;color:var(--muted);cursor:pointer}
+  .tb.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:500}
+  .tb .c{display:inline-block;margin-left:4px;font-size:11px;background:var(--red);color:#fff;border-radius:999px;padding:0 6px}
+  .seg{display:flex;gap:5px;flex-wrap:wrap}
+  .sg{font-size:12.5px;padding:7px 11px;border-radius:9px;border:1.5px solid var(--line);background:#fff;color:var(--muted);cursor:pointer}
+  .sg.on{border-color:var(--green);background:var(--green-soft);color:var(--green-d);font-weight:500}
+  .fld{margin-bottom:11px}
+  .note{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.6}
+  .shoot{border:1.5px dashed var(--line2);border-radius:11px;padding:13px;text-align:center;color:var(--muted);font-size:13px;cursor:pointer}
+  .empty{text-align:center;color:var(--muted);font-size:13.5px;padding:26px 10px;line-height:1.8}
+  .ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:30}
+  .ovl.on{display:flex}
+  .sheet{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:480px;max-height:92dvh;overflow-y:auto;padding:16px 15px 24px}
+  .sheet h2{font-size:16.5px;font-weight:600;margin-bottom:3px}
+  .sheet .x{float:right;font-size:22px;color:var(--muted);background:none;border:0;cursor:pointer;line-height:1}
+  .tl{position:relative;padding-left:24px;margin-top:10px}
+  .tl::before{content:'';position:absolute;left:7px;top:5px;bottom:8px;width:2px;background:var(--line)}
+  .ev{position:relative;margin-bottom:13px}
+  .ev::before{content:'';position:absolute;left:-21px;top:4px;width:11px;height:11px;border-radius:50%;background:var(--green);border:2px solid #fff}
+  .ev .h{font-size:14px;font-weight:600}.ev .m{font-size:12.5px;color:var(--muted)}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111;color:#fff;font-size:14px;
+    padding:11px 17px;border-radius:11px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60;max-width:92vw;text-align:center}
+  .toast.on{opacity:.95} .toast.err{background:#b91c1c}
+  .gate{padding:28px 20px;text-align:center}
+  .gate .ic{width:58px;height:58px;border-radius:17px;background:var(--green-soft);display:grid;place-items:center;
+            font-size:27px;margin:0 auto 13px}
+  .gate h2{font-size:18px;font-weight:600;margin-bottom:4px}
+  .gate p{font-size:13px;color:var(--muted);margin-bottom:17px;line-height:1.65}
+  .gate input{text-align:center;letter-spacing:2px;font-size:18px;margin-bottom:9px}
+  .err{font-size:12.5px;color:var(--red);min-height:18px;margin:4px 0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <span style="font-size:22px">↔</span>
+    <h1>ยืม/คืนสินค้าข้ามสาขา<span class="sub" id="topSub">ยืนยันตัวตนก่อนใช้งาน</span></h1>
+    <a class="home" href="../">หน้าแรก</a>
+  </div>
+
+  <!-- ด่านรหัส + PIN -->
+  <div class="gate" id="gate">
+    <div class="ic">🔒</div>
+    <h2>ใส่รหัสพนักงานและ PIN</h2>
+    <p>ระบบจะได้รู้ว่าใครเป็นคนบันทึกและอยู่สาขาไหน<br>ยืนยันครั้งเดียว ใช้ได้ทั้งรอบที่อยู่ในหน้านี้</p>
+    <input id="gEmp" type="text" inputmode="numeric" autocomplete="off" placeholder="รหัสพนักงาน">
+    <input id="gPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN 4 หลัก" maxlength="6">
+    <div class="err" id="gErr"></div>
+    <button class="btn btn-pri" id="gGo">เข้าใช้งาน</button>
+  </div>
+
+  <div class="body" id="app" style="display:none">
+    <button class="btn btn-pri" id="bNew" style="margin-bottom:13px">+ เปิดใบให้ยืม</button>
+    <div class="tabs">
+      <div class="tb on" data-t="owe">เราค้างคืน<span class="c" id="cOwe" style="display:none">0</span></div>
+      <div class="tb" data-t="lent">ให้เขายืม<span class="c" id="cLent" style="display:none">0</span></div>
+      <div class="tb" data-t="hist">ประวัติ</div>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+
+<div class="ovl" id="ovl"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/supabase.js"></script>
+<script src="../shared/hr-api.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let ME=null, PIN=null, DATA=null, TAB='owe', PHOTOS=[];
+
+function toast(msg,kind){const t=$('toast');t.className='toast on'+(kind==='err'?' err':'');t.textContent=msg;
+  setTimeout(()=>t.classList.remove('on'),3200);}
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const beDate=d=>{if(!d)return'—';const p=String(d).slice(0,10).split('-');if(p.length!==3)return String(d);
+  const M=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  return Number(p[2])+' '+M[Number(p[1])-1]+' '+(Number(p[0])+543-2500);};
+
+async function post(payload){
+  try{ return await window.HRAPI.dispatch(Object.assign({emp_id:ME&&ME.emp_id,pin:PIN},payload)); }
+  catch(e){ return {ok:false,error:String(e&&e.message||e)}; }
+}
+
+// ---------- ถ่ายรูป: ย่อ + ปั๊มวันเวลา/สาขา/ผู้ถ่ายลงบนภาพ ----------
+//   ใช้วิธีเดียวกับแอปรับส่งผลัด — กันเอารูปเก่ามาใช้ซ้ำ
+function pickPhoto(file){
+  return new Promise(res=>{
+    let done=false; const fin=v=>{if(!done){done=true;res(v);}};
+    const to=setTimeout(()=>fin(null),15000);
+    const r=new FileReader();
+    r.onerror=()=>{clearTimeout(to);fin(null);};
+    r.onload=ev=>{
+      const raw=ev.target.result, img=new Image();
+      img.onerror=()=>{clearTimeout(to);fin(/^data:image\/(jpeg|jpg|png)/i.test(String(raw))?raw:null);};
+      img.onload=()=>{
+        clearTimeout(to);
+        try{
+          const max=1000, sc=Math.min(1,max/Math.max(img.width,img.height));
+          const c=document.createElement('canvas');
+          c.width=Math.round(img.width*sc); c.height=Math.round(img.height*sc);
+          const x=c.getContext('2d'); x.drawImage(img,0,0,c.width,c.height);
+          const now=new Date();
+          const ts=now.toLocaleString('th-TH',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' น.';
+          const sub=ME?(ME.name+' · '+ME.branch_name):'';
+          const pad=Math.round(c.width*.022), fs=Math.max(13,Math.round(c.width*.033)), bh=fs*2+pad*2.4;
+          x.fillStyle='rgba(0,0,0,.5)'; x.fillRect(0,c.height-bh,c.width,bh);
+          x.textBaseline='alphabetic'; x.fillStyle='#fff';
+          x.font='700 '+fs+'px Kanit,Anuphan,sans-serif'; x.fillText(ts,pad,c.height-fs-pad*.6);
+          if(sub){x.font='400 '+Math.round(fs*.8)+'px Kanit,Anuphan,sans-serif'; x.fillText(sub,pad,c.height-pad*.7);}
+          const out=c.toDataURL('image/jpeg',.85);
+          fin(/^data:image\/jpeg/i.test(out)?out:null);
+        }catch(e){ fin(null); }
+      };
+      img.src=raw;
+    };
+    r.readAsDataURL(file);
+  });
+}
+function photoBox(id){
+  return '<div class="shoot" onclick="document.getElementById(\''+id+'\').click()">📷 ถ่ายรูป / เลือกจากเครื่อง'
+    +'<div class="note" style="margin-top:3px">ระบบปั๊มวันเวลา สาขา และชื่อผู้ถ่ายลงบนรูปให้อัตโนมัติ</div></div>'
+    +'<input type="file" id="'+id+'" accept="image/*" capture="environment" multiple style="display:none">'
+    +'<div class="ph" id="'+id+'_v"></div>';
+}
+function wirePhoto(id){
+  const el=$(id); if(!el) return;
+  el.addEventListener('change',async e=>{
+    for(const f of [...(e.target.files||[])]){
+      const d=await pickPhoto(f);
+      if(d) PHOTOS.push(d); else toast('อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่','err');
+    }
+    e.target.value='';
+    $(id+'_v').innerHTML=PHOTOS.map((d,i)=>'<span style="position:relative;display:inline-block">'
+      +'<img src="'+d+'">'
+      +'<button data-rm="'+i+'" style="position:absolute;top:-5px;right:-5px;width:20px;height:20px;border-radius:50%;'
+      +'border:0;background:#b91c1c;color:#fff;font-size:13px;line-height:1;cursor:pointer">×</button></span>').join('');
+    $(id+'_v').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{PHOTOS.splice(Number(b.dataset.rm),1);el.dispatchEvent(new Event('change'));});
+  });
+}
+
+// ---------- ด่าน ----------
+$('gGo').onclick=async()=>{
+  const id=$('gEmp').value.trim(), pin=$('gPin').value.trim();
+  $('gErr').textContent='';
+  if(!id||!pin){$('gErr').textContent='กรอกรหัสพนักงานและ PIN';return;}
+  $('gGo').disabled=true; $('gGo').textContent='กำลังตรวจสอบ…';
+  ME={emp_id:id}; PIN=pin;
+  const r=await post({action:'hr_loan_me'});
+  $('gGo').disabled=false; $('gGo').textContent='เข้าใช้งาน';
+  if(!r||!r.ok){ ME=null;PIN=null; $('gErr').textContent=(r&&r.error)||'เข้าใช้งานไม่สำเร็จ'; return; }
+  ME=r.me; DATA=r;
+  $('topSub').textContent=ME.name+' · '+ME.branch_name;
+  $('gate').style.display='none'; $('app').style.display='';
+  render();
+};
+$('gPin').addEventListener('keydown',e=>{if(e.key==='Enter')$('gGo').click();});
+
+async function reload(){
+  const r=await post({action:'hr_loan_me'});
+  if(r&&r.ok){ DATA=r; render(); } else toast((r&&r.error)||'โหลดข้อมูลไม่สำเร็จ','err');
+}
+
+function badgeOf(x){
+  if(x.status==='pending_ack') return '<span class="badge b-wait">รอรับทราบ</span>';
+  if(x.status==='return_sent') return '<span class="badge b-wait">รอยืนยันรับคืน</span>';
+  if(x.status==='returned')    return '<span class="badge b-done">คืนครบแล้ว</span>';
+  if(x.status==='cancelled')   return '<span class="badge">ยกเลิก</span>';
+  if(x.status==='written_off') return '<span class="badge b-late">ตัดจบ</span>';
+  if(x.overdue) return '<span class="badge b-late">เกิน '+x.late_days+' วัน</span>';
+  return '<span class="badge b-out">ค้างคืน</span>';
+}
+function cctvHTML(c){
+  if(!c) return '';
+  return '<div class="cctv"><div class="t">ตรวจกล้อง CCTV</div>'
+    +'<div class="v">สาขา '+esc(c.branch)+' · '+beDate(c.date)+' · '+esc(c.from)+' – '+esc(c.to)+' น.</div>'
+    +(c.expired?'<div class="w">เลยอายุกล้องแล้ว ('+c.age_days+' วัน) อาจเปิดดูย้อนหลังไม่ได้</div>':'')+'</div>';
+}
+function photosHTML(a){ return (a&&a.length)?('<div class="ph">'+a.map(u=>'<img src="'+esc(u)+'">').join('')+'</div>'):''; }
+
+function cardHTML(x,side){
+  const mineOwe = side==='owe';
+  const cls = x.status==='pending_ack'?'wait':(x.overdue?'late':(x.status==='returned'?'ok':''));
+  let acts='';
+  if(mineOwe && x.status==='pending_ack')
+    acts='<button class="btn btn-pri btn-sm" data-a="ack" data-id="'+x.id+'">รับทราบ</button>'
+        +'<button class="btn btn-sec btn-sm" data-a="rej" data-id="'+x.id+'">ไม่ได้รับของ</button>';
+  else if(mineOwe && x.status==='borrowed')
+    acts='<button class="btn btn-pri btn-sm" data-a="ret" data-id="'+x.id+'">แจ้งคืน</button>'
+        +'<button class="btn btn-sec btn-sm" data-a="due" data-id="'+x.id+'">เลื่อนกำหนด</button>';
+  else if(!mineOwe && x.status==='return_sent')
+    acts='<button class="btn btn-pri btn-sm" data-a="ok" data-id="'+x.id+'">ยืนยันรับคืน</button>';
+  else if(!mineOwe && x.status==='pending_ack')
+    acts='<button class="btn btn-danger btn-sm" data-a="cancel" data-id="'+x.id+'">ยกเลิกใบ</button>';
+  return '<div class="card '+cls+'">'
+    +'<div class="hd"><div class="nm">'+esc(x.item_name)+'</div>'+badgeOf(x)+'</div>'
+    +'<div class="kv">'+(mineOwe?'ยืมจาก':'ให้ยืมแก่')+' <b>'+esc(mineOwe?x.owner_name:x.borrower_name)+'</b></div>'
+    +'<div class="kv">'+x.qty+' '+esc(x.unit||'')+' · '+esc(x.kind_label)
+      +' · ยืม <b>'+beDate(x.lent_date)+' '+esc(x.lent_time)+' น.</b>'
+      +' · กำหนดคืน '+(x.due_date?beDate(x.due_date):'<b>ไม่กำหนด</b>')+'</div>'
+    +(x.ret_qty?('<div class="kv">คืนแล้ว '+x.ret_qty+' · ยังค้าง <b>'+x.remain+'</b></div>'):'')
+    +'<div class="who"><span class="av">'+esc((x.taken_by_name||'?').slice(0,1))+'</span>'
+      +'<span>ผู้มารับของ <b>'+esc(x.taken_by_name)+'</b>'+(x.taken_outsider?' (คนนอก)':'')+'</span></div>'
+    +photosHTML(x.lend_photos)
+    +cctvHTML(x.cctv_lend)
+    +(acts?('<div class="acts">'+acts+'</div>'):'')
+    +'<div style="margin-top:8px"><button class="btn btn-sec btn-sm" data-a="view" data-id="'+x.id+'" style="width:100%">ดูไทม์ไลน์ใบนี้ ('+esc(x.loan_no)+')</button></div>'
+    +'</div>';
+}
+
+function render(){
+  if(!DATA) return;
+  const owe=DATA.we_owe||[], lent=DATA.we_lent||[], hist=DATA.history||[];
+  const setC=(id,n)=>{const e=$(id); e.style.display=n?'':'none'; e.textContent=n;};
+  setC('cOwe',owe.length); setC('cLent',lent.filter(x=>x.status==='return_sent'||x.status==='pending_ack').length);
+  document.querySelectorAll('.tb').forEach(t=>t.classList.toggle('on',t.dataset.t===TAB));
+  const arr = TAB==='owe'?owe : TAB==='lent'?lent : hist;
+  const side = TAB==='lent'?'lent':'owe';
+  $('list').innerHTML = arr.length
+    ? arr.map(x=>cardHTML(x, TAB==='hist' ? (x.borrower_branch===ME.branch_id?'owe':'lent') : side)).join('')
+    : '<div class="empty">'+(TAB==='owe'?'สาขาเราไม่มีของค้างคืนใคร 👍':TAB==='lent'?'ยังไม่ได้ให้สาขาไหนยืมของ':'ยังไม่มีประวัติ')+'</div>';
+  $('list').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a,Number(b.dataset.id)));
+}
+document.querySelectorAll('.tb').forEach(t=>t.onclick=()=>{TAB=t.dataset.t;render();});
+
+function openSheet(html){ $('sheet').innerHTML=html; $('ovl').classList.add('on'); }
+function closeSheet(){ $('ovl').classList.remove('on'); PHOTOS=[]; }
+$('ovl').onclick=e=>{ if(e.target===$('ovl')) closeSheet(); };
+
+// ---------- เปิดใบให้ยืม ----------
+$('bNew').onclick=()=>{
+  PHOTOS=[];
+  const brs=(DATA.branches||[]).map(b=>'<option value="'+esc(b.branch_id)+'">'+esc(b.branch_id)+' '+esc(b.name||'')+'</option>').join('');
+  const units=(DATA.cfg.units||[]).map(u=>'<option value="'+esc(u)+'">'+esc(u)+'</option>').join('');
+  const kinds=Object.entries(DATA.kinds||{}).map(([k,v],i)=>'<span class="sg'+(i===0?' on':'')+'" data-k="'+k+'">'+esc(v)+'</span>').join('');
+  openSheet('<button class="x" onclick="closeSheet()">×</button><h2>เปิดใบให้ยืม</h2>'
+    +'<div class="note" style="margin-bottom:12px">สาขาเรา <b>'+esc(ME.branch_name)+'</b> เป็นเจ้าของของที่ให้ยืม</div>'
+    +'<div class="fld"><label>ให้สาขาไหนยืม</label><select id="fTo"><option value="">— เลือกสาขา —</option>'+brs+'</select></div>'
+    +'<div class="fld"><label>ประเภทของ</label><div class="seg" id="fKind">'+kinds+'</div></div>'
+    +'<div class="fld"><label>รายการ</label><input id="fItem" type="text" placeholder="เช่น นมเมจิจืด 2 ลิตร"></div>'
+    +'<div class="row2"><div class="fld"><label>จำนวน</label><input id="fQty" type="number" inputmode="decimal" min="0.01" step="any" value="1"></div>'
+      +'<div class="fld"><label>หน่วย</label><select id="fUnit">'+units+'</select></div></div>'
+    +'<div class="fld"><label>กำหนดคืน (เว้นว่างได้)</label><input id="fDue" type="date"></div>'
+    +'<div class="fld"><label>ใครมารับของ</label><input id="fTaken" type="text" placeholder="ชื่อคนที่มารับของจริง">'
+      +'<div style="margin-top:6px"><label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--txt)">'
+      +'<input type="checkbox" id="fOut" style="width:auto"> ไม่ใช่พนักงานสาขานั้น (ไรเดอร์/คนนอก)</label></div></div>'
+    +'<div class="fld"><label>รูปของตอนส่งมอบ (บังคับอย่างน้อย 1 รูป)</label>'+photoBox('fPh')+'</div>'
+    +'<div class="fld"><label>หมายเหตุ (ไม่บังคับ)</label><textarea id="fNote" rows="2"></textarea></div>'
+    +'<button class="btn btn-pri" id="fSave">เปิดใบให้ยืม</button>'
+    +'<div class="note">ใบจะไปขึ้นที่สาขาปลายทางให้กดรับทราบ · ก่อนเขากดรับทราบ เรายกเลิกใบเองได้</div>');
+  wirePhoto('fPh');
+  let kind='goods';
+  $('fKind').querySelectorAll('.sg').forEach(s=>s.onclick=()=>{
+    $('fKind').querySelectorAll('.sg').forEach(y=>y.classList.remove('on')); s.classList.add('on'); kind=s.dataset.k;});
+  $('fSave').onclick=async()=>{
+    $('fSave').disabled=true; $('fSave').textContent='กำลังบันทึก…';
+    const r=await post({action:'hr_loan_open',data:{
+      borrower_branch:$('fTo').value, kind, item_name:$('fItem').value.trim(),
+      qty:Number($('fQty').value||0), unit:$('fUnit').value, due_date:$('fDue').value||null,
+      taken_by_name:$('fTaken').value.trim(), taken_outsider:$('fOut').checked,
+      note:$('fNote').value.trim(), lend_photos:PHOTOS }});
+    $('fSave').disabled=false; $('fSave').textContent='เปิดใบให้ยืม';
+    if(!r||!r.ok){ toast((r&&r.error)||'บันทึกไม่สำเร็จ','err'); return; }
+    closeSheet(); toast('เปิดใบแล้ว '+r.loan_no); reload();
+  };
+};
+
+// ---------- ปุ่มในการ์ด ----------
+async function act(a,id){
+  if(a==='view'){
+    const r=await post({action:'hr_loan_get',id});
+    if(!r||!r.ok){ toast((r&&r.error)||'เปิดใบไม่ได้','err'); return; }
+    const x=r.loan;
+    openSheet('<button class="x" onclick="closeSheet()">×</button><h2>'+esc(x.loan_no)+'</h2>'
+      +'<div class="kv" style="margin-bottom:4px">'+esc(x.item_name)+' · '+x.qty+' '+esc(x.unit||'')+'</div>'
+      +'<div class="kv">'+esc(x.owner_name)+' → '+esc(x.borrower_name)+' · '+esc(x.status_label)+'</div>'
+      +(x.closed_reason?'<div class="kv" style="color:#b91c1c">'+esc(x.closed_reason)+'</div>':'')
+      +'<div class="tl">'+r.timeline.map(e=>'<div class="ev"><div class="h">'+esc(e.step)+'</div>'
+        +'<div class="m">'+beDate(String(e.at).slice(0,10))+' '+new Date(e.at).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น. · '+esc(e.by||'')+(e.branch?(' ('+esc(e.branch)+')'):'')+'</div>'
+        +(e.extra?'<div class="m">'+esc(e.extra)+'</div>':'')
+        +photosHTML(e.photos)+cctvHTML(e.cctv)+'</div>').join('')+'</div>');
+    return;
+  }
+  if(a==='ack'){
+    const r=await post({action:'hr_loan_ack',data:{id,accept:true}});
+    if(r&&r.ok){ toast('รับทราบแล้ว — ของเข้ารายการค้างคืนของสาขาเรา'); reload(); } else toast((r&&r.error)||'ไม่สำเร็จ','err');
+    return;
+  }
+  if(a==='rej'){
+    openSheet('<button class="x" onclick="closeSheet()">×</button><h2>ไม่ได้รับของ</h2>'
+      +'<div class="note" style="margin-bottom:10px">ใบจะถูกยกเลิก และขึ้นประวัติไว้ว่าสาขาเราแจ้งว่าไม่ได้รับของ</div>'
+      +'<div class="fld"><label>เหตุผล (บังคับ)</label><textarea id="rjN" rows="3" placeholder="เช่น ไม่มีใครมาส่งของที่ร้าน"></textarea></div>'
+      +'<button class="btn btn-danger" id="rjGo">ยืนยันว่าไม่ได้รับของ</button>');
+    $('rjGo').onclick=async()=>{
+      const r=await post({action:'hr_loan_ack',data:{id,accept:false,note:$('rjN').value.trim()}});
+      if(r&&r.ok){ closeSheet(); toast('บันทึกแล้ว'); reload(); } else toast((r&&r.error)||'ไม่สำเร็จ','err');
+    };
+    return;
+  }
+  if(a==='due'){
+    openSheet('<button class="x" onclick="closeSheet()">×</button><h2>เลื่อนกำหนดคืน</h2>'
+      +'<div class="fld"><label>กำหนดคืนใหม่ (เว้นว่าง = ไม่กำหนด)</label><input id="duD" type="date"></div>'
+      +'<button class="btn btn-pri" id="duGo">บันทึก</button>');
+    $('duGo').onclick=async()=>{
+      const r=await post({action:'hr_loan_extend',data:{id,due_date:$('duD').value||null}});
+      if(r&&r.ok){ closeSheet(); toast('เลื่อนกำหนดแล้ว'); reload(); } else toast((r&&r.error)||'ไม่สำเร็จ','err');
+    };
+    return;
+  }
+  if(a==='cancel'){
+    openSheet('<button class="x" onclick="closeSheet()">×</button><h2>ยกเลิกใบนี้</h2>'
+      +'<div class="fld"><label>เหตุผล (บังคับ)</label><textarea id="cnN" rows="3" placeholder="เช่น เปิดใบผิดสาขา"></textarea></div>'
+      +'<button class="btn btn-danger" id="cnGo">ยืนยันยกเลิก</button>');
+    $('cnGo').onclick=async()=>{
+      const r=await post({action:'hr_loan_cancel',data:{id,reason:$('cnN').value.trim()}});
+      if(r&&r.ok){ closeSheet(); toast('ยกเลิกแล้ว'); reload(); } else toast((r&&r.error)||'ไม่สำเร็จ','err');
+    };
+    return;
+  }
+  const all=[...(DATA.we_owe||[]),...(DATA.we_lent||[])];
+  const x=all.find(v=>v.id===id); if(!x){ toast('ไม่พบใบนี้','err'); return; }
+  if(a==='ret'){
+    PHOTOS=[];
+    openSheet('<button class="x" onclick="closeSheet()">×</button><h2>แจ้งคืนของ</h2>'
+      +'<div class="note" style="margin-bottom:11px">'+esc(x.item_name)+' · ยืมไว้ '+x.qty+' '+esc(x.unit||'')+'</div>'
+      +'<div class="fld"><label>คืนจริงกี่'+esc(x.unit||'ชิ้น')+'</label><input id="rtQ" type="number" inputmode="decimal" min="0.01" step="any" value="'+x.remain+'">'
+        +'<div class="note">คืนไม่ครบก็บันทึกได้ ส่วนที่เหลือจะยังค้างอยู่ในใบเดิม</div></div>'
+      +'<div class="fld"><label>ใครนำของไปคืน</label><input id="rtW" type="text" placeholder="ชื่อคนที่นำของไปคืนจริง" value="'+esc(ME.name)+'"></div>'
+      +'<div class="fld"><label>รูปของที่คืน (บังคับอย่างน้อย 1 รูป)</label>'+photoBox('rtPh')+'</div>'
+      +'<button class="btn btn-pri" id="rtGo">แจ้งคืน</button>');
+    wirePhoto('rtPh');
+    $('rtGo').onclick=async()=>{
+      $('rtGo').disabled=true;
+      const r=await post({action:'hr_loan_return',data:{id,ret_qty:Number($('rtQ').value||0),
+        returner_name:$('rtW').value.trim(), ret_photos:PHOTOS}});
+      $('rtGo').disabled=false;
+      if(r&&r.ok){ closeSheet(); toast('แจ้งคืนแล้ว รอสาขาเจ้าของยืนยัน'); reload(); } else toast((r&&r.error)||'ไม่สำเร็จ','err');
+    };
+    return;
+  }
+  if(a==='ok'){
+    PHOTOS=[];
+    openSheet('<button class="x" onclick="closeSheet()">×</button><h2>ยืนยันรับคืน</h2>'
+      +'<div class="note" style="margin-bottom:11px">'+esc(x.item_name)+' · ให้ยืมไป '+x.qty+' '+esc(x.unit||'')
+        +' · สาขาผู้ยืมแจ้งว่าคืน '+x.ret_qty+'</div>'
+      +'<div class="fld"><label>ได้รับคืนจริงกี่'+esc(x.unit||'ชิ้น')+'</label><input id="okQ" type="number" inputmode="decimal" min="0.01" step="any" value="'+x.ret_qty+'">'
+        +'<div class="note">ถ้าไม่ครบ ใบจะกลับไปค้างต่อด้วยจำนวนที่เหลือ</div></div>'
+      +'<div class="fld"><label>รูปของที่ได้รับ (ไม่บังคับ)</label>'+photoBox('okPh')+'</div>'
+      +'<button class="btn btn-pri" id="okGo">ยืนยันรับคืน</button>');
+    wirePhoto('okPh');
+    $('okGo').onclick=async()=>{
+      $('okGo').disabled=true;
+      const r=await post({action:'hr_loan_confirm',data:{id,ret_qty:Number($('okQ').value||0),ok_photos:PHOTOS}});
+      $('okGo').disabled=false;
+      if(r&&r.ok){ closeSheet(); toast(r.closed?'ปิดใบแล้ว — คืนครบ':'รับคืนบางส่วน · ยังค้าง '+r.remain); reload(); }
+      else toast((r&&r.error)||'ไม่สำเร็จ','err');
+    };
+    return;
+  }
+}
+setTimeout(()=>{try{$('gEmp').focus();}catch(e){}},200);
+</script>
+</body>
+</html>
