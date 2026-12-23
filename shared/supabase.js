@@ -6694,6 +6694,386 @@
     return out;
   }
 
+
+  // ============================================================
+  // แผนผลัด: เป้าจากหน้าจอ SC + สินค้าโฟกัส              ★ 24 ธ.ค. 69
+  //
+  //   ทำไมเป้าถึงไม่ได้มาจากฝ่ายบริหาร
+  //     เป้ายอดขายของแต่ละผลัดอยู่บนหน้าจอ SC หน้าร้านอยู่แล้ว หัวหน้าผลัด
+  //     ลอกมาตอนเตรียมความพร้อมก่อนรับผลัด ระบบไม่เติมให้เพราะถ้าเติม
+  //     คนจะกดผ่านโดยไม่เปิดดู SC ซึ่งแย่กว่าไม่มีระบบ
+  //
+  //   ทำไมราคาสินค้าโฟกัสอยู่ในแถวของผลัด ไม่ได้อยู่ตารางกลาง
+  //     โปรแต่ละรอบราคาไม่เท่ากัน ถ้าดึงราคาเก่ามาใช้ซ้ำจะผิดทุกครั้งที่โปรเปลี่ยน
+  //     ตารางกลาง (focus_products) เก็บแค่ชื่อกับสถิติไว้ค้นหาและดูย้อนหลัง
+  //
+  //   ผลัดเช้าพิเศษ: เช้าลูกค้าเยอะ ประชุมไม่ได้ → ประชุมตอนสิ้นผลัดแล้ว
+  //     วางแผนให้ผลัดเช้าพรุ่งนี้ (planned_at) เช้าวันจริงแค่กดยืนยัน (confirmed_at)
+  //
+  //   ต้องรัน supabase/shift_plans.sql ก่อน — ถ้ายังไม่รัน ทุกฟังก์ชันคืน
+  //   { installed:false } ให้หน้าเว็บขึ้นข้อความแทนที่จะพัง
+  // ============================================================
+  const PLAN_BASICS = [
+    { key:'allcafe',    name:'All Cafe', unit:'แก้ว' },
+    { key:'khanomjeeb', name:'ขนมจีบ',   unit:'ไม้'  },
+    { key:'salapao',    name:'ซาลาเปา',  unit:'ลูก'  },
+  ];
+  const PLAN_UNIT = { 1:'ชิ้น', 2:'คู่', 3:'แพ็ค' };
+  function _planNotInstalled(e){
+    return /shift_plans|shift_plan_items|focus_products|42P01|PGRST205|does not exist|schema cache/i.test(String((e&&e.message)||e||''));
+  }
+  function _planNum(v){
+    if(v===null || v===undefined) return null;
+    const t=String(v).replace(/,/g,'').trim();
+    if(t==='') return null;                       // ช่องว่าง = ไม่ได้กรอก ไม่ใช่ศูนย์
+    const x=Number(t); return isFinite(x)?x:null;
+  }
+  function _planDay(d){ return String(d||'').slice(0,10); }
+
+  // ผลัดที่ "ประชุมตอนสิ้นผลัดแล้ววางแผนให้พรุ่งนี้" — ตั้งที่ app_settings.plan_plan_ahead
+  async function _planAheadShifts(){
+    try{
+      const { data } = await sb.from('app_settings').select('value').eq('key','plan_plan_ahead').maybeSingle();
+      const raw = String((data&&data.value) || 'เช้า');
+      return raw.split(/[,\s]+/).filter(Boolean);
+    }catch(e){ return ['เช้า']; }
+  }
+
+  async function _planGrowDefault(){
+    try{
+      const { data } = await sb.from('app_settings').select('value').eq('key','plan_grow_default').maybeSingle();
+      const v = _planNum(data&&data.value);
+      return (v!=null && v>=0) ? v : 10;
+    }catch(e){ return 10; }
+  }
+
+  function _planRow(p, items){
+    const basics = [], focus = [];
+    (items||[]).forEach(it=>{
+      const r = {
+        id: it.id, kind: it.kind, basic_key: it.basic_key || null, name: it.item_name,
+        mode: it.sell_mode==null?null:Number(it.sell_mode),
+        pcs: it.pcs_per==null?null:Number(it.pcs_per),
+        price: it.price==null?null:Number(it.price),
+        unit: it.unit_label || '',
+        target_qty: Number(it.target_qty||0),
+        target_baht: it.target_baht==null?null:Number(it.target_baht),
+        sold_qty: it.sold_qty==null?null:Number(it.sold_qty),
+        sold_baht: it.sold_baht==null?null:Number(it.sold_baht),
+        sort: Number(it.sort||0),
+      };
+      (r.kind==='basic'?basics:focus).push(r);
+    });
+    const growBaht = p.grow_baht==null ? null : Number(p.grow_baht);
+    const planBaht = focus.reduce((t,x)=> t + (Number(x.target_qty||0) * Number(x.price||0)), 0)
+                   + basics.reduce((t,x)=> t + (Number(x.target_baht||0)), 0);
+    const soldBaht = focus.reduce((t,x)=> t + (Number(x.sold_qty||0) * Number(x.price||0)), 0)
+                   + basics.reduce((t,x)=> t + (Number(x.sold_baht||0)), 0);
+    return {
+      id: p.id, branch_id: p.branch_id, plan_date: _planDay(p.plan_date), shift_id: p.shift_id,
+      tgt_product: p.tgt_product==null?null:Number(p.tgt_product),
+      tgt_card:    p.tgt_card==null?null:Number(p.tgt_card),
+      tgt_total:   p.tgt_total==null?null:Number(p.tgt_total),
+      tgt_customers: p.tgt_customers==null?null:Number(p.tgt_customers),
+      grow_pct:    p.grow_pct==null?null:Number(p.grow_pct),
+      grow_baht:   growBaht,
+      plan_baht:   Math.round(planBaht*100)/100,
+      sold_baht:   Math.round(soldBaht*100)/100,
+      grow_gap:    growBaht==null ? null : Math.round((planBaht-growBaht)*100)/100,
+      meet_at: p.meet_at, meet_by_name: p.meet_by_name||'', meet_note: p.meet_note||'',
+      attendees: Array.isArray(p.attendees)?p.attendees:[],
+      meet_photos: Array.isArray(p.meet_photos)?p.meet_photos:[],
+      planned_at: p.planned_at, planned_by_name: p.planned_by_name||'', planned_from: _planDay(p.planned_from),
+      confirmed_at: p.confirmed_at, confirmed_by_name: p.confirmed_by_name||'',
+      sc_recheck: p.sc_recheck==null?null:Number(p.sc_recheck),
+      closed_at: p.closed_at, closed_by_name: p.closed_by_name||'',
+      basics, focus,
+    };
+  }
+
+  async function _planFetch(branch, day, shift){
+    const { data: p, error } = await sb.from('shift_plans').select('*')
+      .eq('branch_id', branch).eq('plan_date', day).eq('shift_id', shift).maybeSingle();
+    if(error) throw error;
+    if(!p) return null;
+    const { data: items, error: e2 } = await sb.from('shift_plan_items').select('*')
+      .eq('plan_id', p.id).order('sort').order('id');
+    if(e2) throw e2;
+    return _planRow(p, items||[]);
+  }
+
+  // ---------- โหลดแผนของผลัดที่กำลังทำงานอยู่ ----------
+  //   คืน target = ผลัดที่ "แผนนี้ใช้กับ" ซึ่งอาจเป็นพรุ่งนี้ถ้าเป็นผลัดที่วางล่วงหน้า
+  async function planGet(empId, opt){
+    opt = opt || {};
+    const emp = await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    const ctx = await _shiftCtx(emp);
+    const branch = opt.branch_id || ctx.branch || emp.branch_id || '';
+    const shift  = opt.shift_id  || ctx.group  || '';
+    if(!branch || !shift) return { ok:false, error:'วันนี้ยังไม่มีข้อมูลกะ' };
+    try{
+      const ahead = await _planAheadShifts();
+      const planAhead = ahead.indexOf(shift) >= 0;           // ผลัดนี้ประชุมสิ้นผลัดแล้ววางแผนให้พรุ่งนี้
+      const today = _planDay(opt.work_date || ctx.workDate);
+      const tomorrow = _addDays(today, 1);
+      const [cur, next, lead] = await Promise.all([
+        _planFetch(branch, today, shift),                     // แผนของผลัดที่ทำอยู่ตอนนี้
+        planAhead ? _planFetch(branch, tomorrow, shift) : Promise.resolve(null),
+        sb.from('shift_leads').select('emp_id,emp_name')
+          .eq('work_date',today).eq('branch_id',branch).eq('shift_id',shift).maybeSingle(),
+      ]);
+      const leadRow = (lead && lead.data) || null;
+      return {
+        ok:true, installed:true, branch_id:branch, shift_id:shift,
+        work_date: today, plan_ahead: planAhead,
+        plan_for: planAhead ? tomorrow : today,               // แผ่นประชุมกำลังวางแผนให้วันไหน
+        current: cur,                                          // แผนที่ใช้กับผลัดนี้ (ผลัดเช้า = ของที่วางไว้เมื่อวาน)
+        drafting: planAhead ? next : cur,                      // แผ่นประชุมแก้แผนไหน
+        grow_default: await _planGrowDefault(),
+        basics: PLAN_BASICS,
+        is_lead: !!(leadRow && String(leadRow.emp_id)===String(emp.emp_id)),
+        lead_name: (leadRow && leadRow.emp_name) || '',
+        me: { emp_id: String(emp.emp_id), name: emp.nickname || emp.name || String(emp.emp_id) },
+      };
+    }catch(e){
+      if(_planNotInstalled(e)) return { ok:false, installed:false, error:'ยังไม่ได้ติดตั้งระบบแผนผลัด — ต้องรัน supabase/shift_plans.sql ก่อน' };
+      return { ok:false, error:String(e.message||e) };
+    }
+  }
+
+  // ---------- บันทึกเป้า + % เติบโต + รายการโฟกัส (ขั้นที่ 1-3 ของแผ่นประชุม) ----------
+  async function planSave(empId, p){
+    p = p || {};
+    const emp = await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    const ctx = await _shiftCtx(emp);
+    const branch = p.branch_id || ctx.branch || emp.branch_id || '';
+    const shift  = p.shift_id  || ctx.group  || '';
+    const day    = _planDay(p.plan_date || ctx.workDate);
+    if(!branch || !shift || !day) return { ok:false, error:'ไม่รู้ว่าเป็นผลัดไหน' };
+
+    const tp = _planNum(p.tgt_product), tc = _planNum(p.tgt_card), tu = _planNum(p.tgt_customers);
+    const gw = _planNum(p.grow_pct);
+    const tt = (tp==null && tc==null) ? null : ((tp||0)+(tc||0));
+    const gb = (tp!=null && gw!=null) ? Math.round(tp*gw)/100 : null;
+    const who = emp.nickname || emp.name || String(emp.emp_id);
+
+    const row = {
+      branch_id:branch, plan_date:day, shift_id:shift,
+      tgt_product:tp, tgt_card:tc, tgt_total:tt, tgt_customers:tu,
+      grow_pct:gw, grow_baht:gb,
+    };
+    // วางล่วงหน้า = วันของแผนไม่ใช่วันที่กำลังทำงาน
+    const workDay = _planDay(ctx.workDate);
+    if(day > workDay){ row.planned_at = new Date().toISOString(); row.planned_by_name = who; row.planned_from = workDay; }
+
+    try{
+      const { error } = await sb.from('shift_plans').upsert(row, { onConflict:'branch_id,plan_date,shift_id' });
+      if(error) throw error;
+      const cur = await _planFetch(branch, day, shift);
+      if(!cur) return { ok:false, error:'บันทึกแล้วแต่อ่านกลับไม่ได้' };
+
+      // ---- รายการสินค้า: ลบของเดิมแล้วใส่ชุดใหม่ (ชุดเล็ก แก้ทั้งชุดง่ายกว่าไล่ทีละแถว) ----
+      if(Array.isArray(p.items)){
+        const del = await sb.from('shift_plan_items').delete().eq('plan_id', cur.id);
+        if(del.error) throw del.error;
+        const rows = [];
+        p.items.forEach((it,i)=>{
+          const kind = (it.kind==='basic') ? 'basic' : 'focus';
+          const name = String(it.name||'').trim().slice(0,120);
+          if(!name) return;
+          const qty = _planNum(it.target_qty) || 0;
+          if(kind==='basic'){
+            rows.push({ plan_id:cur.id, kind, basic_key:String(it.basic_key||'').slice(0,20),
+              item_name:name, unit_label:String(it.unit||'').slice(0,20),
+              target_qty:qty, target_baht:null, sort:i });
+          }else{
+            const mode = Math.min(3, Math.max(1, Number(it.mode)||1));
+            const pcs  = _planNum(it.pcs) || mode;
+            const price= _planNum(it.price);
+            if(price==null || price<=0) return;          // ไม่มีราคา = ไม่บันทึก (กันแถวที่คิดเงินไม่ได้)
+            rows.push({ plan_id:cur.id, kind, basic_key:null, item_name:name,
+              sell_mode:mode, pcs_per:pcs, price,
+              unit_label:String(it.unit||PLAN_UNIT[mode]||'ชิ้น').slice(0,20),
+              target_qty:qty, target_baht:Math.round(qty*price*100)/100, sort:i });
+          }
+        });
+        if(rows.length){
+          const ins = await sb.from('shift_plan_items').insert(rows);
+          if(ins.error) throw ins.error;
+        }
+        // ---- เก็บชื่อเข้าตารางค้นหา (ไม่เก็บราคาเป็นค่าตั้งต้น เก็บไว้ดูเฉย ๆ) ----
+        try{
+          for(const it of p.items){
+            if(it.kind==='basic') continue;
+            const name = String(it.name||'').trim().slice(0,120);
+            const price = _planNum(it.price);
+            if(!name || price==null) continue;
+            const { data: ex } = await sb.from('focus_products').select('id,use_count')
+              .eq('name', name).is('branch_id', null).maybeSingle();
+            const patch = { name, branch_id:null, active:true, last_mode:Number(it.mode)||1,
+              last_pcs:_planNum(it.pcs)||Number(it.mode)||1, last_price:price, last_used:day };
+            if(ex){ await sb.from('focus_products').update(Object.assign(patch,{ use_count:(ex.use_count||0)+1 })).eq('id', ex.id); }
+            else  { await sb.from('focus_products').insert(Object.assign(patch,{ use_count:1 })); }
+          }
+        }catch(e){ /* สถิติพลาดไม่เป็นไร แผนบันทึกไปแล้ว */ }
+      }
+      return { ok:true, plan: await _planFetch(branch, day, shift) };
+    }catch(e){
+      if(_planNotInstalled(e)) return { ok:false, installed:false, error:'ยังไม่ได้ติดตั้งระบบแผนผลัด — ต้องรัน supabase/shift_plans.sql ก่อน' };
+      return { ok:false, error:String(e.message||e) };
+    }
+  }
+
+  // ---------- ค้นชื่อสินค้าที่เคยจัดโปร ----------
+  async function planFocusSearch(q){
+    try{
+      let x = sb.from('focus_products').select('name,last_mode,last_pcs,last_price,last_used,use_count')
+        .eq('active', true).order('use_count',{ascending:false}).limit(30);
+      const s = String(q||'').trim();
+      if(s) x = x.ilike('name', '%'+s+'%');
+      const { data, error } = await x;
+      if(error) throw error;
+      return { ok:true, rows:(data||[]).map(r=>({
+        name:r.name, mode:r.last_mode==null?1:Number(r.last_mode),
+        pcs:r.last_pcs==null?1:Number(r.last_pcs),
+        price:r.last_price==null?null:Number(r.last_price),
+        last_used:_planDay(r.last_used), use_count:Number(r.use_count||0),
+      })) };
+    }catch(e){
+      if(_planNotInstalled(e)) return { ok:true, rows:[] };
+      return { ok:true, rows:[] };
+    }
+  }
+
+  // ---------- ปิดงานประชุม (ติ๊กคนเข้าวง + รูป 2 รูป + ย้ำพิเศษ) ----------
+  async function planMeet(empId, p){
+    p = p || {};
+    const emp = await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    const photos = (Array.isArray(p.photos)?p.photos:[]).filter(u=>typeof u==='string' && u);
+    if(photos.length < 2) return { ok:false, error:'ต้องแนบรูป 2 รูป — หน้า Log Book และวงประชุม' };
+    const att = (Array.isArray(p.attendees)?p.attendees:[]).slice(0,40);
+    if(!att.some(a=>a && a.joined)) return { ok:false, error:'ต้องมีอย่างน้อย 1 คนที่เข้าประชุม' };
+    try{
+      const { error } = await sb.from('shift_plans').update({
+        meet_at: new Date().toISOString(),
+        meet_by: String(emp.emp_id), meet_by_name: emp.nickname||emp.name||String(emp.emp_id),
+        attendees: att, meet_photos: photos.slice(0,6),
+        meet_note: String(p.note||'').slice(0,500),
+      }).eq('id', Number(p.plan_id)||0);
+      if(error) throw error;
+      return { ok:true };
+    }catch(e){
+      if(_planNotInstalled(e)) return { ok:false, installed:false, error:'ยังไม่ได้ติดตั้งระบบแผนผลัด' };
+      return { ok:false, error:String(e.message||e) };
+    }
+  }
+
+  // ---------- เช้าวันจริง: ยืนยันแผนที่วางไว้เมื่อวาน ----------
+  async function planConfirm(empId, p){
+    p = p || {};
+    const emp = await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    const sc = _planNum(p.sc_recheck);
+    if(sc==null || sc<=0) return { ok:false, error:'ต้องใส่เป้าสินค้าที่ขึ้นบนหน้าจอ SC เช้านี้' };
+    const id = Number(p.plan_id)||0;
+    try{
+      const { data: cur, error: e0 } = await sb.from('shift_plans')
+        .select('id,tgt_product,tgt_card,grow_pct').eq('id', id).maybeSingle();
+      if(e0) throw e0;
+      if(!cur) return { ok:false, error:'ไม่พบแผนนี้' };
+      const patch = {
+        confirmed_at: new Date().toISOString(),
+        confirmed_by_name: emp.nickname||emp.name||String(emp.emp_id),
+        sc_recheck: sc,
+      };
+      // เป้าบน SC เช้านี้ไม่ตรงกับที่คีย์ล่วงหน้า → ยึดของเช้านี้ แล้วคิดเป้าเติบโตใหม่
+      const old = cur.tgt_product==null?null:Number(cur.tgt_product);
+      if(old==null || Math.abs(sc-old) > 1){
+        patch.tgt_product = sc;
+        patch.tgt_total = sc + Number(cur.tgt_card||0);
+        if(cur.grow_pct!=null) patch.grow_baht = Math.round(sc*Number(cur.grow_pct))/100;
+      }
+      const { error } = await sb.from('shift_plans').update(patch).eq('id', id);
+      if(error) throw error;
+      return { ok:true, changed: !!patch.tgt_product, tgt_product: patch.tgt_product!=null?patch.tgt_product:old,
+               grow_baht: patch.grow_baht!=null?patch.grow_baht:null };
+    }catch(e){
+      if(_planNotInstalled(e)) return { ok:false, installed:false, error:'ยังไม่ได้ติดตั้งระบบแผนผลัด' };
+      return { ok:false, error:String(e.message||e) };
+    }
+  }
+
+  // ---------- ปิดผลัด: ยอดจริง + จำนวนโฟกัสที่ขายได้ ----------
+  //   เขียนลง sales_daily ด้วย เพื่อให้หน้าคุณภาพข้อมูลและรายงานเดิมใช้ได้ทันที
+  //   ตั้ง edited_at/edited_by ไว้ด้วย เพราะ _salesKeepEdited ให้ค่าที่แก้มือชนะไฟล์ไลน์
+  async function planClose(empId, p){
+    p = p || {};
+    const emp = await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
+    const who = emp.nickname||emp.name||String(emp.emp_id);
+    const id = Number(p.plan_id)||0;
+    const sp = _planNum(p.sales_product), sc2 = _planNum(p.sales_card), cu = _planNum(p.customers);
+    if(sp==null) return { ok:false, error:'ต้องใส่ยอดขายสินค้า' };
+    if(cu==null) return { ok:false, error:'ต้องใส่จำนวนลูกค้า' };
+    if(!Number.isInteger(cu)) return { ok:false, error:'จำนวนลูกค้าต้องเป็นจำนวนเต็ม' };
+    const stIn = _planNum(p.sales_total);
+    const st = (stIn!=null) ? stIn : (sp + (sc2||0));
+
+    try{
+      const { data: pl, error: e0 } = await sb.from('shift_plans').select('*').eq('id', id).maybeSingle();
+      if(e0) throw e0;
+      if(!pl) return { ok:false, error:'ไม่พบแผนของผลัดนี้' };
+
+      // ---- ยอดโฟกัสที่ขายได้ ----
+      let fxSold = 0;
+      if(Array.isArray(p.items) && p.items.length){
+        const { data: cur, error: e1 } = await sb.from('shift_plan_items').select('*').eq('plan_id', id);
+        if(e1) throw e1;
+        const byId = {}; (cur||[]).forEach(r=>{ byId[r.id]=r; });
+        for(const it of p.items){
+          const row = byId[Number(it.id)]; if(!row) continue;
+          const q = _planNum(it.sold_qty);
+          let baht = null;
+          if(row.kind==='basic') baht = _planNum(it.sold_baht);
+          else if(q!=null) baht = Math.round(q*Number(row.price||0)*100)/100;
+          fxSold += (baht||0);
+          const up = await sb.from('shift_plan_items').update({ sold_qty:q, sold_baht:baht }).eq('id', row.id);
+          if(up.error) throw up.error;
+        }
+      }
+      // ด่าน: ยอดโฟกัสรวมมากกว่ายอดขายสินค้าทั้งผลัด = เป็นไปไม่ได้
+      if(fxSold > sp + 0.5) return { ok:false, error:'ยอดโฟกัสรวม '+Math.round(fxSold).toLocaleString()+' บาท มากกว่ายอดขายสินค้าทั้งผลัด — ตรวจอีกที' };
+
+      const { error } = await sb.from('shift_plans').update({
+        closed_at: new Date().toISOString(), closed_by_name: who,
+      }).eq('id', id);
+      if(error) throw error;
+
+      // ---- เขียนลง sales_daily (ของเดิมทั้งระบบอ่านจากตารางนี้) ----
+      let salesSaved = false, salesErr = '';
+      try{
+        const now = new Date().toISOString();
+        const row = {
+          branch_id: pl.branch_id, sale_date: _planDay(pl.plan_date), shift: pl.shift_id,
+          target_product: pl.tgt_product, target_card: pl.tgt_card, target_total: pl.tgt_total,
+          sales_product: sp, sales_card: sc2, sales_total: st,
+          customers: cu, per_head: cu ? Math.round(sp/cu*100)/100 : null,
+          allcafe_cups: _planNum(p.allcafe_cups), allcafe_baht: _planNum(p.allcafe_baht),
+          delivery_bills: _planNum(p.delivery_bills), delivery_baht: _planNum(p.delivery_baht),
+          truewallet_baht: _planNum(p.truewallet_baht),
+          truewallet_pct: (_planNum(p.truewallet_baht)!=null && sp) ? Math.round(_planNum(p.truewallet_baht)/sp*10000)/100 : null,
+          reporter: who, source: 'form',
+          edited_at: now, edited_by: who, edit_note: 'คีย์จากฟอร์มปิดผลัด',
+        };
+        const r = await sb.from('sales_daily').upsert(row, { onConflict:'branch_id,sale_date,shift' });
+        if(r.error) salesErr = r.error.message; else salesSaved = true;
+      }catch(e){ salesErr = String(e.message||e); }
+
+      return { ok:true, sales_saved: salesSaved, sales_error: salesErr, focus_baht: Math.round(fxSold*100)/100 };
+    }catch(e){
+      if(_planNotInstalled(e)) return { ok:false, installed:false, error:'ยังไม่ได้ติดตั้งระบบแผนผลัด' };
+      return { ok:false, error:String(e.message||e) };
+    }
+  }
+
   // export
   window.HR = { sb, loadConfig, uploadPhoto, hardRefresh,
     reviewCheckPassword, reviewSetPassword, reviewCycleRange, reviewLoad, reviewSave, reviewSetDil, reviewShiftDetail, reviewShiftControllers, reviewMarkDay, reviewSetDayOT, installmentList, installmentCreate, installmentCancel, installmentDiscount,
@@ -6706,5 +7086,6 @@
     getScaChecklist, saveScaTick, clearScaTicks, getScaProgress,
     getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, ojtTeachBoard, ojtTeachGet, ojtTeachMark, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
     getAdvanceQuota, submitAdvance, myAdvances, cancelAdvance, getAdvanceWindow,
-    shirtConfig, shirtMyState, shirtMyOrders, shirtSubmit, shirtCancel, shirtSizeList, shirtPriceOf };
+    shirtConfig, shirtMyState, shirtMyOrders, shirtSubmit, shirtCancel, shirtSizeList, shirtPriceOf,
+    planGet, planSave, planFocusSearch, planMeet, planConfirm, planClose };
 })();
