@@ -53,6 +53,10 @@
   .stepdone>.stephead{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
   .stepdone>.stephead>.n{background:#16a34a}
   .stepdone>.stephead>.cv{color:#16a34a}
+  /* ★ 24 ธ.ค. 69 — แผนผลัด: ช่องกรอกต้องย่อได้ ไม่งั้นแถวสองช่องล้นจอ 390px */
+  #plan_pin input{min-width:0}
+  #plan_pin .row2{min-width:0}
+  #plan_pin .card{margin-bottom:12px}
   .taskcard{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
   .taskcard .top{display:flex;align-items:center;gap:10px}
   .taskcard .t{flex:1;font-size:14.5px;font-weight:600;line-height:1.5}
@@ -150,6 +154,7 @@
     <!-- menu2: my assignments -->
     <div id="step_m2" class="hide">
       <div class="who"><div><div class="nm" id="my_nm">—</div><div class="sub" id="my_sub"></div></div><span class="ch" id="my_back">‹ เมนู</span></div>
+      <div id="plan_pin"></div>
       <div id="my_body"><div class="card muted">กำลังโหลด…</div></div>
     </div>
 
@@ -1718,6 +1723,7 @@ async function openM2(){
   }
   html += _MY_FIN_HTML;   // งานที่ทำเสร็จแล้ว = ล่างสุดเสมอ
   $('my_body').innerHTML=html;
+  try{ loadPlan(); }catch(e){ console.warn('plan', e); }
   // สะสมรูป (ใช้ TASK_PHOTOS ร่วมกัน: งานตามกะใช้คีย์ตัวเลข, งานพิเศษใช้คีย์ 'sp_'+id)
   TASK_PHOTOS={};
   // ===== wire งานที่ต้องแก้ (ผจก.ตีกลับ) =====
@@ -3188,6 +3194,458 @@ document.addEventListener('click', function(ev){
   var col=sec.classList.toggle('col');
   var key=sec.getAttribute('data-sk')||''; if(key){ HO_COL[key]=col; _hoColSave(); }
 }, false);
+
+// ============================================================
+// แผนผลัด: เป้าจากหน้าจอ SC + สินค้าโฟกัส              ★ 24 ธ.ค. 69
+//
+//   วางเป็นบล็อกแยกเหนือรายการงานในกะ ไม่ได้แก้ตัวเรนเดอร์การ์ดงานเดิม
+//   เพราะการ์ดงานเดิมดูแลเรื่องรูป ร่าง ดึงกลับ และการตรวจอยู่แล้ว
+//   การ์ด "ประชุมผลัด + โชว์เร" ของเดิมยังเป็นที่ส่งรูป Log Book เหมือนเดิม
+//   บล็อกนี้เพิ่มเฉพาะ "เนื้อหา" ที่จะเอาไปคุย — เป้า % เติบโต และสินค้าโฟกัส
+//
+//   ผลัดเช้า: เช้าลูกค้าเยอะ ประชุมก่อนเริ่มผลัดไม่ได้ → ประชุมตอนสิ้นผลัด
+//     แล้ววางแผนให้ผลัดเช้าพรุ่งนี้ · เช้าวันจริงเหลือแค่ยืนยันเป้ากับ SC
+// ============================================================
+let PLAN = null;                 // ผลตอบจาก planGet
+let PLAN_ITEMS = [];             // รายการที่กำลังแก้ (focus)
+let PLAN_BASIC = {};             // { basic_key: target_qty }
+let PLAN_DIRTY = false;
+const PL_UNIT = { 1:'ชิ้น', 2:'คู่', 3:'แพ็ค' };
+const PL_MODE = { 1:'ขายเดี่ยว', 2:'จับคู่', 3:'เป็นชุด' };
+const plN = v => { const x=parseFloat(String(v==null?'':v).replace(/,/g,'')); return isFinite(x)?x:null; };
+const plF0 = x => x==null?'—':Math.round(x).toLocaleString('th-TH');
+const plF2 = x => x==null?'—':Number(x).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function plFocusBaht(){
+  let t=0;
+  PLAN_ITEMS.forEach(i=>{ t += (plN(i.target_qty)||0) * (plN(i.price)||0); });
+  return t;
+}
+function plGrowNeed(){
+  const tp=plN($('pl_tp')&&$('pl_tp').value), gw=plN($('pl_gw')&&$('pl_gw').value);
+  return (tp && gw!=null) ? tp*gw/100 : null;
+}
+
+async function loadPlan(){
+  const box=$('plan_pin'); if(!box) return;
+  let r=null;
+  try{ r=await window.HR.planGet(EMP.emp_id); }catch(e){ r={ok:false,error:String(e.message||e)}; }
+  PLAN=r;
+  if(!r || r.ok===false){
+    if(r && r.installed===false){
+      box.innerHTML='<div class="card" style="background:#fff7ed;border-color:#fed7aa;color:#9a3412;font-size:13px;line-height:1.6">'
+        +'<b>ระบบแผนผลัดยังไม่พร้อมใช้</b><br>ต้องรัน supabase/shift_plans.sql บน Supabase ก่อน — งานในกะอื่น ๆ ใช้ได้ตามปกติ</div>';
+    } else box.innerHTML='';
+    return;
+  }
+  const cur=r.current, draft=r.drafting;
+  PLAN_ITEMS = (draft && draft.focus ? draft.focus : []).map(x=>({
+    id:x.id, name:x.name, mode:x.mode||1, pcs:x.pcs||(x.mode||1), price:x.price, unit:x.unit||PL_UNIT[x.mode||1], target_qty:x.target_qty,
+  }));
+  PLAN_BASIC = {};
+  (r.basics||[]).forEach(b=>{
+    const hit=(draft&&draft.basics||[]).find(x=>x.basic_key===b.key);
+    PLAN_BASIC[b.key] = hit ? hit.target_qty : '';
+  });
+  renderPlan();
+}
+
+function renderPlan(){
+  const r=PLAN, box=$('plan_pin'); if(!r||!r.ok) return;
+  const cur=r.current;
+  let h='';
+
+  // ---------- แถบเป้าปักหมุด — ทุกคนเห็น ----------
+  h += plPinHTML(cur, r);
+
+  // ---------- เฉพาะหัวหน้าผลัด ----------
+  if(r.is_lead){
+    if(r.plan_ahead && cur && cur.planned_at && !cur.confirmed_at){
+      h += plConfirmHTML(cur);                 // เช้าวันจริง: ยืนยันแผนที่วางไว้เมื่อวาน
+    }
+    h += plEditHTML(r);                        // คีย์เป้า + % + โฟกัส
+    if(cur && cur.id && !r.plan_ahead) h += plCloseHTML(cur);
+    else if(cur && cur.id && r.plan_ahead && cur.confirmed_at) h += plCloseHTML(cur);
+  }
+  box.innerHTML=h;
+  plWire();
+}
+
+function plPinHTML(cur, r){
+  const has = !!(cur && cur.tgt_total!=null);
+  const head = has
+    ? (plF0(cur.tgt_total)+' บาท · ลูกค้า '+plF0(cur.tgt_customers)+' · โฟกัส '+plF0(cur.plan_baht)+' ฿')
+    : 'ยังไม่ได้ตั้งเป้าผลัดนี้';
+  const cell=(l,v)=>'<div style="flex:1;min-width:0;background:#fff;border:1px solid #b9ddc8;border-radius:10px;padding:7px 9px">'
+    +'<div style="font-size:10.5px;color:var(--muted)">'+l+'</div>'
+    +'<div style="font-size:16px;font-weight:700;color:#00582f;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+v+'</div></div>';
+  let items='';
+  if(cur){
+    (cur.focus||[]).forEach(x=>{
+      items+='<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)">'
+        +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">'+esc(x.name)+'</div>'
+        +'<div style="font-size:11px;color:var(--muted)">'+esc(PL_MODE[x.mode]||'')+' '+(x.pcs>1?(x.pcs+' ชิ้น '):'')+plF0(x.price)+' บาท</div></div>'
+        +'<div style="text-align:right;white-space:nowrap"><b style="font-size:15px;font-variant-numeric:tabular-nums">'+plF0(x.target_qty)+'</b>'
+        +'<div style="font-size:10.5px;color:var(--muted)">'+esc(x.unit||'')+' · '+plF0(x.target_qty*(x.price||0))+' ฿</div></div></div>';
+    });
+    (cur.basics||[]).forEach(x=>{
+      items+='<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)">'
+        +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">'+esc(x.name)+'</div>'
+        +'<div style="font-size:11px;color:var(--muted)">ราคาไม่คงที่ — ปิดผลัดใส่ยอดเงินจากเครื่อง</div></div>'
+        +'<div style="text-align:right;white-space:nowrap"><b style="font-size:15px;font-variant-numeric:tabular-nums">'+plF0(x.target_qty)+'</b>'
+        +'<div style="font-size:10.5px;color:var(--muted)">'+esc(x.unit||'')+'</div></div></div>';
+    });
+  }
+  return '<div class="card" id="pl_pin" style="border:1.5px solid #00703c;padding:0;overflow:hidden">'
+    +'<div id="pl_pinhd" style="display:flex;align-items:center;gap:10px;padding:11px 13px;background:#e7f3ec;cursor:pointer">'
+      +'<div style="flex:1;min-width:0"><div style="font-size:11px;color:#00582f;font-weight:600">เป้าผลัดนี้</div>'
+      +'<div style="font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(head)+'</div></div>'
+      +'<div id="pl_cv" style="font-size:19px;color:#00582f">⌄</div></div>'
+    +'<div id="pl_pinbd" style="display:none;padding:12px 13px 13px;border-top:1px solid #b9ddc8">'
+      +(has
+        ? ('<div style="display:flex;gap:8px">'+cell('เป้าสินค้า',plF0(cur.tgt_product))+cell('เป้าบัตร',plF0(cur.tgt_card))+cell('เป้ารวม',plF0(cur.tgt_total))+'</div>'
+          +'<div style="display:flex;gap:8px;margin-top:8px">'+cell('ลูกค้า',plF0(cur.tgt_customers))
+            +cell('% เติบโต',(cur.grow_pct==null?'—':cur.grow_pct+'%'))+cell('ต้องหาโฟกัส',plF0(cur.grow_baht)+' ฿')+'</div>')
+        : '<div class="muted" style="font-size:13px">หัวหน้าผลัดยังไม่ได้คีย์เป้าจากหน้าจอ SC</div>')
+      +(items?('<h3 class="sec" style="margin:13px 2px 2px">สินค้าโฟกัสผลัดนี้</h3>'+items):'')
+      +(cur&&cur.meet_note?('<div style="background:#fffbea;border:1px solid #e4cf8a;border-radius:11px;padding:10px 12px;margin-top:11px;font-size:13px;line-height:1.6;color:#6b5a23">'
+          +'<b style="display:block;font-size:11px;color:#8a7430;margin-bottom:2px">หัวหน้าผลัดย้ำวันนี้</b>'+esc(cur.meet_note)+'</div>'):'')
+    +'</div></div>';
+}
+
+function plConfirmHTML(cur){
+  return '<div class="card" style="border:1.5px solid #00703c">'
+    +'<div style="font-size:14px;font-weight:700;margin-bottom:2px">แผนที่ผลัดเช้าเมื่อวานวางไว้ให้</div>'
+    +'<div class="muted" style="font-size:12px;margin-bottom:9px">วางเมื่อ '+esc(String(cur.planned_at||'').slice(0,16).replace('T',' '))
+      +' โดย '+esc(cur.planned_by_name||'')+' · เหลือขั้นเดียว เช็กว่าเป้ายังตรงกับหน้าจอ SC เช้านี้</div>'
+    +'<div style="font-size:13px;line-height:1.9">เป้าสินค้าที่คีย์ล่วงหน้า <b style="float:right">'+plF0(cur.tgt_product)+'</b><br>'
+      +'% เติบโตที่ตั้งไว้ <b style="float:right">'+(cur.grow_pct==null?'—':cur.grow_pct+'%')+'</b><br>'
+      +'ต้องหาโฟกัสให้ได้ <b style="float:right">'+plF0(cur.grow_baht)+' บาท</b><br>'
+      +'โฟกัสที่วางไว้ <b style="float:right">'+plF0(cur.plan_baht)+' บาท</b></div>'
+    +'<label style="margin-top:11px">เป้าสินค้าบนหน้าจอ SC เช้านี้</label>'
+    +'<input id="pl_scre" inputmode="decimal" placeholder="0.00" style="text-align:right">'
+    +'<div id="pl_scmsg" class="muted" style="font-size:12px;margin-top:6px;line-height:1.55"></div>'
+    +'<button class="btn btn-pri" id="pl_cfgo" style="width:100%;margin-top:10px">ยืนยันแผน เริ่มผลัดได้</button></div>';
+}
+
+function plEditHTML(r){
+  const d=r.drafting, ahead=r.plan_ahead;
+  const gw = (d && d.grow_pct!=null) ? d.grow_pct : r.grow_default;
+  return '<div class="card">'
+    +'<div style="font-size:14.5px;font-weight:700">'+(ahead?'วางแผนให้ผลัดเช้า '+esc(r.plan_for):'ตั้งเป้าผลัดนี้')+'</div>'
+    +'<div class="muted" style="font-size:12px;margin-bottom:10px">'
+      +(ahead?'เช้าลูกค้าเยอะ ประชุมก่อนเริ่มผลัดไม่ได้ — วางแผนตอนสิ้นผลัดให้เช้าพรุ่งนี้ (หน้าจอ SC เห็นเป้าล่วงหน้าอยู่แล้ว)'
+             :'ขั้นเตรียมความพร้อมก่อนรับผลัด — เปิดหน้าจอ SC แล้วลอกตัวเลขของผลัดนี้มา')+'</div>'
+
+    +'<label>1 · เป้าจากหน้าจอ SC</label>'
+    +'<div class="row2" style="gap:8px"><input id="pl_tp" inputmode="decimal" placeholder="เป้าสินค้า" style="text-align:right" value="'+(d&&d.tgt_product!=null?d.tgt_product:'')+'">'
+      +'<input id="pl_tc" inputmode="decimal" placeholder="เป้าบัตร" style="text-align:right" value="'+(d&&d.tgt_card!=null?d.tgt_card:'')+'"></div>'
+    +'<div class="row2" style="gap:8px;margin-top:8px"><input id="pl_tu" inputmode="numeric" placeholder="เป้าลูกค้า (คน)" style="text-align:right" value="'+(d&&d.tgt_customers!=null?d.tgt_customers:'')+'">'
+      +'<div style="flex:1;background:#e7f3ec;border:1.5px solid #b9ddc8;border-radius:11px;padding:12px 13px;font-size:15px;font-weight:700;color:#00582f;text-align:right;font-variant-numeric:tabular-nums" id="pl_tt">—</div></div>'
+    +'<div class="muted" style="font-size:11.5px;margin-top:5px">เป้ารวมกับยอดต่อหัว ระบบบวกให้ ไม่ต้องพิมพ์</div>'
+
+    +'<label style="margin-top:13px">2 · ตั้ง % เติบโตจากเป้าหน้าจอ</label>'
+    +'<div class="row2" style="gap:8px"><input id="pl_gw" inputmode="decimal" placeholder="%" style="text-align:right;max-width:110px" value="'+gw+'">'
+      +'<div style="flex:1;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:11px;padding:12px 13px;font-size:14px;color:#1d4ed8;font-variant-numeric:tabular-nums" id="pl_need">ต้องหาโฟกัส —</div></div>'
+
+    +'<label style="margin-top:13px">3 · สินค้าโฟกัส</label>'
+    +'<div id="pl_items"></div>'
+    +'<button class="btn btn-sec btn-sm" id="pl_add" style="width:100%;margin-top:8px">+ เพิ่มสินค้าโฟกัส</button>'
+    +'<div id="pl_pick" style="display:none;border:1.5px solid var(--line);border-radius:12px;margin-top:9px;overflow:hidden">'
+      +'<input id="pl_q" placeholder="พิมพ์ชื่อสินค้า…" style="border:0;border-bottom:1px solid var(--line);border-radius:0">'
+      +'<div id="pl_plist"></div>'
+      +'<div id="pl_form" style="display:none;border-top:1.5px solid var(--line);padding:11px;background:#fafbfa">'
+        +'<div id="pl_fnm" style="font-size:13px;font-weight:700;margin-bottom:2px"></div>'
+        +'<div id="pl_flast" class="muted" style="font-size:11.5px;line-height:1.5;margin-bottom:7px"></div>'
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'
+          +'<button class="btn btn-sec btn-sm pl-m" data-m="1">ขายเดี่ยว</button>'
+          +'<button class="btn btn-sec btn-sm pl-m" data-m="2">จับคู่</button>'
+          +'<button class="btn btn-sec btn-sm pl-m" data-m="3">เป็นชุด</button>'
+          +'<button class="btn btn-sec btn-sm" id="pl_fsame" style="display:none">ใช้ราคารอบล่าสุด</button></div>'
+        +'<div class="row2" style="gap:6px"><input id="pl_fpc" inputmode="numeric" placeholder="กี่ชิ้น/ครั้ง" style="text-align:right">'
+          +'<input id="pl_fpr" inputmode="decimal" placeholder="ราคารอบนี้" style="text-align:right">'
+          +'<input id="pl_ftg" inputmode="numeric" placeholder="เป้า" style="text-align:right"></div>'
+        +'<div id="pl_ferr" style="font-size:11.5px;color:#b91c1c;margin-top:6px;display:none"></div>'
+        +'<button class="btn btn-pri btn-sm" id="pl_fgo" style="width:100%;margin-top:9px">เพิ่มเข้ารายการผลัดนี้</button></div>'
+    +'</div>'
+    +'<div id="pl_sum" class="muted" style="font-size:12px;margin-top:10px;line-height:1.6"></div>'
+    +'<button class="btn btn-pri" id="pl_save" style="width:100%;margin-top:10px">บันทึกแผน</button>'
+    +'<div id="pl_saved" class="muted" style="font-size:12px;margin-top:6px"></div></div>';
+}
+
+function plCloseHTML(cur){
+  const f=(cur.focus||[]), b=(cur.basics||[]);
+  let rows='';
+  f.forEach(x=>{
+    rows+='<div style="display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px dashed var(--line)">'
+      +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">'+esc(x.name)+'</div>'
+      +'<div style="font-size:11px;color:var(--muted)">'+esc(PL_MODE[x.mode]||'')+' '+plF0(x.price)+' บาท · เป้า '+plF0(x.target_qty)+' '+esc(x.unit||'')+'</div></div>'
+      +'<input class="pl-sold" data-id="'+x.id+'" data-price="'+(x.price||0)+'" inputmode="numeric" placeholder="0" style="width:74px;flex:0 0 74px;text-align:right;font-size:16px;padding:8px 10px" value="'+(x.sold_qty==null?'':x.sold_qty)+'">'
+      +'<div class="pl-sb" data-for="'+x.id+'" style="flex:0 0 78px;text-align:right;font-size:13.5px;font-weight:700;color:#00582f;font-variant-numeric:tabular-nums">—</div></div>';
+  });
+  b.forEach(x=>{
+    rows+='<div style="display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px dashed var(--line)">'
+      +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">'+esc(x.name)+'</div>'
+      +'<div style="font-size:11px;color:var(--muted)">เป้า '+plF0(x.target_qty)+' '+esc(x.unit||'')+' · ใส่ยอดเงินจากเครื่อง</div></div>'
+      +'<input class="pl-bq" data-id="'+x.id+'" data-key="'+esc(x.basic_key||'')+'" inputmode="numeric" placeholder="'+esc(x.unit||'')+'" style="width:64px;flex:0 0 64px;text-align:right;font-size:16px;padding:8px 10px" value="'+(x.sold_qty==null?'':x.sold_qty)+'">'
+      +'<input class="pl-bb" data-id="'+x.id+'" data-key="'+esc(x.basic_key||'')+'" inputmode="decimal" placeholder="บาท" style="width:82px;flex:0 0 82px;text-align:right;font-size:16px;padding:8px 10px" value="'+(x.sold_baht==null?'':x.sold_baht)+'"></div>';
+  });
+  return '<div class="card">'
+    +'<div style="font-size:14.5px;font-weight:700">ส่งยอดสิ้นผลัด</div>'
+    +'<div class="muted" style="font-size:12px;margin-bottom:10px">เป้าดึงมาจากที่คีย์ไว้ตอนเริ่มผลัด — ตรงนี้ใส่แค่ยอดที่ทำได้จริง</div>'
+    +'<label>ยอดขายจริง</label>'
+    +'<div class="row2" style="gap:8px"><input id="cl_sp" inputmode="decimal" placeholder="ยอดสินค้า" style="text-align:right">'
+      +'<input id="cl_sc" inputmode="decimal" placeholder="ยอดบัตร" style="text-align:right"></div>'
+    +'<div class="row2" style="gap:8px;margin-top:8px"><input id="cl_cu" inputmode="numeric" placeholder="ลูกค้า (คน)" style="text-align:right">'
+      +'<div style="flex:1;background:#e7f3ec;border:1.5px solid #b9ddc8;border-radius:11px;padding:12px 13px;font-size:15px;font-weight:700;color:#00582f;text-align:right;font-variant-numeric:tabular-nums" id="cl_ph">ต่อหัว —</div></div>'
+    +'<div id="cl_warn" style="font-size:12px;color:#b91c1c;margin-top:7px;display:none;line-height:1.55"></div>'
+    +'<div id="cl_prog" style="font-size:12.5px;color:#00582f;margin-top:8px;font-weight:600"></div>'
+    +(rows?('<label style="margin-top:13px">สินค้าโฟกัสที่ขายได้</label>'+rows
+      +'<div id="cl_fx" class="muted" style="font-size:12px;margin-top:8px;line-height:1.6"></div>'):'')
+    +'<label style="margin-top:13px">รายการอื่น</label>'
+    +'<div class="row2" style="gap:8px"><input id="cl_dvc" inputmode="numeric" placeholder="Delivery บิล" style="text-align:right">'
+      +'<input id="cl_dvb" inputmode="decimal" placeholder="Delivery บาท" style="text-align:right"></div>'
+    +'<div class="row2" style="gap:8px;margin-top:8px"><input id="cl_twb" inputmode="decimal" placeholder="Tmw บาท" style="text-align:right">'
+      +'<input id="cl_am" inputmode="numeric" placeholder="All Member" style="text-align:right"></div>'
+    +'<button class="btn btn-pri" id="cl_go" style="width:100%;margin-top:12px">บันทึกยอดสิ้นผลัด</button>'
+    +'<div id="cl_msg" class="muted" style="font-size:12px;margin-top:6px"></div></div>';
+}
+
+// ---------- ผูกปุ่มทั้งหมด ----------
+function plWire(){
+  const pin=$('pl_pinhd');
+  if(pin) pin.onclick=()=>{
+    const b=$('pl_pinbd'), open=b.style.display==='none';
+    b.style.display= open?'':'none'; $('pl_cv').style.transform= open?'rotate(180deg)':'';
+  };
+
+  // ---- ยืนยันแผนเช้า ----
+  if($('pl_cfgo')){
+    const chk=()=>{
+      const cur=PLAN.current, sc=plN($('pl_scre').value), msg=$('pl_scmsg');
+      if(sc==null || cur.tgt_product==null || Math.abs(sc-cur.tgt_product)<=1){ msg.textContent=''; msg.style.color=''; return; }
+      const need2=sc*(cur.grow_pct||0)/100, add=Math.max(0, need2-(cur.plan_baht||0));
+      msg.style.color='#b45309';
+      msg.innerHTML='เป้าเช้านี้ '+plF2(sc)+' ต่างจากที่คีย์ไว้ '+plF2(cur.tgt_product)+' ('+(sc>cur.tgt_product?'+':'')+plF2(sc-cur.tgt_product)+')'
+        +' → เป้าเติบโตใหม่ '+plF0(need2)+' บาท'
+        +(add>0?(' · <b>ต้องเติมโฟกัสอีก '+plF0(add)+' บาท</b>'):' · <b>โฟกัสที่วางไว้พอแล้ว</b>');
+    };
+    $('pl_scre').oninput=chk;
+    $('pl_cfgo').onclick=async()=>{
+      const b=$('pl_cfgo'); if(b.disabled) return; b.disabled=true; const t=b.textContent; b.textContent='กำลังบันทึก…';
+      try{
+        const r=await window.HR.planConfirm(EMP.emp_id,{ plan_id:PLAN.current.id, sc_recheck:plN($('pl_scre').value) });
+        if(r.ok){ await loadPlan(); } else { alert(r.error||'ยืนยันไม่สำเร็จ'); b.disabled=false; b.textContent=t; }
+      }catch(e){ alert(String(e.message||e)); b.disabled=false; b.textContent=t; }
+    };
+  }
+
+  // ---- ตัวแก้แผน ----
+  if($('pl_save')){
+    ['pl_tp','pl_tc','pl_tu','pl_gw'].forEach(id=>{ const e=$(id); if(e) e.oninput=plCalc; });
+    $('pl_add').onclick=()=>{
+      const w=$('pl_pick'), on=w.style.display==='none';
+      w.style.display= on?'':'none'; if(on){ $('pl_q').value=''; plPick(); $('pl_q').focus(); }
+    };
+    $('pl_q').oninput=plPick;
+    document.querySelectorAll('.pl-m').forEach(b=>b.onclick=()=>{
+      document.querySelectorAll('.pl-m').forEach(x=>x.classList.remove('btn-pri'));
+      b.classList.add('btn-pri'); PL_FORM.mode=Number(b.dataset.m);
+      $('pl_fpc').value=PL_FORM.mode;
+    });
+    $('pl_fgo').onclick=plAddItem;
+    $('pl_save').onclick=plSave;
+    plItems(); plCalc();
+  }
+
+  // ---- ฟอร์มปิดผลัด ----
+  if($('cl_go')){
+    ['cl_sp','cl_sc','cl_cu','cl_twb'].forEach(id=>{ const e=$(id); if(e) e.oninput=clCalc; });
+    document.querySelectorAll('.pl-sold,.pl-bq,.pl-bb').forEach(e=>e.oninput=clCalc);
+    $('cl_go').onclick=clSave;
+    clCalc();
+  }
+}
+
+// ---------- รายการโฟกัสในตัวแก้แผน ----------
+function plItems(){
+  const box=$('pl_items'); if(!box) return;
+  let h='';
+  (PLAN.basics||[]).forEach(b=>{
+    h+='<div style="display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px dashed var(--line)">'
+      +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">'+esc(b.name)+'</div>'
+      +'<div style="font-size:11px;color:var(--muted)">พื้นฐาน ลบไม่ได้ · ราคาไม่คงที่</div></div>'
+      +'<input class="pl-bt" data-k="'+b.key+'" inputmode="numeric" placeholder="เป้า" style="width:70px;flex:0 0 70px;text-align:right;font-size:16px;padding:8px 10px" value="'+(PLAN_BASIC[b.key]||'')+'">'
+      +'<div style="flex:0 0 36px;font-size:11.5px;color:var(--muted)">'+esc(b.unit)+'</div></div>';
+  });
+  PLAN_ITEMS.forEach((it,i)=>{
+    h+='<div style="display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px dashed var(--line)">'
+      +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">'+esc(it.name)+'</div>'
+      +'<div style="font-size:11px;color:var(--muted)">'+esc(PL_MODE[it.mode]||'')+' '+(it.pcs>1?(it.pcs+' ชิ้น '):'')+plF0(it.price)+' บาท</div></div>'
+      +'<input class="pl-ft" data-i="'+i+'" inputmode="numeric" placeholder="เป้า" style="width:70px;flex:0 0 70px;text-align:right;font-size:16px;padding:8px 10px" value="'+(it.target_qty||'')+'">'
+      +'<div style="flex:0 0 36px;font-size:11.5px;color:var(--muted)">'+esc(it.unit||'')+'</div>'
+      +'<button class="btn btn-sec btn-sm pl-x" data-i="'+i+'" style="flex:none;padding:6px 10px">×</button></div>';
+  });
+  box.innerHTML=h;
+  box.querySelectorAll('.pl-bt').forEach(e=>e.oninput=()=>{ PLAN_BASIC[e.dataset.k]=plN(e.value); plCalc(); });
+  box.querySelectorAll('.pl-ft').forEach(e=>e.oninput=()=>{ PLAN_ITEMS[+e.dataset.i].target_qty=plN(e.value)||0; plCalc(); });
+  box.querySelectorAll('.pl-x').forEach(e=>e.onclick=()=>{ PLAN_ITEMS.splice(+e.dataset.i,1); plItems(); plCalc(); });
+}
+
+function plCalc(){
+  const tp=plN($('pl_tp').value), tc=plN($('pl_tc').value), tu=plN($('pl_tu').value);
+  const tt=(tp==null&&tc==null)?null:((tp||0)+(tc||0));
+  $('pl_tt').textContent = tt==null?'เป้ารวม —':('รวม '+plF2(tt));
+  const need=plGrowNeed(), have=plFocusBaht();
+  $('pl_need').textContent = need==null?'ต้องหาโฟกัส —':('ต้องหาโฟกัส '+plF0(need)+' บาท');
+  let s = 'เลือกไว้ '+plF0(have)+' บาท';
+  if(need!=null){
+    const gap=have-need;
+    s += gap>=0 ? (' · <b style="color:#00582f">ถึงเป้าแล้ว เกิน '+plF0(gap)+' บาท</b>')
+                : (' · <b style="color:#b91c1c">ยังขาด '+plF0(-gap)+' บาท</b>');
+  }
+  if(tp!=null && tu) s += '<br>ต่อหัวที่ต้องทำ '+plF2(tp/tu)+' บาท';
+  $('pl_sum').innerHTML=s;
+}
+
+// ---------- เลือกสินค้าจากประวัติ ----------
+let PL_FORM = { name:'', mode:1, hist:null };
+async function plPick(){
+  const q=$('pl_q').value.trim();
+  let rows=[];
+  try{ const r=await window.HR.planFocusSearch(q); rows=(r&&r.rows)||[]; }catch(e){}
+  const used=PLAN_ITEMS.map(x=>x.name);
+  rows=rows.filter(x=>used.indexOf(x.name)<0);
+  let h = rows.map(x=>'<div class="pl-p" data-n="'+esc(x.name)+'" style="display:flex;gap:9px;align-items:center;padding:9px 11px;border-top:1px solid var(--line);cursor:pointer">'
+      +'<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">'+esc(x.name)+'</div>'
+      +'<div style="font-size:11px;color:var(--muted)">ใช้มาแล้ว '+x.use_count+' ครั้ง'+(x.price!=null?(' · รอบล่าสุด '+plF0(x.price)+' บาท'):'')+'</div></div>'
+      +'<div style="font-size:11px;color:#00582f;font-weight:600;white-space:nowrap">แตะเพื่อตั้งราคา</div></div>').join('');
+  if(q) h += '<div class="pl-p" data-n="'+esc(q)+'" style="padding:9px 11px;border-top:1.5px solid var(--line);background:#fffbea;cursor:pointer">'
+      +'<div style="font-size:13.5px;font-weight:600">+ ใช้ชื่อ “'+esc(q)+'”</div>'
+      +'<div style="font-size:11px;color:var(--muted)">สินค้าที่ไม่เคยจัดโปรมาก่อน</div></div>';
+  if(!h) h='<div style="padding:10px 11px;font-size:12.5px;color:var(--muted)">พิมพ์ชื่อสินค้าเพื่อค้นหา หรือใส่ชื่อใหม่</div>';
+  $('pl_plist').innerHTML=h;
+  $('pl_plist').querySelectorAll('.pl-p').forEach(e=>e.onclick=()=>plOpenForm(e.dataset.n, rows.find(x=>x.name===e.dataset.n)||null));
+  $('pl_form').style.display='none';
+}
+
+function plOpenForm(name, hist){
+  PL_FORM={ name, mode:(hist&&hist.mode)||1, hist };
+  $('pl_fnm').textContent=name;
+  $('pl_flast').innerHTML = hist && hist.price!=null
+    ? ('รอบล่าสุด '+esc(PL_MODE[hist.mode]||'')+' '+(hist.pcs>1?(hist.pcs+' ชิ้น '):'')+plF0(hist.price)+' บาท เมื่อ '+esc(hist.last_used||'')
+       +' — <b>โปรแต่ละรอบราคาไม่เท่ากัน ต้องใส่ราคาของรอบนี้เอง</b>')
+    : 'สินค้าใหม่ ไม่มีประวัติราคา';
+  $('pl_fsame').style.display = (hist && hist.price!=null) ? '' : 'none';
+  $('pl_fsame').onclick=()=>{ $('pl_fpc').value=hist.pcs||1; $('pl_fpr').value=hist.price; plSetMode(hist.pcs>2?3:(hist.pcs||1)); };
+  $('pl_fpc').value=1; $('pl_fpr').value=''; $('pl_ftg').value='';
+  plSetMode(1);
+  $('pl_ferr').style.display='none';
+  $('pl_form').style.display='';
+  $('pl_fpr').focus();
+}
+function plSetMode(m){
+  PL_FORM.mode=Number(m)||1;
+  document.querySelectorAll('.pl-m').forEach(b=>b.classList.toggle('btn-pri', Number(b.dataset.m)===PL_FORM.mode));
+  $('pl_fpc').value=PL_FORM.mode;
+}
+function plAddItem(){
+  const pr=plN($('pl_fpr').value), pc=plN($('pl_fpc').value)||PL_FORM.mode, tg=plN($('pl_ftg').value)||0;
+  const err=$('pl_ferr');
+  if(pr==null || pr<=0){ err.textContent='ต้องใส่ราคาของรอบนี้ — โปรแต่ละรอบราคาไม่เท่ากัน ระบบไม่เติมให้'; err.style.display=''; return; }
+  if(!tg){ err.textContent='ต้องใส่เป้าของผลัดนี้'; err.style.display=''; return; }
+  PLAN_ITEMS.push({ id:null, name:PL_FORM.name, mode:PL_FORM.mode, pcs:pc, price:pr, unit:PL_UNIT[PL_FORM.mode], target_qty:tg });
+  $('pl_pick').style.display='none';
+  plItems(); plCalc();
+}
+
+async function plSave(){
+  const b=$('pl_save'); if(b.disabled) return; b.disabled=true; const t=b.textContent; b.textContent='กำลังบันทึก…';
+  const items=[];
+  (PLAN.basics||[]).forEach(x=>{
+    const q=plN(PLAN_BASIC[x.key]);
+    if(q!=null) items.push({ kind:'basic', basic_key:x.key, name:x.name, unit:x.unit, target_qty:q });
+  });
+  PLAN_ITEMS.forEach(x=> items.push({ kind:'focus', name:x.name, mode:x.mode, pcs:x.pcs, price:x.price, unit:x.unit, target_qty:x.target_qty }));
+  try{
+    const r=await window.HR.planSave(EMP.emp_id, {
+      plan_date: PLAN.plan_for, shift_id: PLAN.shift_id, branch_id: PLAN.branch_id,
+      tgt_product: plN($('pl_tp').value), tgt_card: plN($('pl_tc').value),
+      tgt_customers: plN($('pl_tu').value), grow_pct: plN($('pl_gw').value), items,
+    });
+    if(r.ok){ $('pl_saved').textContent='บันทึกแล้ว '+new Date().toTimeString().slice(0,5); await loadPlan(); }
+    else { alert(r.error||'บันทึกไม่สำเร็จ'); b.disabled=false; b.textContent=t; }
+  }catch(e){ alert(String(e.message||e)); b.disabled=false; b.textContent=t; }
+}
+
+// ---------- ฟอร์มปิดผลัด ----------
+function clCalc(){
+  const cur=PLAN.current;
+  const sp=plN($('cl_sp').value), sc=plN($('cl_sc').value), cu=plN($('cl_cu').value);
+  $('cl_ph').textContent = (sp!=null&&cu)?('ต่อหัว '+plF2(sp/cu)):'ต่อหัว —';
+  // ด่านกันพิมพ์ผิด
+  let w='';
+  if(sp!=null && cur && cur.tgt_product && sp>0 && sp < cur.tgt_product/20)
+    w='ยอด '+plF2(sp)+' น้อยผิดปกติมากเทียบกับเป้า '+plF0(cur.tgt_product)+' — คีย์ตกหลักหรือเปล่า (ตั้งใจจะพิมพ์ '+plF0(sp*1000)+' ไหม)';
+  else if(cu!=null && !Number.isInteger(cu)) w='จำนวนลูกค้าต้องเป็นจำนวนเต็ม — '+cu+' มีจุดทศนิยม ใช่ช่องต่อหัวหรือเปล่า';
+  else if(sp!=null && cu && (sp/cu)>1000) w='ลูกค้า '+plF0(cu)+' คน กับยอด '+plF2(sp)+' ได้ต่อหัว '+plF2(sp/cu)+' บาท ซึ่งสูงผิดปกติ — สลับช่องกันหรือเปล่า';
+  $('cl_warn').textContent=w; $('cl_warn').style.display= w?'':'none';
+  $('cl_go').disabled = !!w || sp==null || cu==null;
+  // เทียบเป้า
+  const tot=(sp||0)+(sc||0);
+  if(cur && cur.tgt_total && tot){
+    const pct=tot/cur.tgt_total*100, gap=tot-cur.tgt_total;
+    $('cl_prog').innerHTML = plF2(pct)+'% ของเป้ารวม · '+(gap>=0?('เกินเป้า '+plF0(gap)):('ยังขาด '+plF0(-gap)))+' บาท';
+    $('cl_prog').style.color = pct>=100?'#00582f':(pct>=60?'#b45309':'#b91c1c');
+  } else $('cl_prog').textContent='';
+  // โฟกัส
+  let fx=0;
+  document.querySelectorAll('.pl-sold').forEach(e=>{
+    const q=plN(e.value)||0, pr=Number(e.dataset.price)||0, b=q*pr; fx+=b;
+    const cell=document.querySelector('.pl-sb[data-for="'+e.dataset.id+'"]');
+    if(cell) cell.textContent = q?(plF0(b)+' ฿'):'—';
+  });
+  document.querySelectorAll('.pl-bb').forEach(e=>{ fx += plN(e.value)||0; });
+  const box=$('cl_fx');
+  if(box){
+    let t='ยอดโฟกัสรวม '+plF0(fx)+' บาท';
+    if(cur && cur.grow_baht){
+      const gap=fx-cur.grow_baht;
+      t += ' จากเป้าเติบโต '+plF0(cur.grow_baht)+' บาท · '
+        + (gap>=0?('<b style="color:#00582f">ถึงเป้าแล้ว</b>'):('<b style="color:#b91c1c">ยังขาด '+plF0(-gap)+' บาท</b>'));
+    }
+    if(sp!=null && fx>sp+0.5) t += '<br><b style="color:#b91c1c">ยอดโฟกัสมากกว่ายอดขายสินค้าทั้งผลัด — เป็นไปไม่ได้ ตรวจอีกที</b>';
+    box.innerHTML=t;
+    if(sp!=null && fx>sp+0.5) $('cl_go').disabled=true;
+  }
+}
+
+async function clSave(){
+  const b=$('cl_go'); if(b.disabled) return; b.disabled=true; const t=b.textContent; b.textContent='กำลังบันทึก…';
+  const items=[];
+  document.querySelectorAll('.pl-sold').forEach(e=>items.push({ id:Number(e.dataset.id), sold_qty:plN(e.value) }));
+  document.querySelectorAll('.pl-bq').forEach(e=>{
+    const bb=document.querySelector('.pl-bb[data-id="'+e.dataset.id+'"]');
+    items.push({ id:Number(e.dataset.id), sold_qty:plN(e.value), sold_baht: bb?plN(bb.value):null });
+  });
+  try{
+    const r=await window.HR.planClose(EMP.emp_id, {
+      plan_id: PLAN.current.id,
+      sales_product: plN($('cl_sp').value), sales_card: plN($('cl_sc').value),
+      customers: plN($('cl_cu').value),
+      allcafe_cups: (function(){ const e=document.querySelector('.pl-bq[data-key="allcafe"]'); return e?plN(e.value):null; })(),
+      allcafe_baht: (function(){ const e=document.querySelector('.pl-bb[data-key="allcafe"]'); return e?plN(e.value):null; })(),
+      delivery_bills: plN($('cl_dvc').value), delivery_baht: plN($('cl_dvb').value),
+      truewallet_baht: plN($('cl_twb').value),
+      items,
+    });
+    if(r.ok){
+      $('cl_msg').innerHTML='บันทึกแล้ว'+(r.sales_saved?' · ส่งเข้าตารางยอดขายของสำนักงานแล้ว':'<b style="color:#b45309"> · แต่ยังไม่เข้าตารางยอดขาย — แจ้งสำนักงาน</b>');
+      await loadPlan();
+    } else { alert(r.error||'บันทึกไม่สำเร็จ'); b.disabled=false; b.textContent=t; }
+  }catch(e){ alert(String(e.message||e)); b.disabled=false; b.textContent=t; }
+}
+
 </script>
 </body>
 </html>
