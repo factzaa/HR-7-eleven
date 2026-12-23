@@ -1032,6 +1032,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   <button class="tab" id="tab_score"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg></span>คะแนนวินัย</button>
   <button class="tab" id="tab_terminate"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></span>พิจารณาเลิกจ้าง</button>
   <button class="tab" id="tab_exit"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M17 8l4 4-4 4"/><path d="M21 12H10"/></svg></span>พ้นสภาพ/ลาออก</button>
+  <button class="tab" id="tab_loan"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/></svg></span>ยืม/คืนข้ามสาขา</button>
   <button class="tab" id="tab_advance"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.4"/></svg></span>เบิกเงินล่วงหน้า</button>
   <button class="tab" id="tab_payroll"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M16 14h2"/></svg></span>เงินเดือน</button>
   <button class="tab" id="tab_shirt"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M8 3l4 2 4-2 5 3-2.5 4L17 9v11H7V9l-1.5 1L3 6z"/></svg></span>เบิกซื้อเสื้อ</button>
@@ -1763,6 +1764,22 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
 </div>
 
 <!-- พ้นสภาพ/ลาออก — เฟส 1 สายลาออกเอง (ไม่เกี่ยวกับ "พิจารณาเลิกจ้าง" ซึ่งเป็นคนละเรื่อง) -->
+<!-- ยืม/คืนสินค้าข้ามสาขา — ของค้างทุกสาขาในหน้าเดียว (เฟส 1) -->
+<div id="view_loan" class="container" style="display:none">
+  <div id="ln_notinstalled" style="display:none;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:12px 14px;margin:0 4px 14px;font-size:13.5px;color:#7c2d12">
+    ยังไม่ได้ติดตั้งระบบยืมของ — รันไฟล์ <code>supabase/branch_loans.sql</code> ใน Supabase → SQL Editor ก่อน
+  </div>
+  <div id="ln_stat" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:9px;margin:0 4px 14px"></div>
+  <div style="display:flex;gap:7px;flex-wrap:wrap;margin:0 4px 12px">
+    <button class="btn btn-sec btn-sm ln-f on" data-w="open">ค้างอยู่</button>
+    <button class="btn btn-sec btn-sm ln-f" data-w="returned">คืนแล้ว</button>
+    <button class="btn btn-sec btn-sm ln-f" data-w="written_off">ตัดจบ</button>
+    <button class="btn btn-sec btn-sm ln-f" data-w="all">ทั้งหมด</button>
+    <button class="btn btn-sec btn-sm" id="ln_reload" style="margin-left:auto">รีเฟรช</button>
+  </div>
+  <div id="ln_list" style="margin:0 4px"></div>
+</div>
+
 <div id="view_exit" class="container" style="display:none">
   <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-left:5px solid #2563eb;border-radius:12px;padding:12px 14px;margin:0 4px 14px;font-size:13.5px;color:#1e3a8a;line-height:1.65">
     <b>หน้านี้ใช้ตอน "การพ้นสภาพเกิดขึ้นแล้ว" — คนละเรื่องกับหน้าพิจารณาเลิกจ้าง</b><br>
@@ -4722,7 +4739,7 @@ function authBody(){ return MGR_MODE ? { mgr_emp: MGR_EMP, mgr_pin: MGR_PIN } : 
 // ★ 8 พ.ย. 69 — เปิดเมนู "สรุปรายบุคคล" (empsum) ให้ ผจก. — ดูอย่างเดียว เห็นเฉพาะพนักงานสาขาตัวเอง
 //   เซิร์ฟเวอร์กรองสาขาให้เอง (hrEmpCards/hrEmpSummary) ไม่ได้พึ่งการซ่อนฝั่งหน้าเว็บอย่างเดียว
 //   ปุ่มที่เขียนข้อมูล (บวกคะแนน · ให้นิดาแนะนำคะแนน · ช่องบันทึกของ HR) ถูกซ่อน · พิมพ์เอกสาร/ออกบัตรยังใช้ได้
-const MGR_TABS = ['ojt','shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','subreport','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','exit','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
+const MGR_TABS = ['loan','ojt','shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','subreport','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','exit','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
 let DATA = { headers:[], rows:[], branches:[], shifts:[] };
 let editing = null;
 let photoState = { url:'', newBase64:'' };
@@ -16353,7 +16370,7 @@ async function loadMdailyDash(){
     +'</div>';
 }
 
-const ALL_TABS = ['ojt','shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','exit','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','subreport','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
+const ALL_TABS = ['ojt','shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','exit','loan','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','subreport','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
 // ============================================================
 // ★ 26 พ.ย. 69 — หน้าที่ตามตำแหน่ง (Job Description) · เส้นเวลาในกะ
 //   เนื้อหาอยู่ในฐานข้อมูลล้วน ๆ (ตาราง job_desc) ไม่ฝังในโค้ด
@@ -17481,6 +17498,7 @@ showTab = function(name){
   else if(name==='score') loadScore();
   else if(name==='terminate') loadTerm();
   else if(name==='exit') loadExit();
+  else if(name==='loan') loadLoanBoard();
   else if(name==='advance') loadAdvance();
   else if(name==='payroll') enterPayroll();
   else if(name==='shirt') loadShirt();
@@ -20089,7 +20107,7 @@ async function stkUploadGo(){
 const NAV_GROUPS=[
   { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>', label:'ภาพรวม',     tabs:['dashboard','mgrdash','board','analytics','salesDash','goals','auditDash','stock'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M4 19c0-2.8 2.2-5 5-5s5 2.2 5 5"/><path d="M16 6.5a3 3 0 0 1 0 5.8"/><path d="M20 19c0-2.2-1.3-4-3.2-4.7"/></svg>', label:'พนักงาน',    tabs:['employees','empsum','ojt','probation','mgreval','recruit','exit'] },
-  { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 13l2 2 4-4"/></svg>', label:'งาน & ตรวจ', tabs:['mgrtasks','mgrdailyrev','handover','subreport','taskset','special','qa','shelf','exams','lineFeed'] },
+  { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 13l2 2 4-4"/></svg>', label:'งาน & ตรวจ', tabs:['mgrtasks','mgrdailyrev','handover','subreport','taskset','special','loan','qa','shelf','exams','lineFeed'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>', label:'เวลา/ลา/กะ', tabs:['report','attnedit','shiftexit','schedule','leaves'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>', label:'วินัย',       tabs:['discipline','score','terminate'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M16 14h2"/></svg>', label:'การเงิน',    tabs:['advance','payroll','shirt'], links:[{icon:'<svg class="tic" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>', label:'ตรวจวันทำงาน (ผจก.)', href:'../payroll-review/'}] },
@@ -30499,6 +30517,139 @@ async function shConfigOpen(){
   };
 }
 $('sh_cfgbtn') && ($('sh_cfgbtn').onclick=shConfigOpen);
+// ============================================================
+// ยืม/คืนสินค้าข้ามสาขา — มุมสำนักงาน                   ★ 23 ธ.ค. 69
+//   ดูของค้างทุกสาขาในตารางเดียว · กดทวง · ตัดจบใบที่ของหาย
+//   ผจก. เปิดแท็บนี้ได้เหมือนกัน แต่ฝั่งเซิร์ฟเวอร์กรองให้เห็นเฉพาะ
+//   ใบที่สาขาตัวเองเกี่ยวข้อง และซ่อนปุ่มทวง/ตัดจบ (is_hq=false)
+// ============================================================
+let LNB = { which:'open', data:null };
+
+async function loadLoanBoard(){
+  $('ln_list').innerHTML = '<div class="muted" style="padding:22px;text-align:center">กำลังโหลด…</div>';
+  const r = await post({ action:'hr_loan_board', ...authBody(), which:LNB.which });
+  if(r && r.installed===false){
+    $('ln_notinstalled').style.display='';
+    $('ln_list').innerHTML=''; $('ln_stat').innerHTML=''; return;
+  }
+  $('ln_notinstalled').style.display='none';
+  if(!r || !r.ok){
+    $('ln_stat').innerHTML='';
+    $('ln_list').innerHTML='<div class="muted" style="padding:22px;text-align:center">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>';
+    return;
+  }
+  LNB.data = r;
+  const box=(v,l,c)=>'<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 13px">'
+    +'<div style="font-size:21px;font-weight:800;font-variant-numeric:tabular-nums'+(c?(';color:'+c):'')+'">'+v+'</div>'
+    +'<div style="font-size:12px;color:var(--muted)">'+l+'</div></div>';
+  const st=r.stat;
+  $('ln_stat').innerHTML = box(st.open,'ใบค้างคืน')
+    + box(st.overdue,'เกินกำหนด', st.overdue?'#b91c1c':'')
+    + box(st.waiting_ack,'รอสาขารับทราบ', st.waiting_ack?'#b45309':'')
+    + box(st.waiting_confirm,'รอยืนยันรับคืน', st.waiting_confirm?'#b45309':'')
+    + box('฿'+Number(st.value||0).toLocaleString(),'มูลค่าที่ค้าง')
+    + box(st.oldest_days+' วัน','ค้างนานสุด')
+    + box(st.cctv_gone,'กล้องเลยอายุแล้ว', st.cctv_gone?'#b91c1c':'');
+  lnRender();
+}
+
+function lnBadge(x){
+  const P=(t,bg,bd,c)=>'<span class="pill" style="background:'+bg+';border-color:'+bd+';color:'+c+'">'+t+'</span>';
+  if(x.status==='pending_ack')  return P('รอรับทราบ','#fff7ed','#fed7aa','#b45309');
+  if(x.status==='return_sent')  return P('รอยืนยันรับคืน','#fff7ed','#fed7aa','#b45309');
+  if(x.status==='returned')     return P('คืนครบ','#e7f3ec','#b9ddc8','#00582f');
+  if(x.status==='cancelled')    return '<span class="pill">ยกเลิก</span>';
+  if(x.status==='written_off')  return P('ตัดจบ','#fef2f2','#fecaca','#b91c1c');
+  if(x.overdue)                 return P('เกิน '+x.late_days+' วัน','#fef2f2','#fecaca','#b91c1c');
+  return P('ค้างคืน','#eff6ff','#bfdbfe','#1d4ed8');
+}
+
+function lnRender(){
+  const r=LNB.data; if(!r) return;
+  if(!r.rows.length){ $('ln_list').innerHTML='<div class="muted" style="padding:26px;text-align:center">ไม่มีรายการในหมวดนี้</div>'; return; }
+  const TD='padding:10px 11px;border-bottom:1px solid var(--line);vertical-align:top';
+  const NOW='white-space:nowrap;font-variant-numeric:tabular-nums';
+  $('ln_list').innerHTML =
+    '<div style="overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:14px">'
+    +'<table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:980px"><thead><tr>'
+    + ['ใบ','รายการ','เจ้าของ → ผู้ยืม','ค้าง','ส่งมอบเมื่อ','ผู้มารับของ','กำหนดคืน','สถานะ',''].map(h=>
+        '<th style="text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:9px 11px;background:#fafbfa;border-bottom:1px solid var(--line);white-space:nowrap">'+h+'</th>').join('')
+    +'</tr></thead><tbody>'
+    + r.rows.map(x=>{
+        const cc=x.cctv_lend;
+        return '<tr>'
+        +'<td style="'+TD+';'+NOW+'">'+esc(x.loan_no)+'</td>'
+        +'<td style="'+TD+'"><b>'+esc(x.item_name)+'</b>'
+          +'<div class="muted" style="font-size:12px">'+esc(x.kind_label)
+          +(x.unit_value?(' · ฿'+Number(x.unit_value).toLocaleString()+'/'+esc(x.unit||'หน่วย')):'')+'</div></td>'
+        +'<td style="'+TD+'">'+esc(x.owner_name)+' → '+esc(x.borrower_name)
+          +'<div class="muted" style="font-size:12px">ผู้ให้ยืม '+esc(x.lent_by_name||'—')+'</div></td>'
+        +'<td style="'+TD+';'+NOW+'">'+x.remain+' '+esc(x.unit||'')
+          +(x.ret_qty?('<div class="muted" style="font-size:12px">คืนแล้ว '+x.ret_qty+'/'+x.qty+'</div>')
+                     :('<div class="muted" style="font-size:12px">จาก '+x.qty+'</div>'))+'</td>'
+        +'<td style="'+TD+';'+NOW+'">'+beDate(x.lent_date)+' · '+esc(x.lent_time)
+          +(cc?('<div style="font-size:12px;color:'+(cc.expired?'#b91c1c':'var(--muted)')+'">'
+                +(cc.expired?('กล้องเลยอายุแล้ว ('+cc.age_days+' วัน)')
+                            :('กล้อง '+esc(cc.branch)+' '+esc(cc.from)+'–'+esc(cc.to)))+'</div>'):'')+'</td>'
+        +'<td style="'+TD+'">'+esc(x.taken_by_name||'—')
+          +(x.taken_outsider?'<div class="muted" style="font-size:12px">คนนอก/ไม่ใช่พนักงาน</div>':'')+'</td>'
+        +'<td style="'+TD+';'+NOW+'">'+(x.due_date?beDate(x.due_date):'<span class="muted">ไม่กำหนด</span>')+'</td>'
+        +'<td style="'+TD+'">'+lnBadge(x)
+          +(x.pinged&&x.pinged.length?('<div class="muted" style="font-size:12px">ทวงแล้วด่าน '+x.pinged.join(', ')+' วัน</div>'):'')
+          +(x.closed_reason?('<div class="muted" style="font-size:12px">'+esc(x.closed_reason)+'</div>'):'')+'</td>'
+        +'<td style="'+TD+';white-space:nowrap">'
+          +(r.is_hq && ['pending_ack','borrowed','return_sent'].indexOf(x.status)>=0
+            ? '<button class="btn btn-sec ln-ping" data-id="'+x.id+'" style="padding:6px 11px;font-size:12.5px">ทวง</button> '
+              +'<button class="btn btn-sec ln-wo" data-id="'+x.id+'" style="padding:6px 11px;font-size:12.5px;color:#b91c1c;border-color:#f1bcbe">ตัดจบ</button>'
+            : '')+'</td></tr>';
+      }).join('')
+    +'</tbody></table></div>';
+  $('ln_list').querySelectorAll('.ln-ping').forEach(b=>{ b.onclick=()=>lnPing(Number(b.dataset.id)); });
+  $('ln_list').querySelectorAll('.ln-wo').forEach(b=>{ b.onclick=()=>lnWriteOff(Number(b.dataset.id)); });
+}
+
+// ทวง: เซิร์ฟเวอร์ร่างข้อความไทยให้ + บันทึกว่าทวงด่านไหนแล้ว (กันทวงซ้ำ)
+async function lnPing(id){
+  const r = await post({ action:'hr_loan_ping', ...authBody(), data:{ id } });
+  if(!r || !r.ok){ toast('err',(r&&r.error)||'ทวงไม่สำเร็จ'); return; }
+  openModal('ทวงคืนของ',
+     '<div class="muted" style="font-size:12.5px;margin-bottom:9px">'
+    +(r.already?'ด่านนี้เคยทวงไปแล้ว — ข้อความยังคัดลอกไปส่งซ้ำได้'
+               :'บันทึกการทวงแล้ว · คัดลอกไปวางในกลุ่ม LINE ของสาขา')+'</div>'
+    +'<textarea id="ln_ptxt" rows="10" style="width:100%;font:inherit;font-size:13.5px;line-height:1.7;border:1.5px solid var(--line);border-radius:11px;padding:11px;box-sizing:border-box">'+esc(r.text)+'</textarea>'
+    +'<button class="btn btn-pri" id="ln_pcopy" style="width:100%;margin-top:9px">คัดลอกข้อความ</button>');
+  $('ln_pcopy').onclick = async ()=>{
+    try{ await navigator.clipboard.writeText(r.text); toast('ok','คัดลอกแล้ว'); }
+    catch(e){ const t=$('ln_ptxt'); t.focus(); t.select(); toast('err','คัดลอกอัตโนมัติไม่ได้ — กด Ctrl+C'); }
+  };
+  loadLoanBoard();
+}
+
+// ตัดจบ: ปิดใบทั้งที่ของยังไม่กลับ (ของหาย / ตกลงกันแล้วว่าไม่ต้องคืน)
+function lnWriteOff(id){
+  openModal('ตัดจบใบยืม',
+     '<div class="muted" style="font-size:12.5px;margin-bottom:11px">ใช้เมื่อของหาย หรือตกลงกันแล้วว่าไม่ต้องคืน · ใบจะปิด แต่ยังอยู่ในประวัติตลอดไป</div>'
+    +'<textarea id="ln_wr" rows="3" placeholder="เหตุผล (ต้องกรอก)" style="width:100%;font:inherit;font-size:14px;border:1.5px solid var(--line);border-radius:11px;padding:11px;box-sizing:border-box"></textarea>'
+    +'<button class="btn btn-pri" id="ln_wgo" style="width:100%;margin-top:10px;background:#b91c1c">ยืนยันตัดจบ</button>');
+  $('ln_wgo').onclick = async ()=>{
+    const reason=$('ln_wr').value.trim();
+    if(!reason){ toast('err','ต้องบอกเหตุผล'); return; }
+    const r = await post({ action:'hr_loan_writeoff', ...authBody(), data:{ id, reason } });
+    if(r && r.ok){ closeModal(); toast('ok','ตัดจบแล้ว'); loadLoanBoard(); }
+    else toast('err',(r&&r.error)||'ไม่สำเร็จ');
+  };
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{
+  document.querySelectorAll('.ln-f').forEach(b=>{
+    b.onclick = ()=>{
+      document.querySelectorAll('.ln-f').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on'); LNB.which=b.dataset.w; loadLoanBoard();
+    };
+  });
+  const rl=$('ln_reload'); if(rl) rl.onclick=loadLoanBoard;
+});
+
 </script>
 
 </body>
