@@ -29,6 +29,28 @@
   .tic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:22px}
   .tlabel{font-size:14.5px;font-weight:600;text-align:left;line-height:1.25}
   .menu{display:flex;flex-direction:column;gap:8px;padding:0 14px 0;margin-top:-14px}
+  /* ★ 23 ธ.ค. 69 — หน้าแรกแบบใหม่: แบนเนอร์เต็มกว้าง 2 ใบ + แบนเนอร์ช่องคู่แบ่งหมวด
+     ของเดิมเรียงแบนเนอร์เต็มกว้าง 14 อัน เห็นทีละ 2 อันครึ่ง ต้องเลื่อน 6-7 หน้าจอ
+     และโหลดไฟล์ .png รวม ~13 MB ทุกครั้งที่เปิดแอป
+     ใหม่: ใช้ไฟล์ย่อ .jpg กว้าง 424px (2 เท่าของที่แสดงจริง คมบนจอ retina) รวมทั้งชุด ~0.4 MB */
+  .bt{display:block;width:100%;border:0;padding:0;background:none;cursor:pointer;border-radius:15px;
+    overflow:hidden;box-shadow:0 2px 7px rgba(20,40,30,.13);transition:transform .12s, box-shadow .12s;line-height:0}
+  .bt:active{transform:scale(.985);box-shadow:0 1px 3px rgba(20,40,30,.12)}
+  .bt img{width:100%;height:auto;display:block}
+  .bt-hero{border-radius:17px;margin-bottom:1px}
+  .sct{font-size:12px;font-weight:700;color:#6b7280;letter-spacing:.03em;margin:16px 4px 2px;
+    display:flex;align-items:center;gap:9px}
+  .sct::after{content:'';flex:1;height:1px;background:#e5e7eb}
+  .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;align-items:start}
+  .mtile{display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid #eceef1;border-radius:15px;
+    padding:13px 12px;text-decoration:none;color:var(--ink);cursor:pointer;position:relative;min-height:98px;
+    text-align:left;font:inherit;box-shadow:0 1px 3px rgba(16,24,40,.04);transition:transform .12s}
+  .mtile:active{transform:scale(.98)}
+  .mti{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none}
+  .mtn{font-size:13.5px;font-weight:600;line-height:1.3}
+  .mts{font-size:11.5px;color:#6b7280;line-height:1.35;margin-top:-5px}
+  .ci-g{background:#e9f7ee;color:#15803d} .ci-o{background:#fff3e6;color:#c2410c}
+  .ci-p{background:#f5f3ff;color:#6d28d9}
   /* ★ 23 ธ.ค. 69 — หน้าแรกแบบใหม่: ฮีโร่ 2 ใบ + ช่องคู่แบ่งหมวด
      ของเดิมเป็นแบนเนอร์รูปเต็มจอ 14 อัน สูงอันละ ~265px เห็นทีละ 2 อันครึ่ง
      ต้องเลื่อน 6-7 หน้าจอกว่าจะครบ และโหลดรูปรวม ~13 MB ทุกครั้งที่เปิดแอป
@@ -105,89 +127,49 @@
     </div>
 
     <div class="menu">
-      <!-- ★ สองอันนี้ใช้ทุกกะ จึงใหญ่และอยู่บนสุดเสมอ · ใช้แบนเนอร์เดิมเป็นพื้นหลัง -->
-      <a class="hcard c1" href="./employee/">
-        <span class="hci"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-        <span class="hct"><b>ลงเวลาเข้า-ออกงาน</b><i>สแกนใบหน้า + GPS ในเขตสาขา</i></span>
-        <span style="font-size:24px;opacity:.8">›</span>
-      </a>
-      <a class="hcard c2" href="./handover/">
-        <span class="hci"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9z"/><path d="M15 5h3v15H6V5h3"/><path d="M9 13l2 2 4-4"/></svg></span>
-        <span class="hct"><b>ตรวจรับ-ส่งผลัด</b><i>งานในกะ · ส่งผลัด · รับสินค้าจากคลัง</i></span>
-        <span style="font-size:24px;opacity:.8">›</span>
-      </a>
+      <!-- ★ 23 ธ.ค. 69 — หน้าแรกใช้แบนเนอร์ย่อ (banners/*.jpg กว้าง 424px ≈ 2 เท่าของที่แสดง)
+           ไฟล์เต็ม .png ยังอยู่ครบ ใช้ที่อื่นได้ แต่หน้าแรกไม่โหลดแล้ว — เดิมโหลดรวม ~13 MB เหลือ ~0.4 MB -->
+      <a class="bt bt-hero" href="./employee/"><img src="banners/checkin.jpg?v=1" alt="ลงเวลาเข้า-ออกงาน" width="424" height="180"></a>
+      <a class="bt bt-hero" href="./handover/"><img src="banners/handover.jpg?v=1" alt="ตรวจรับ-ส่งผลัด" width="424" height="193"></a>
       <div class="sct">งานในร้าน</div>
       <div class="tgrid">
-        <a class="mtile" href="./shelf/">
-          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h20M2 16h20"/><rect x="4.5" y="4" width="4" height="4" rx=".6"/><rect x="11" y="3" width="5" height="5" rx=".6"/><rect x="5.5" y="12" width="5" height="4" rx=".6"/><rect x="13" y="11" width="5" height="5" rx=".6"/></svg></span>
-          <span class="mtn">ดูแลเชลฟ์</span>
-          <span class="mts">เช็กลิสต์ประจำเดือน</span>
-        </a>
-        <a class="mtile" href="./qssi/">
-          <span class="mti ci-b"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg></span>
-          <span class="mtn">เตรียมตรวจ QSSI</span>
-          <span class="mts">เช็กลิสต์ก่อนผู้ตรวจมา</span>
-        </a>
-        <a class="mtile" href="./sca/">
-          <span class="mti ci-r"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
-          <span class="mtn">เตรียมตรวจ SCA</span>
-          <span class="mts">ผู้ตรวจดูอะไร เตรียมยังไง</span>
-        </a>
+        <a class="bt" href="./shelf/"><img src="banners/shelf-new.jpg?v=1" alt="ดูแลเชลฟ์ประจำเดือน" loading="lazy" width="424" height="245"></a>
+        <a class="bt" href="./qa/"><img src="banners/qa-new.jpg?v=1" alt="QA สินค้า" loading="lazy" width="424" height="245"></a>
+        <a class="bt" href="./qssi/"><img src="banners/qssi-new.jpg?v=1" alt="เตรียมตรวจ QSSi" loading="lazy" width="424" height="245"></a>
+        <a class="bt" href="./sca/"><img src="banners/sca-new.jpg?v=1" alt="เตรียมตรวจ SCA" loading="lazy" width="424" height="245"></a>
       </div>
       <div class="sct">เรื่องของฉัน</div>
       <div class="tgrid">
-        <button class="mtile" id="leaveBtn" type="button">
-          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
-          <span class="mtn">ยื่นคำขอลา</span>
-          <span class="mts">ดูสถานะใบลาของตัวเอง</span>
-        </button>
-        <!-- ปุ่มเบิกเงินล่วงหน้า — โผล่เฉพาะวันที่ 10–12 ของเดือน (สคริปต์สั่ง display:flex) -->
+        <button class="bt" id="leaveBtn" type="button"><img src="banners/leave-new.jpg?v=1" alt="ยื่นคำขอลางาน" loading="lazy" width="424" height="245"></button>
+        <button class="bt" id="shirtBtn" type="button"><img src="banners/shirt.jpg?v=1" alt="เบิกซื้อเสื้อพนักงาน" loading="lazy" width="424" height="245"></button>
+        <a class="bt" href="./staff/"><img src="banners/profile-new.jpg?v=1" alt="กรอกข้อมูล/เอกสาร" loading="lazy" width="424" height="245"></a>
+        <!-- เบิกเงินล่วงหน้า — โผล่เฉพาะวันที่ 10–12 ของเดือน (สคริปต์สั่ง display:flex) -->
         <button class="mtile" id="advBtn" type="button" style="display:none">
           <span class="mti ci-o"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span>
           <span class="mtn">เบิกเงินล่วงหน้า</span>
           <span class="mts" id="advBtnSub">ดูวงเงินคงเหลือ</span>
         </button>
-        <button class="mtile" id="shirtBtn" type="button">
-          <span class="mti ci-b"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 2 4-2 5 3-2.5 4H18v11H6V10H3.5L1 6z"/></svg></span>
-          <span class="mtn">เบิกซื้อเสื้อ</span>
-          <span class="mts">เสื้อพนักงาน / Delivery</span>
-        </button>
-        <a class="mtile" href="./staff/">
-          <span class="mti ci-y"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
-          <span class="mtn">ข้อมูล/เอกสาร</span>
-          <span class="mts">กรอกประวัติ แนบเอกสาร</span>
-        </a>
       </div>
       <div class="sct">เรียนรู้</div>
       <div class="tgrid">
-        <a class="mtile" href="./rules/">
-          <span class="mti ci-y"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/></svg></span>
-          <span class="mtn">ระเบียบการทำงาน</span>
-          <span class="mts">อ่านแล้วกดรับทราบ</span>
-        </a>
+        <a class="bt" href="./rules/"><img src="banners/rules-new.jpg?v=1" alt="ระเบียบการทำงาน" loading="lazy" width="424" height="245"></a>
+      </div>
+      <div class="tgrid" style="margin-top:9px">
         <a class="mtile" href="./listen/">
           <span class="mti ci-p"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.5" y="13" width="4" height="7" rx="2"/><rect x="17.5" y="13" width="4" height="7" rx="2"/></svg></span>
           <span class="mtn">ฟังก่อนเริ่มงาน</span>
           <span class="mts">เสียงปฐมนิเทศ 7 ตอน</span>
         </a>
         <a class="mtile" href="./manual/">
-          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.8-4.5-2-8-2v15c3.5 0 6 .4 8 2 2-1.6 4.5-2 8-2V4c-3.5 0-6 .2-8 2z"/><path d="M12 6v15"/></svg></span>
+          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.8-4.5-2-8-2v15c3.5 0 6 .4 8 2 2-1.6 4.5-2 8-2V4c-3.5 0-6 .2-8 2z"/><path d="M12 6v21"/></svg></span>
           <span class="mtn">คู่มือการใช้งาน</span>
           <span class="mts">วิธีใช้ระบบทุกเมนู</span>
         </a>
       </div>
       <div class="sct">สำหรับหัวหน้าและสำนักงาน</div>
       <div class="tgrid">
-        <a class="mtile" href="./mgr/">
-          <span class="mti ci-g"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16.5 5.2a3.4 3.4 0 0 1 0 6.6M17.5 14.3A6.5 6.5 0 0 1 21.5 20"/></svg></span>
-          <span class="mtn">งานผู้จัดการ</span>
-          <span class="mts">ทีม · สาขา · ผลงาน</span>
-        </a>
-        <a class="mtile" href="./hr/">
-          <span class="mti ci-y"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M15 9h3a2 2 0 0 1 2 2v10"/><path d="M8 7h3M8 11h3M8 15h3M2 21h20"/></svg></span>
-          <span class="mtn">ฝ่ายบุคคล</span>
-          <span class="mts">สำนักงาน</span>
-        </a>
+        <a class="bt" href="./mgr/"><img src="banners/manager.jpg?v=1" alt="งานผู้จัดการ" loading="lazy" width="424" height="245"></a>
+        <a class="bt" href="./hr/"><img src="banners/hr.jpg?v=1" alt="ฝ่ายบุคคล" loading="lazy" width="424" height="245"></a>
       </div>
       <div class="sct">อื่น ๆ</div>
       <div class="tgrid">
