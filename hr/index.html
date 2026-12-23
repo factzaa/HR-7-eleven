@@ -6728,9 +6728,21 @@ function openDiscAction(empId){
   const x=(DISC.employees||[]).find(v=>String(v.emp_id)===String(empId)); if(!x) return;
   const suggest = x.action_needed && DACT_LABEL[x.action_needed] ? x.action_needed : 'verbal';
   const DA_PHOTOS=[];
+  // ★ 23 ธ.ค. 69 — หัวการ์ดเคยโชว์ตัวเลข "ทั้งรอบ" หลังหักผ่อนผัน (เช่น สาย 1 ครั้ง 3 นาที)
+  //   ซึ่งไม่ใช่ชุดเหตุที่ระบบใช้ตัดสินขั้นวินัย (ที่ร่างไว้ด้านล่างเป็น 4 ครั้ง) อ่านแล้วขัดกันเอง
+  //   ตอนนี้โชว์ "เหตุที่เข้าเกณฑ์" เป็นหลัก พร้อมนาทีสายจริง และต่อท้ายด้วยยอดรอบปัจจุบัน
+  const _dqRaw = x.roll_late_min_raw!=null ? x.roll_late_min_raw : (x.roll_late_min!=null ? x.roll_late_min : (x.late_total||0));
+  const _dqCnt = x.roll_late_min!=null ? x.roll_late_min : (x.late_total||0);
+  const _dqUse = (x.roll_late_count!=null || x.roll_absent_count!=null);
+  const _dqHead = _dqUse
+    ? ('เหตุที่เข้าเกณฑ์: สาย '+(x.roll_late_count||0)+' ครั้ง สายจริงรวม '+_dqRaw+' นาที'
+       + (_dqCnt!==_dqRaw ? (' (นับเข้าเกณฑ์ '+_dqCnt+' นาที)') : '')
+       + ' · ขาด '+(x.roll_absent_count||0)+' วัน'
+       + (x.count_after_doc ? (' · นับเฉพาะหลัง '+beDate(x.count_after_doc)) : ''))
+    : ('สาย '+(x.late_count||0)+' ครั้ง ('+(x.late_total||0)+' นาที) · ขาด '+(x.absent||0)+' วัน');
   const html=`
     <div style="font-weight:800;font-size:16px;margin-bottom:2px">${esc(x.emp_name)} <span class="muted" style="font-size:13px;font-weight:500">· รหัส ${esc(x.emp_id)}</span></div>
-    <div class="muted" style="font-size:12.5px;margin-bottom:12px">คะแนน ${x.score!=null?x.score:'—'} · ${esc(x.band_label||'')} · สาย ${x.late_count} ครั้ง (${x.late_total} นาที) · ขาด ${x.absent} วัน</div>
+    <div class="muted" style="font-size:12.5px;margin-bottom:12px">คะแนน ${x.score!=null?x.score:'—'} · ${esc(x.band_label||'')} · ${esc(_dqHead)}${_dqUse?`<div style="font-size:11.5px;opacity:.85;margin-top:1px">รอบปัจจุบัน: สาย ${x.late_count||0} ครั้ง · ขาด ${x.absent||0} วัน</div>`:''}</div>
     ${x.action_needed?`<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:9px 11px;font-size:13px;color:#9a3412;margin-bottom:12px">ตามคะแนน ควรดำเนินการ: <b>${esc(x.action_needed_label)}</b>${x.cap_note?`<div style="font-size:12px;margin-top:5px;opacity:.9">↳ ${esc(x.cap_note)}</div>`:''}</div>`:''}
     <div id="da_draft" style="margin-bottom:12px"></div>
     <div class="field-mini" style="margin-bottom:10px"><label>ประเภทการดำเนินการ</label>
