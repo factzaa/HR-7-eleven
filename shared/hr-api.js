@@ -6351,20 +6351,26 @@
       } else if (!nDays) {
         o.level = 'early'; o.verdict = 'ยังไม่มีเป้ารายวันในไลน์ให้สอบทาน'; o.why = o.verdict;
       } else {
-        const full = span.length >= dim - 1;
-        // เทียบกับเป้าของ "ช่วงวันที่เห็น" — วันที่ขาดรายงานอยู่ในช่วงนี้ด้วย จะได้ไม่ถูกกลบ
-        o.expect = Math.round(gv * span.length / dim);
+        //   ฐานการตัดสินทั้งชุดใช้ nDays (วันที่รายงานครบ) ให้สอดคล้องกับ expect
+        //   ไม่งั้นรายงานมา 5 วันในช่วง 23 วัน จะถูกตัดสินว่า "เป้าเดือนนี้เชื่อถือได้"
+        const full = nDays >= dim - 1;
+        // ★ 24 ธ.ค. 69 — เทียบกับเป้าของ "วันที่รายงานมาจริง" ไม่ใช่ทั้งช่วง
+        //   ของเดิมหาร span.length (วันแรก→วันสุดท้าย) แต่ line รวมเฉพาะวันที่รายงานครบ
+        //   ขาดรายงานไป 1 วัน จึงถูกหักเต็ม ๆ 1 วัน แล้วตัดสินว่า "เป้าเดือนเชื่อไม่ได้"
+        //   ซึ่งลามไปทำให้ทุกวันของสาขานั้นทั้งเดือนคิด % ของเป้าไม่ได้
+        //   ความครบของรายงานเป็นคนละเรื่องกับความถูกของเป้า — แจ้งแยกกันใน miss_why
+        o.expect = Math.round(gv * nDays / dim);
         o.diff = Math.round(line - o.expect);
         o.diff_pct = _tgtPct1((line - o.expect) / o.expect * 100);
-        o.tol = _tgtTol(span.length, full);
+        o.tol = _tgtTol(nDays, full);
         const ad = Math.abs(o.diff_pct);
-        const head = 'เป้าในไลน์ ' + _tgtD(m.from) + '–' + _tgtD(m.to) + ' รวม ' + _tgtB(line) + ' บาท';
-        const vs = (o.diff < 0 ? 'ต่ำกว่า' : 'สูงกว่า') + 'เป้าที่ลงไว้ช่วงเดียวกัน ' + _tgtB(Math.abs(o.diff))
+        const head = 'เป้าในไลน์ ' + _tgtD(m.from) + '–' + _tgtD(m.to) + ' (' + nDays + ' วันที่รายงานครบ) รวม ' + _tgtB(line) + ' บาท';
+        const vs = (o.diff < 0 ? 'ต่ำกว่า' : 'สูงกว่า') + 'เป้าที่ลงไว้ของ ' + nDays + ' วันนั้น ' + _tgtB(Math.abs(o.diff))
           + ' บาท (' + (o.diff_pct >= 0 ? '+' : '') + o.diff_pct + '%)';
         // verdict = คำตัดสินล้วน ๆ ไม่ซ้ำตัวเลขที่หน้าเว็บโชว์อยู่แล้ว · why = ประโยคเต็มสำหรับที่ที่ไม่มีตัวเลขให้ดู
-        if (span.length < TGT_MIN_DAYS && !full) {
+        if (nDays < TGT_MIN_DAYS && !full) {
           o.level = 'early';
-          o.verdict = 'มีข้อมูลเพียง ' + span.length + ' วัน — ยังตัดสินไม่ได้ว่าเป้าในไลน์ตรงกับเป้าที่ลงไว้หรือไม่';
+          o.verdict = 'มีข้อมูลเพียง ' + nDays + ' วัน — ยังตัดสินไม่ได้ว่าเป้าในไลน์ตรงกับเป้าที่ลงไว้หรือไม่';
           o.why = o.verdict;
         } else if (ad <= TGT_M_OK) {
           o.level = 'ok';
