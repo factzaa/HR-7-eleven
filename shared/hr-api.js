@@ -18918,6 +18918,10 @@
           tgt_card: pl.tgt_card == null ? null : Number(pl.tgt_card),
           tgt_total: tgtTotal,
           tgt_customers: pl.tgt_customers == null ? null : Number(pl.tgt_customers),
+          // ★ 24 ธ.ค. 69 — เป้าต่อหัว ระบบคิดให้จากเป้าสินค้า ÷ เป้าลูกค้า
+          //   พนักงานไม่ได้คีย์ช่องนี้ (หน้าจอ SC ให้มาแค่เป้าสินค้ากับเป้าลูกค้า)
+          tgt_per_head: (pl.tgt_product != null && Number(pl.tgt_customers))
+            ? Math.round(Number(pl.tgt_product) / Number(pl.tgt_customers) * 100) / 100 : null,
           grow_pct: pl.grow_pct == null ? null : Number(pl.grow_pct),
           grow_baht: pl.grow_baht == null ? null : Number(pl.grow_baht),
           plan_baht: Math.round(planBaht * 100) / 100,
