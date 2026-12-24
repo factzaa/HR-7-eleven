@@ -460,6 +460,7 @@
         case 'hr_loan_writeoff':  return await hrLoanWriteOff(p);
         case 'hr_loan_get':       return await hrLoanGet(p);
         case 'hr_loan_board':     return await hrLoanBoard(p);
+        case 'hr_plan_board':     return await hrPlanBoard(p, p);
         case 'hr_loan_ping':      return await hrLoanPing(p);
         // ---- เบิกเงินล่วงหน้า ----
         case 'hr_advance_config_get': return await hrAdvanceConfigGet();
@@ -18822,6 +18823,125 @@
     }
     await logAct('ทวงคืนของข้ามสาขา', null, r.loan_no + ' · ' + r.item_name + ' · ค้าง ' + r.late_days + ' วัน', 'สำนักงาน (HR)');
     return { ok: true, text: txt, stage, already: false };
+  }
+
+
+  // ============================================================
+  // แผนผลัด (มุมสำนักงาน) — เป้าจากหน้าจอ SC · %เติบโต · สินค้าโฟกัส   ★ 24 ธ.ค. 69
+  //   หน้า HR ดูได้ว่าแต่ละสาขาแต่ละผลัดตั้งเป้าอะไรไว้ และทำได้เท่าไหร่
+  //   ผจก. เห็นเฉพาะสาขาตัวเอง (กรองที่เซิร์ฟเวอร์ ไม่ได้พึ่งการซ่อนฝั่งหน้าเว็บ)
+  //   ต้องรัน supabase/shift_plans.sql ก่อน — ถ้ายังไม่รันคืน installed:false
+  // ============================================================
+  const PLANB_MODE = { 1: 'ขายเดี่ยว', 2: 'จับคู่', 3: 'เป็นชุด' };
+  function _planbMissing(e) {
+    return /shift_plans|shift_plan_items|42P01|PGRST205|does not exist|schema cache/i.test(String((e && e.message) || e || ''));
+  }
+  async function hrPlanBoard(p, auth) {
+    p = p || {};
+    const actor = await _scActor(auth || p);
+    if (actor.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
+    const day = String(p.date || '').slice(0, 10) || bkkToday();
+    try {
+      let q = sb().from('shift_plans').select('*').eq('plan_date', day);
+      if (actor.role === 'mgr') q = q.eq('branch_id', actor.branch_id);
+      else if (p.branch_id) q = q.eq('branch_id', String(p.branch_id));
+      const { data: plans, error } = await q;
+      if (error) {
+        if (_planbMissing(error)) return { ok: false, installed: false, error: 'ยังไม่ได้ติดตั้งระบบแผนผลัด — ต้องรัน supabase/shift_plans.sql ก่อน' };
+        return { ok: false, error: error.message };
+      }
+      const ids = (plans || []).map(x => x.id);
+      const [{ data: items }, { data: brs }, { data: shs }, { data: sales }] = await Promise.all([
+        ids.length ? sb().from('shift_plan_items').select('*').in('plan_id', ids).order('sort').order('id') : Promise.resolve({ data: [] }),
+        sb().from('branches').select('branch_id,name'),
+        sb().from('shifts').select('shift_id,name,main_shift,start_time'),
+        sb().from('sales_daily').select('branch_id,shift,sales_product,sales_card,sales_total,customers,per_head,source')
+          .eq('sale_date', day),
+      ]);
+      const bmap = {}; (brs || []).forEach(b => { bmap[b.branch_id] = b.name || b.branch_id; });
+      const smap = {}, sord = {};
+      (shs || []).forEach(s => {
+        const k = s.main_shift || s.shift_id;
+        if (!smap[k] || String(s.shift_id) === String(k)) smap[k] = s.name || k;
+        if (sord[k] == null || String(s.start_time || '') < sord[k]) sord[k] = String(s.start_time || '');
+      });
+      const salesMap = {}; (sales || []).forEach(x => { salesMap[x.branch_id + '|' + x.shift] = x; });
+      const byPlan = {}; (items || []).forEach(x => { (byPlan[x.plan_id] = byPlan[x.plan_id] || []).push(x); });
+
+      const rows = (plans || []).map(pl => {
+        const its = byPlan[pl.id] || [];
+        const focus = [], basics = [];
+        its.forEach(it => {
+          const price = it.price == null ? null : Number(it.price);
+          const tq = Number(it.target_qty || 0), sq = it.sold_qty == null ? null : Number(it.sold_qty);
+          const r = {
+            name: it.item_name, kind: it.kind, unit: it.unit_label || '',
+            mode_label: it.sell_mode ? (PLANB_MODE[Number(it.sell_mode)] || '') : '',
+            pcs: it.pcs_per == null ? null : Number(it.pcs_per), price,
+            target_qty: tq, target_baht: it.target_baht == null ? (price != null ? tq * price : null) : Number(it.target_baht),
+            sold_qty: sq, sold_baht: it.sold_baht == null ? (price != null && sq != null ? sq * price : null) : Number(it.sold_baht),
+          };
+          r.pct = (r.target_baht && r.sold_baht != null) ? Math.round(r.sold_baht / r.target_baht * 1000) / 10 : null;
+          (it.kind === 'basic' ? basics : focus).push(r);
+        });
+        const planBaht = focus.reduce((t, x) => t + (x.target_baht || 0), 0) + basics.reduce((t, x) => t + (x.target_baht || 0), 0);
+        const soldBaht = focus.reduce((t, x) => t + (x.sold_baht || 0), 0) + basics.reduce((t, x) => t + (x.sold_baht || 0), 0);
+        const sd = salesMap[pl.branch_id + '|' + pl.shift_id] || null;
+        const tgtTotal = pl.tgt_total == null ? null : Number(pl.tgt_total);
+        const actTotal = sd ? Number(sd.sales_total || 0) : null;
+        return {
+          id: pl.id, branch_id: pl.branch_id, branch: bmap[pl.branch_id] || pl.branch_id,
+          shift_id: pl.shift_id, shift: smap[pl.shift_id] || pl.shift_id,
+          _ord: sord[pl.shift_id] || 'zz',
+          tgt_product: pl.tgt_product == null ? null : Number(pl.tgt_product),
+          tgt_card: pl.tgt_card == null ? null : Number(pl.tgt_card),
+          tgt_total: tgtTotal,
+          tgt_customers: pl.tgt_customers == null ? null : Number(pl.tgt_customers),
+          grow_pct: pl.grow_pct == null ? null : Number(pl.grow_pct),
+          grow_baht: pl.grow_baht == null ? null : Number(pl.grow_baht),
+          plan_baht: Math.round(planBaht * 100) / 100,
+          sold_baht: Math.round(soldBaht * 100) / 100,
+          // แผนครอบเป้าเติบโตได้หรือยัง (ตอนตั้งเป้า)
+          plan_gap: pl.grow_baht == null ? null : Math.round((planBaht - Number(pl.grow_baht)) * 100) / 100,
+          // ทำได้จริงเทียบเป้าเติบโต (ตอนปิดผลัด)
+          sold_gap: pl.grow_baht == null ? null : Math.round((soldBaht - Number(pl.grow_baht)) * 100) / 100,
+          act_product: sd ? Number(sd.sales_product || 0) : null,
+          act_card: sd ? Number(sd.sales_card || 0) : null,
+          act_total: actTotal,
+          act_customers: sd ? Number(sd.customers || 0) : null,
+          act_per_head: sd && sd.per_head != null ? Number(sd.per_head) : null,
+          act_pct: (tgtTotal && actTotal != null) ? Math.round(actTotal / tgtTotal * 1000) / 10 : null,
+          sales_source: sd ? (sd.source || '') : '',
+          planned_at: pl.planned_at, planned_by_name: pl.planned_by_name || '', planned_from: pl.planned_from,
+          confirmed_at: pl.confirmed_at, confirmed_by_name: pl.confirmed_by_name || '',
+          sc_recheck: pl.sc_recheck == null ? null : Number(pl.sc_recheck),
+          meet_at: pl.meet_at, meet_by_name: pl.meet_by_name || '', meet_note: pl.meet_note || '',
+          closed_at: pl.closed_at, closed_by_name: pl.closed_by_name || '',
+          focus, basics,
+        };
+      });
+      rows.sort((a, b) => String(a.branch_id).localeCompare(String(b.branch_id)) || String(a._ord).localeCompare(String(b._ord)));
+
+      const open = rows.filter(r => !r.closed_at);
+      return {
+        ok: true, installed: true, date: day, is_hq: actor.role === 'hr',
+        branches: (brs || []).map(b => ({ branch_id: b.branch_id, name: b.name || b.branch_id })),
+        rows,
+        stat: {
+          plans: rows.length,
+          no_target: rows.filter(r => r.tgt_total == null).length,
+          no_grow: rows.filter(r => !r.grow_baht).length,
+          short_plan: rows.filter(r => r.plan_gap != null && r.plan_gap < 0).length,
+          closed: rows.filter(r => r.closed_at).length,
+          open: open.length,
+          hit_target: rows.filter(r => r.act_pct != null && r.act_pct >= 100).length,
+          hit_focus: rows.filter(r => r.sold_gap != null && r.closed_at && r.sold_gap >= 0).length,
+        },
+      };
+    } catch (e) {
+      if (_planbMissing(e)) return { ok: false, installed: false, error: 'ยังไม่ได้ติดตั้งระบบแผนผลัด — ต้องรัน supabase/shift_plans.sql ก่อน' };
+      return { ok: false, error: String((e && e.message) || e) };
+    }
   }
 
   window.HRAPI = { dispatch };
