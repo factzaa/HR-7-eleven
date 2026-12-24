@@ -30608,24 +30608,86 @@ function lnBadge(x){
   return P('ค้างคืน','#eff6ff','#bfdbfe','#1d4ed8');
 }
 
-// ★ 24 ธ.ค. 69 — รูปหลักฐานของใบยืม
-//   ตารางเก็บรูปไว้ 3 ชุดมาตั้งแต่แรก (ตอนส่งมอบ · ตอนคืน · ตอนยืนยันรับคืน)
-//   แต่หน้า HR ไม่เคยเอามาแสดงเลย ต้องเปิด Supabase ดูเอง
-//   แสดงเป็นรูปย่อ แตะแล้วขยายด้วยตัวดูรูปเดิมของหน้านี้
-function lnPhotos(x){
-  const set = [
-    ['ตอนส่งมอบ', x.lend_photos],
-    ['ตอนคืน',    x.ret_photos],
-    ['ยืนยันรับคืน', x.ok_photos],
-  ].filter(g => Array.isArray(g[1]) && g[1].length);
-  if(!set.length) return '<span class="muted" style="font-size:12px">ไม่มีรูป</span>';
-  return set.map(g =>
-    '<div style="margin-bottom:5px">'
-    +'<div class="muted" style="font-size:10.5px;margin-bottom:2px">'+esc(g[0])+' ('+g[1].length+')</div>'
-    +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
-    + g[1].map(u => '<img loading="lazy" src="'+esc(u)+'" onclick="lightbox(this)" '
-        +'style="width:44px;height:44px;object-fit:cover;border-radius:7px;cursor:zoom-in;border:1px solid var(--line)">').join('')
-    +'</div></div>').join('');
+// ★ 24 ธ.ค. 69 — กดแถวแล้วเปิดไทม์ไลน์ของใบยืม
+//   เดิมยัดรูปย่อลงในคอลัมน์ตาราง แถวสูงมาก อ่านยาก และไม่เห็นลำดับว่าเกิดอะไรก่อนหลัง
+//   ตารางเก็บเวลา/คน/โน้ต/รูป ของแต่ละด่านไว้ครบอยู่แล้ว แค่ไม่เคยเอามาเรียง
+function lnPhotoRow(arr){
+  if(!Array.isArray(arr) || !arr.length) return '';
+  return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">'
+    + arr.map(u=>'<img loading="lazy" src="'+esc(u)+'" onclick="lightbox(this)" '
+        +'style="width:74px;height:74px;object-fit:cover;border-radius:9px;cursor:zoom-in;border:1px solid var(--line)">').join('')
+    +'</div>';
+}
+function lnWhen(iso){
+  if(!iso) return '';
+  // ★ บังคับเป็นเวลาไทยเสมอ ไม่อิงเขตเวลาของเครื่องที่เปิดดู
+  //   (ถ้าใช้เวลาเครื่อง เปิดจากคอมที่ตั้งเขตเวลาผิดจะเห็นเวลาเพี้ยนไปหลายชั่วโมง)
+  try{ const t=new Date(iso).getTime();
+    if(!isFinite(t)) return String(iso).slice(0,16).replace('T',' ');   // ค่าเพี้ยน → โชว์ดิบ ดีกว่าโชว์ NaN
+    const d=new Date(t+7*3600e3);
+    const p=n=>String(n).padStart(2,'0');
+    return d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
+         +' · '+p(d.getUTCHours())+':'+p(d.getUTCMinutes())+' น.';
+  }catch(e){ return String(iso).slice(0,16).replace('T',' '); }
+}
+// หนึ่งด่านของไทม์ไลน์ — จุดกลม + เส้นต่อลงล่าง
+function lnStep(opt){
+  const done = !!opt.at;
+  const col  = !done ? '#cbd5e1' : (opt.color || '#00703c');
+  return '<div style="display:flex;gap:11px;align-items:stretch">'
+    +'<div style="flex:none;width:18px;display:flex;flex-direction:column;align-items:center">'
+      +'<div style="width:13px;height:13px;border-radius:50%;background:'+col+';flex:none;margin-top:3px"></div>'
+      +(opt.last?'':'<div style="flex:1;width:2px;background:#e2e8f0;margin:3px 0"></div>')
+    +'</div>'
+    +'<div style="flex:1;min-width:0;padding-bottom:'+(opt.last?'0':'15px')+'">'
+      +'<div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap">'
+        +'<b style="font-size:14px;color:'+(done?'var(--txt)':'var(--muted)')+'">'+esc(opt.title)+'</b>'
+        +'<span class="muted" style="font-size:12px">'+(done?esc(lnWhen(opt.at)):'ยังไม่ถึงขั้นนี้')+'</span>'
+      +'</div>'
+      +(done&&opt.lines?opt.lines.filter(Boolean).map(l=>'<div style="font-size:12.5px;color:var(--muted);line-height:1.65;margin-top:1px">'+l+'</div>').join(''):'')
+      +(done?lnPhotoRow(opt.photos):'')
+    +'</div></div>';
+}
+function lnTimeline(x){
+  const cc=x.cctv_lend;
+  const steps=[];
+  steps.push(lnStep({ title:'ส่งมอบของ', at:x.lent_at, photos:x.lend_photos, lines:[
+    'ผู้ให้ยืม '+esc(x.lent_by_name||'—')+' · ผู้มารับของ '+esc(x.taken_by_name||'—')
+      +(x.taken_outsider?' <span style="color:#b45309">(คนนอก/ไม่ใช่พนักงาน)</span>':''),
+    x.qty ? ('จำนวน '+x.qty+' '+esc(x.unit||'')) : '',
+    cc ? ('<span style="color:'+(cc.expired?'#b91c1c':'var(--muted)')+'">กล้อง '+esc(cc.branch)+' '+esc(cc.from)+'–'+esc(cc.to)
+          +(cc.expired?(' · เลยอายุแล้ว '+cc.age_days+' วัน'):'')+'</span>') : '',
+    x.note ? ('หมายเหตุ: '+esc(x.note)) : '',
+  ]}));
+  steps.push(lnStep({ title:'สาขาที่ยืมรับทราบ', at:x.ack_at, color:'#1d4ed8', lines:[
+    x.ack_by_name ? ('โดย '+esc(x.ack_by_name)) : '',
+    x.ack_note ? ('หมายเหตุ: '+esc(x.ack_note)) : '',
+  ]}));
+  steps.push(lnStep({ title:'ส่งของคืน', at:x.ret_at, color:'#b45309', photos:x.ret_photos, lines:[
+    x.ret_by_name ? ('ผู้กดคืน '+esc(x.ret_by_name)) : '',
+    x.returner_name ? ('คนนำของไปคืน '+esc(x.returner_name)) : '',
+    (x.ret_qty!=null) ? ('คืน '+x.ret_qty+' จาก '+x.qty+' '+esc(x.unit||'')
+      +(Number(x.remain)>0?(' <span style="color:#b91c1c">ยังค้าง '+x.remain+'</span>'):'')) : '',
+  ]}));
+  steps.push(lnStep({ title:'เจ้าของยืนยันรับคืน', at:x.ok_at, photos:x.ok_photos, last:true, lines:[
+    x.ok_by_name ? ('โดย '+esc(x.ok_by_name)) : '',
+    x.closed_reason ? ('<span style="color:#b91c1c">ตัดจบ: '+esc(x.closed_reason)+'</span>') : '',
+  ]}));
+  const ping = (x.pinged && x.pinged.length)
+    ? '<div style="margin-top:13px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 11px;font-size:12.5px;color:#9a3412">'
+      +'ทวงไปแล้วที่ด่าน '+x.pinged.join(', ')+' วัน</div>' : '';
+  return '<div style="font-size:13px;color:var(--muted);margin-bottom:13px;line-height:1.7">'
+      +'<b style="color:var(--txt);font-size:14.5px">'+esc(x.item_name)+'</b>'
+      +' <span style="font-size:12px">'+esc(x.kind_label)+'</span><br>'
+      +esc(x.owner_name)+' → '+esc(x.borrower_name)
+      +(x.due_date?(' · กำหนดคืน '+beDate(x.due_date)):' · ไม่กำหนดวันคืน')
+    +'</div>'
+    + steps.join('') + ping;
+}
+function lnOpen(id){
+  const x=((LNB.data&&LNB.data.rows)||[]).find(r=>String(r.id)===String(id));
+  if(!x) return;
+  openModal('ใบ '+esc(x.loan_no)+' &nbsp;'+lnBadge(x), lnTimeline(x));
 }
 function lnRender(){
   const r=LNB.data; if(!r) return;
@@ -30635,13 +30697,14 @@ function lnRender(){
   $('ln_list').innerHTML =
     '<div style="overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:14px">'
     +'<table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:980px"><thead><tr>'
-    + ['ใบ','รายการ','เจ้าของ → ผู้ยืม','ค้าง','ส่งมอบเมื่อ','ผู้มารับของ','กำหนดคืน','รูปหลักฐาน','สถานะ',''].map(h=>
+    + ['ใบ','รายการ','เจ้าของ → ผู้ยืม','ค้าง','ส่งมอบเมื่อ','ผู้มารับของ','กำหนดคืน','สถานะ',''].map(h=>
         '<th style="text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:9px 11px;background:#fafbfa;border-bottom:1px solid var(--line);white-space:nowrap">'+h+'</th>').join('')
     +'</tr></thead><tbody>'
     + r.rows.map(x=>{
         const cc=x.cctv_lend;
-        return '<tr>'
-        +'<td style="'+TD+';'+NOW+'">'+esc(x.loan_no)+'</td>'
+        return '<tr class="ln-row" data-id="'+x.id+'" style="cursor:pointer">'
+        +'<td style="'+TD+';'+NOW+'"><b>'+esc(x.loan_no)+'</b>'
+          +'<div style="font-size:11.5px;color:#0369a1">แตะดูไทม์ไลน์</div></td>'
         +'<td style="'+TD+'"><b>'+esc(x.item_name)+'</b>'
           +'<div class="muted" style="font-size:12px">'+esc(x.kind_label)
           +(x.unit_value?(' · ฿'+Number(x.unit_value).toLocaleString()+'/'+esc(x.unit||'หน่วย')):'')+'</div></td>'
@@ -30657,7 +30720,6 @@ function lnRender(){
         +'<td style="'+TD+'">'+esc(x.taken_by_name||'—')
           +(x.taken_outsider?'<div class="muted" style="font-size:12px">คนนอก/ไม่ใช่พนักงาน</div>':'')+'</td>'
         +'<td style="'+TD+';'+NOW+'">'+(x.due_date?beDate(x.due_date):'<span class="muted">ไม่กำหนด</span>')+'</td>'
-        +'<td style="'+TD+';min-width:150px">'+lnPhotos(x)+'</td>'
         +'<td style="'+TD+'">'+lnBadge(x)
           +(x.pinged&&x.pinged.length?('<div class="muted" style="font-size:12px">ทวงแล้วด่าน '+x.pinged.join(', ')+' วัน</div>'):'')
           +(x.closed_reason?('<div class="muted" style="font-size:12px">'+esc(x.closed_reason)+'</div>'):'')+'</td>'
@@ -30668,6 +30730,10 @@ function lnRender(){
             : '')+'</td></tr>';
       }).join('')
     +'</tbody></table></div>';
+  // แตะที่แถวเปิดไทม์ไลน์ · แต่ปุ่มทวง/ตัดจบต้องไม่พาเปิดตามไปด้วย
+  $('ln_list').querySelectorAll('.ln-row').forEach(tr=>{
+    tr.onclick=(ev)=>{ if(ev.target.closest('button')) return; lnOpen(tr.dataset.id); };
+  });
   $('ln_list').querySelectorAll('.ln-ping').forEach(b=>{ b.onclick=()=>lnPing(Number(b.dataset.id)); });
   $('ln_list').querySelectorAll('.ln-wo').forEach(b=>{ b.onclick=()=>lnWriteOff(Number(b.dataset.id)); });
 }
