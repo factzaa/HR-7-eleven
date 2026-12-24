@@ -1339,20 +1339,31 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
 </div>
 
 <!-- ★ 17 พ.ย. 69 — แก้ยอดขายรายผลัด (กรณีคีย์ในไลน์มาผิด) -->
+<!-- ★ 24 ธ.ค. 69 — กล่องแก้ "รายวัน" ไม่ใช่รายผลัด
+     เหตุผล: 13 จาก 32 รายการที่ระบบเตือนเป็นปัญหาระดับวัน (เป้าสิ้นวันไม่เท่าผลรวม 3 ผลัด ฯลฯ)
+     ต้องเห็นเป้าทั้ง 4 แถวพร้อมกันถึงจะรู้ว่าตัวไหนผิด ของเดิมเปิดได้ทีละผลัดจึงต้องเปิดปิด 4 รอบ -->
 <div class="overlay" id="seOverlay">
-  <div class="modal" style="max-width:420px">
-    <div class="modal-h"><h2 style="font-size:16px">แก้ยอดขายรายผลัด</h2><button class="close" id="seClose">×</button></div>
+  <div class="modal" style="max-width:720px">
+    <div class="modal-h"><h2 style="font-size:16px">แก้ตัวเลขของทั้งวัน</h2><button class="close" id="seClose">×</button></div>
     <div class="modal-b">
       <div id="se_head" style="font-size:13px;color:var(--muted);margin-bottom:10px"></div>
-      <div class="field"><label>เป้า (บาท)</label><input id="se_tgt" type="number" step="any" inputmode="decimal"></div>
-      <div class="field"><label>ยอดขาย (บาท)</label><input id="se_sale" type="number" step="any" inputmode="decimal"></div>
-      <div class="field"><label>จำนวนลูกค้า (คน)</label><input id="se_cust" type="number" inputmode="numeric"></div>
-      <!-- ★ 19 พ.ย. 69 — 2 ช่องที่คีย์ผิดหน่วยบ่อยสุด (กรอกยอดเงินลงช่องจำนวน) · ใส่ clear = ล้างเป็นไม่มีข้อมูล -->
-      <div class="field"><label>All Cafe (แก้ว) — ใส่ clear เพื่อล้างเป็น "ไม่มีข้อมูล"</label><input id="se_cafe" type="text" inputmode="numeric"></div>
-      <div class="field"><label>Delivery (บิล) — ใส่ clear เพื่อล้างเป็น "ไม่มีข้อมูล"</label><input id="se_deliv" type="text" inputmode="numeric"></div>
-      <div class="field"><label>เหตุผลที่แก้</label><input id="se_note" type="text" placeholder="เช่น พนักงานคีย์เป้าตกจุดทศนิยม"></div>
+      <div id="se_chk" style="margin-bottom:10px"></div>
+      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch">
+        <table id="se_tbl" style="width:100%;min-width:560px;border-collapse:collapse;font-size:13px">
+          <thead><tr>
+            <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">ผลัด</th>
+            <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">เป้า (บาท)</th>
+            <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">ยอดขาย (บาท)</th>
+            <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">ลูกค้า (คน)</th>
+            <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">All Cafe (แก้ว)</th>
+            <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">Delivery (บิล)</th>
+          </tr></thead>
+          <tbody id="se_rows"></tbody>
+        </table>
+      </div>
+      <div class="field" style="margin-top:10px"><label>เหตุผลที่แก้ (ใช้กับทุกแถวที่เปลี่ยน)</label><input id="se_note" type="text" placeholder="เช่น เทียบกับใบปิดยอดแล้วเป้าสิ้นวันคีย์เกิน"></div>
       <div id="se_orig" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7">ค่าที่แก้ที่นี่จะ<b>ชนะไฟล์ไลน์เสมอ</b> — ถึงนำเข้าแชทซ้ำทีหลังก็ไม่ถูกทับ · ระบบบันทึกชื่อผู้แก้และเหตุผลไว้ในบันทึกกิจกรรม</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7">ค่าที่แก้ที่นี่จะ<b>ชนะไฟล์ไลน์เสมอ</b> — ถึงนำเข้าไลน์ซ้ำก็ไม่ถูกทับ · แถวไหนไม่แตะ ไม่ถูกบันทึก · ใส่ <b>clear</b> ในช่อง All Cafe / Delivery เพื่อล้างเป็น "ไม่มีข้อมูล"</div>
     </div>
     <div class="modal-f"><button class="btn btn-sec" id="seCancel">ยกเลิก</button><button class="btn btn-pri" id="seSave">บันทึก</button></div>
   </div>
@@ -23380,39 +23391,98 @@ async function drawSalesShift(){
 
 // ---- แก้ยอดขายรายผลัด (คีย์ผิดจากไลน์) ----
 let SDS_ROWS={}, SDS_EDIT=null;
-function sdsEdit(key){
-  const x=SDS_ROWS[key]; if(!x) return;
-  SDS_EDIT=x;
-  $('se_head').innerHTML='<b>'+esc(x.branch_name)+'</b> · '+esc(beDate(x.sale_date))+' · ผลัด<b>'+esc(x.shift)+'</b>'
-    +(x.lead_name?(' <span style="color:var(--muted)">(หัวหน้าผลัด '+esc(x.lead_name)+')</span>'):'');
-  $('se_tgt').value = x.tgt||'';
-  $('se_sale').value = x.sale||'';
-  $('se_cust').value = x.customers||'';
-  if($('se_cafe'))  $('se_cafe').value  = (x.cafe==null?'':x.cafe);
-  if($('se_deliv')) $('se_deliv').value = (x.deliv==null?'':x.deliv);
-  $('se_note').value = x.edit_note||'';
-  $('se_orig').innerHTML = x.edited_at
-    ? ('เคยแก้เมื่อ '+esc(fmtDT(x.edited_at))+' โดย '+esc(x.edited_by||'—'))
-    : (x.tok?'':'<span style="color:#b45309">เป้าที่คีย์ไว้ดูผิดปกติ — แก้ให้ถูกแล้ว % ของเป้าจะกลับมาใช้ได้</span>');
+// ★ 24 ธ.ค. 69 — แก้ทั้งวันในกล่องเดียว (เดิมแก้ได้ทีละผลัด)
+//   SED.rows = 4 แถวของวันนั้น (เช้า/บ่าย/ดึก/สิ้นวัน) เท่าที่มีจริงในฐานข้อมูล
+//   แถวไหนไม่มีในฐานข้อมูลจะไม่โชว์ — hr_sales_update แก้ได้เฉพาะแถวที่มีอยู่แล้ว
+const SED_ORDER=['เช้า','บ่าย','ดึก','สิ้นวัน'];
+let SED=null;
+const _sedN=v=>{ const t=String(v==null?'':v).trim().replace(/,/g,''); if(t==='') return null; const n=Number(t); return isFinite(n)?n:NaN; };
+const _sedB=v=>(v==null||!isFinite(v))?'—':Math.round(v).toLocaleString('th-TH');
+async function sdsEdit(key){
+  const [br,date,focus]=String(key).split('|');
+  const r=await post({ action:'hr_sales_shift', password:pwd, branch_id:br, start:date, end:date });
+  const all=((r&&r.rows)||[]).filter(z=>String(z.branch_id)===br && z.sale_date===date);
+  if(!all.length){ toast('err','ไม่พบข้อมูลของวันนี้'); return; }
+  const rows=SED_ORDER.map(sh=>all.find(z=>z.shift===sh)).filter(Boolean)
+    .map(x=>({ shift:x.shift, branch_id:x.branch_id, sale_date:x.sale_date,
+      tgt:(x.target_total==null?'':+x.target_total), sale:(x.sales_total==null?'':sdFixSales(x).s),
+      cust:(x.customers==null?'':+x.customers),
+      cafe:(x.allcafe_cups==null?'':+x.allcafe_cups), deliv:(x.delivery_bills==null?'':+x.delivery_bills),
+      lead:x.lead_name||'', edited_at:x.edited_at||null, edited_by:x.edited_by||'' }));
+  SED={ branch_id:br, sale_date:date, branch_name:(all[0].branch_name||br), rows, focus:focus||'' };
+  $('se_head').innerHTML='<b>'+esc(SED.branch_name)+'</b> · '+esc(beDate(date))
+    +' <span style="color:var(--muted)">— แก้ได้ทุกแถวในกล่องเดียว แถวที่ไม่แตะจะไม่ถูกบันทึก</span>';
+  const ed=rows.filter(x=>x.edited_at);
+  $('se_orig').innerHTML = ed.length
+    ? ('เคยแก้มาแล้ว: '+ed.map(x=>'ผลัด'+esc(x.shift)+' โดย '+esc(x.edited_by||'—')).join(' · ')) : '';
+  $('se_note').value='';
+  $('se_rows').innerHTML=rows.map((x,i)=>{
+    const col=SDS_COLOR[x.shift]||'#475569';
+    const inp=(f,ph,num)=>'<td style="padding:3px 4px"><input class="se_i" data-i="'+i+'" data-f="'+f+'" '
+      +(num?'type="number" step="any" inputmode="decimal"':'type="text" inputmode="text"')
+      +' value="'+esc(String(x[f]))+'" style="width:100%;min-width:92px;box-sizing:border-box;font:inherit;font-size:13px;'
+      +'border:1.5px solid var(--line2);border-radius:8px;padding:7px 8px;font-variant-numeric:tabular-nums"'
+      +(ph?(' placeholder="'+esc(ph)+'"'):'')+'></td>';
+    return '<tr'+(x.shift===SED.focus?' style="background:#fffbeb"':'')+'>'
+      +'<td style="padding:3px 6px;white-space:nowrap;font-weight:700;color:'+col+'">'+esc(x.shift)
+      +(x.lead?('<div style="font-size:10.5px;font-weight:400;color:var(--muted)">'+esc(x.lead)+'</div>'):'')+'</td>'
+      +inp('tgt','',1)+inp('sale','',1)+inp('cust','',1)+inp('cafe','clear',0)+inp('deliv','clear',0)+'</tr>';
+  }).join('');
+  $('se_rows').querySelectorAll('.se_i').forEach(el=>{
+    el.oninput=()=>{ SED.rows[+el.dataset.i][el.dataset.f]=el.value; sedCheck(); };
+  });
+  sedCheck();
   $('seOverlay').classList.add('show');
+  const ff=$('se_rows').querySelector('.se_i[data-f="tgt"][data-i="'+Math.max(0,rows.findIndex(z=>z.shift===SED.focus))+'"]');
+  if(ff) setTimeout(()=>ff.focus(),60);
 }
-function sdsEditClose(){ $('seOverlay').classList.remove('show'); SDS_EDIT=null; }
+// บรรทัดตรวจสด — ผลรวม 3 ผลัด เท่ากับแถวสิ้นวันหรือยัง (ด่านที่เตือนบ่อยสุด)
+function sedCheck(){
+  const box=$('se_chk'); if(!box||!SED) return;
+  const get=(sh,f)=>{ const r=SED.rows.find(z=>z.shift===sh); return r?_sedN(r[f]):null; };
+  const line=(label,f,unit)=>{
+    const three=['เช้า','บ่าย','ดึก'].map(sh=>get(sh,f));
+    const eod=get('สิ้นวัน',f);
+    if(three.some(v=>v==null||isNaN(v)) || eod==null || isNaN(eod)) return '';
+    const sum=three.reduce((a,b)=>a+b,0), d=Math.round((sum-eod)*100)/100;
+    const okk=Math.abs(d)<=Math.max(1, Math.abs(eod)*0.02);
+    return '<div style="font-size:12.5px;line-height:1.8;color:'+(okk?'#047857':'#b45309')+'">'
+      +(okk?'✓ ':'⚠ ')+label+' รวม 3 ผลัด <b>'+_sedB(sum)+'</b> · สิ้นวัน <b>'+_sedB(eod)+'</b>'
+      +(okk?' — ตรงกัน':(' — ต่าง '+(d>0?'+':'')+_sedB(d)+' '+unit))+'</div>';
+  };
+  const h=line('เป้า','tgt','บาท')+line('ยอดขาย','sale','บาท');
+  box.innerHTML = h ? ('<div style="background:#f8fafc;border:1px solid var(--line2);border-radius:10px;padding:8px 11px">'+h+'</div>') : '';
+}
+function sdsEditClose(){ $('seOverlay').classList.remove('show'); SED=null; }
 $('seClose').onclick=sdsEditClose; $('seCancel').onclick=sdsEditClose;
 $('seOverlay').onclick=e=>{ if(e.target===$('seOverlay')) sdsEditClose(); };
 $('seSave').onclick=async()=>{
-  if(!SDS_EDIT) return;
-  const b=$('seSave');
-  const payload={ action:'hr_sales_update', password:pwd, branch_id:SDS_EDIT.branch_id, sale_date:SDS_EDIT.sale_date, shift:SDS_EDIT.shift,
-    target_total:$('se_tgt').value, sales_total:$('se_sale').value, customers:$('se_cust').value,
-    allcafe_cups:(($('se_cafe')||{}).value||''), delivery_bills:(($('se_deliv')||{}).value||''),
-    note:$('se_note').value.trim(), actor:(MGR_MODE?('ผจก. '+(MGR_EMP||MGR_BRANCH||'')):'สำนักงานใหญ่') };
+  if(!SED) return;
+  const b=$('seSave'); const note=$('se_note').value.trim();
+  const actor=(MGR_MODE?('ผจก. '+(MGR_EMP||MGR_BRANCH||'')):'สำนักงานใหญ่');
+  // ส่งเฉพาะแถวที่ผู้ใช้แตะจริง — เทียบกับค่าที่โหลดมาตอนเปิดกล่อง
+  const jobs=[];
+  SED.rows.forEach((x,i)=>{
+    const f={}; let any=false;
+    [['tgt','target_total'],['sale','sales_total'],['cust','customers'],['cafe','allcafe_cups'],['deliv','delivery_bills']].forEach(([k,api])=>{
+      const el=$('se_rows').querySelector('.se_i[data-i="'+i+'"][data-f="'+k+'"]');
+      if(!el) return;
+      const v=String(el.value).trim(), was=String(el.defaultValue).trim();
+      if(v!==was){ f[api]=v; any=true; }
+    });
+    if(any) jobs.push({ shift:x.shift, payload:Object.assign({ action:'hr_sales_update', password:pwd,
+      branch_id:SED.branch_id, sale_date:SED.sale_date, shift:x.shift, note, actor }, f) });
+  });
+  if(!jobs.length){ toast('err','ยังไม่ได้แก้อะไรเลย'); return; }
   b.disabled=true; b.innerHTML='<span class="spin"></span>';
-  const r=await post(payload);
+  const res=await Promise.all(jobs.map(j=>post(j.payload).catch(e=>({ok:false,error:String(e.message||e)}))));
   b.disabled=false; b.textContent='บันทึก';
-  if(r&&r.ok){ toast('ok','แก้แล้ว'+((r.changed&&r.changed.length)?(' — '+r.changed.join(' · ')):'')); sdsEditClose();
-    const on=document.querySelector('#sdsub .shsub-b.on'); const k=on?on.dataset.sdpan:'shift';
-    if(k==='quality') drawSalesQuality(); else if(k==='people') drawSalesPeople(); else drawSalesShift(); }
-  else toast('err',(r&&r.error)||'บันทึกไม่สำเร็จ');
+  const bad=res.map((r,i)=>(r&&r.ok)?null:('ผลัด'+jobs[i].shift+': '+((r&&r.error)||'ไม่สำเร็จ'))).filter(Boolean);
+  if(bad.length){ toast('err',bad.join(' · ')); return; }
+  toast('ok','แก้แล้ว '+jobs.length+' ผลัด');
+  sdsEditClose();
+  const on=document.querySelector('#sdsub .shsub-b.on'); const k=on?on.dataset.sdpan:'shift';
+  if(k==='quality') drawSalesQuality(); else if(k==='people') drawSalesPeople(); else drawSalesShift();
 };
 
 // ================= ★ 18 พ.ย. 69 — ผลงานขายรายคน (ใช้คุยตอนประเมิน/โค้ช) =================
@@ -23876,16 +23946,9 @@ function sdqRender(){
   box.querySelectorAll('[data-sqfix]').forEach(b=>b.onclick=()=>sdqFix(b.dataset.sqfix));
 }
 // เปิดกล่องแก้ยอดเดิม โดยดึงค่าปัจจุบันของแถวนั้นมาก่อน (หน้านี้ไม่ได้โหลด SDS_ROWS ไว้)
-async function sdqFix(key){
-  const [br,date,sh]=key.split('|');
-  const r=await post({ action:'hr_sales_shift', password:pwd, branch_id:br, start:date, end:date });
-  const x=((r&&r.rows)||[]).find(z=>String(z.branch_id)===br && z.sale_date===date && z.shift===sh);
-  if(!x){ toast('err','หาแถวนี้ไม่เจอ'); return; }
-  const f=sdFixSales(x);
-  SDS_ROWS[br+'|'+date+'|'+sh]=Object.assign({},x,{ sale:f.s, tgt:+x.target_total||0, tok:true,
-    cafe:(x.allcafe_cups==null?null:+x.allcafe_cups), deliv:(x.delivery_bills==null?null:+x.delivery_bills) });
-  sdsEdit(br+'|'+date+'|'+sh);
-}
+// กดปุ่ม "แก้" ในหน้าตรวจความถูกต้อง → เปิดกล่องแก้ทั้งวัน โดยเน้นที่ผลัดที่ถูกเตือน
+//   กล่องโหลดข้อมูลของวันนั้นเองแล้ว จึงไม่ต้องดึงซ้ำตรงนี้
+function sdqFix(key){ sdsEdit(key); }
 
 // ★ 19 พ.ย. 69 — ลองจัดทีม: คิดให้ว่าชุดที่เลือกน่าจะทำได้แค่ไหน
 //   ลำดับความน่าเชื่อถือ: (1) ชุดนี้เคยเข้าด้วยกันจริง → ใช้ของจริง
