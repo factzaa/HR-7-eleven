@@ -6731,12 +6731,30 @@
   function _planDay(d){ return String(d||'').slice(0,10); }
 
   // ผลัดที่ "ประชุมตอนสิ้นผลัดแล้ววางแผนให้พรุ่งนี้" — ตั้งที่ app_settings.plan_plan_ahead
+  //   ★ 24 ธ.ค. 69 — ค่าในตั้งค่าเขียนเป็นชื่อไทยได้ ("เช้า") แต่ของจริงในระบบใช้รหัสกะ
+  //     (shift_id = M / A / N · main_shift = M / A / N) ถ้าเทียบตรง ๆ จะไม่มีวันตรงกัน
+  //     จึงแปลงชื่อไทย → รหัสกะให้ด้วย รองรับทั้งเขียนชื่อและเขียนรหัส
+  let _planAhead = null;
   async function _planAheadShifts(){
+    if(_planAhead) return _planAhead;
+    let raw = ['เช้า'];
     try{
       const { data } = await sb.from('app_settings').select('value').eq('key','plan_plan_ahead').maybeSingle();
-      const raw = String((data&&data.value) || 'เช้า');
-      return raw.split(/[,\s]+/).filter(Boolean);
-    }catch(e){ return ['เช้า']; }
+      const v = String((data&&data.value) || 'เช้า').split(/[,\s]+/).filter(Boolean);
+      if(v.length) raw = v;
+    }catch(e){}
+    const out = new Set(raw);
+    try{
+      const { data: sh } = await sb.from('shifts').select('shift_id,name,main_shift');
+      (sh||[]).forEach(x=>{
+        const hit = raw.indexOf(String(x.name||'')) >= 0
+                 || raw.indexOf(String(x.shift_id||'')) >= 0
+                 || raw.indexOf(String(x.main_shift||'')) >= 0;
+        if(hit){ out.add(String(x.shift_id)); if(x.main_shift) out.add(String(x.main_shift)); }
+      });
+    }catch(e){}
+    _planAhead = [...out];
+    return _planAhead;
   }
 
   async function _planGrowDefault(){
