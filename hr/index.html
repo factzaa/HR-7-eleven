@@ -1355,6 +1355,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
             <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">เป้า (บาท)</th>
             <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">ยอดขาย (บาท)</th>
             <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">ลูกค้า (คน)</th>
+            <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">ต่อหัว (คิดให้)</th>
             <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">All Cafe (แก้ว)</th>
             <th style="text-align:left;padding:4px 6px;font-size:11.5px;color:var(--muted)">Delivery (บิล)</th>
           </tr></thead>
@@ -1363,7 +1364,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
       </div>
       <div class="field" style="margin-top:10px"><label>เหตุผลที่แก้ (ใช้กับทุกแถวที่เปลี่ยน)</label><input id="se_note" type="text" placeholder="เช่น เทียบกับใบปิดยอดแล้วเป้าสิ้นวันคีย์เกิน"></div>
       <div id="se_orig" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7">ค่าที่แก้ที่นี่จะ<b>ชนะไฟล์ไลน์เสมอ</b> — ถึงนำเข้าไลน์ซ้ำก็ไม่ถูกทับ · แถวไหนไม่แตะ ไม่ถูกบันทึก · ใส่ <b>clear</b> ในช่อง All Cafe / Delivery เพื่อล้างเป็น "ไม่มีข้อมูล"</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7"><b>ต่อหัว</b> แก้เองไม่ได้ — ระบบคิดจาก ยอดขาย ÷ ลูกค้า ให้ทุกครั้งที่บันทึก แก้สองช่องนั้นแล้วต่อหัวจะถูกเอง · ค่าที่แก้ที่นี่จะ<b>ชนะไฟล์ไลน์เสมอ</b> — ถึงนำเข้าไลน์ซ้ำก็ไม่ถูกทับ · แถวไหนไม่แตะ ไม่ถูกบันทึก · ใส่ <b>clear</b> ในช่อง All Cafe / Delivery เพื่อล้างเป็น "ไม่มีข้อมูล"</div>
     </div>
     <div class="modal-f"><button class="btn btn-sec" id="seCancel">ยกเลิก</button><button class="btn btn-pri" id="seSave">บันทึก</button></div>
   </div>
@@ -23406,7 +23407,7 @@ async function sdsEdit(key){
   const rows=SED_ORDER.map(sh=>all.find(z=>z.shift===sh)).filter(Boolean)
     .map(x=>({ shift:x.shift, branch_id:x.branch_id, sale_date:x.sale_date,
       tgt:(x.target_total==null?'':+x.target_total), sale:(x.sales_total==null?'':sdFixSales(x).s),
-      cust:(x.customers==null?'':+x.customers),
+      cust:(x.customers==null?'':+x.customers), ph0:(x.per_head==null?null:+x.per_head),
       cafe:(x.allcafe_cups==null?'':+x.allcafe_cups), deliv:(x.delivery_bills==null?'':+x.delivery_bills),
       lead:x.lead_name||'', edited_at:x.edited_at||null, edited_by:x.edited_by||'' }));
   SED={ branch_id:br, sale_date:date, branch_name:(all[0].branch_name||br), rows, focus:focus||'' };
@@ -23426,7 +23427,9 @@ async function sdsEdit(key){
     return '<tr'+(x.shift===SED.focus?' style="background:#fffbeb"':'')+'>'
       +'<td style="padding:3px 6px;white-space:nowrap;font-weight:700;color:'+col+'">'+esc(x.shift)
       +(x.lead?('<div style="font-size:10.5px;font-weight:400;color:var(--muted)">'+esc(x.lead)+'</div>'):'')+'</td>'
-      +inp('tgt','',1)+inp('sale','',1)+inp('cust','',1)+inp('cafe','clear',0)+inp('deliv','clear',0)+'</tr>';
+      +inp('tgt','',1)+inp('sale','',1)+inp('cust','',1)
+      +'<td id="se_ph_'+i+'" style="padding:3px 6px;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12.5px"></td>'
+      +inp('cafe','clear',0)+inp('deliv','clear',0)+'</tr>';
   }).join('');
   $('se_rows').querySelectorAll('.se_i').forEach(el=>{
     el.oninput=()=>{ SED.rows[+el.dataset.i][el.dataset.f]=el.value; sedCheck(); };
@@ -23439,6 +23442,19 @@ async function sdsEdit(key){
 // บรรทัดตรวจสด — ผลรวม 3 ผลัด เท่ากับแถวสิ้นวันหรือยัง (ด่านที่เตือนบ่อยสุด)
 function sedCheck(){
   const box=$('se_chk'); if(!box||!SED) return;
+  // ★ ต่อหัวแก้ตรง ๆ ไม่ได้ — ระบบคิดจาก ยอดขาย ÷ ลูกค้า ทุกครั้งที่บันทึกอยู่แล้ว
+  //   โชว์ไว้เพื่อให้เห็นว่าเลขที่คีย์เข้าไปสมเหตุสมผลไหม (ด่าน "ลูกค้าสลับช่องกับยอดต่อหัว" ใช้ค่านี้)
+  //   ถ้าค่าที่ไลน์ส่งมาต่างจากที่คิดได้ แปลว่าต้นทางคีย์มาไม่ตรงกัน — บอกไว้ให้เห็น
+  SED.rows.forEach((x,i)=>{
+    const td=$('se_ph_'+i); if(!td) return;
+    const sa=_sedN(x.sale), cu=_sedN(x.cust);
+    const now=(sa!=null&&!isNaN(sa)&&cu!=null&&!isNaN(cu)&&cu>0) ? Math.round(sa/cu*100)/100 : null;
+    let h = now==null ? '<span style="color:var(--muted)">—</span>'
+          : '<b>'+now.toLocaleString('th-TH',{maximumFractionDigits:2})+'</b>';
+    if(now!=null && x.ph0!=null && Math.abs(x.ph0-now)>1)
+      h += '<div style="font-size:10.5px;color:#b45309">ไลน์ส่งมา '+x.ph0.toLocaleString('th-TH',{maximumFractionDigits:2})+'</div>';
+    td.innerHTML=h;
+  });
   const get=(sh,f)=>{ const r=SED.rows.find(z=>z.shift===sh); return r?_sedN(r[f]):null; };
   const line=(label,f,unit)=>{
     const three=['เช้า','บ่าย','ดึก'].map(sh=>get(sh,f));
