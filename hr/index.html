@@ -1032,7 +1032,6 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   <button class="tab" id="tab_score"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg></span>คะแนนวินัย</button>
   <button class="tab" id="tab_terminate"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></span>พิจารณาเลิกจ้าง</button>
   <button class="tab" id="tab_exit"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M17 8l4 4-4 4"/><path d="M21 12H10"/></svg></span>พ้นสภาพ/ลาออก</button>
-  <button class="tab" id="tab_salescmp"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M9 5H5v14h4zM19 5h-4v14h4"/><path d="M12 8v8"/></svg></span>เทียบยอดฟอร์ม/ไลน์</button>
   <button class="tab" id="tab_plan"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></span>แผนผลัด</button>
   <button class="tab" id="tab_loan"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/></svg></span>ยืม/คืนข้ามสาขา</button>
   <button class="tab" id="tab_advance"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.4"/></svg></span>เบิกเงินล่วงหน้า</button>
@@ -1044,7 +1043,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   <button class="tab" id="tab_probation"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>ประเมินทดลองงาน</button>
   <button class="tab" id="tab_mgreval"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="M9 13l-1.5 8 4.5-3 4.5 3-1.5-8"/></svg></span>ประเมิน ผจก.</button>
   <button class="tab" id="tab_analytics"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 4-6"/></svg></span>วิเคราะห์</button>
-  <button class="tab" id="tab_salesDash"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/></svg></span>ยอดขาย (ไลน์)</button>
+  <button class="tab" id="tab_salesDash"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/></svg></span>สรุปยอดขายภาพรวม</button>
   <button class="tab" id="tab_goals"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></svg></span>เป้าหมายรายเดือน</button>
   <button class="tab" id="tab_auditDash"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></span>ตรวจร้าน QSSI</button>
   <button class="tab" id="tab_stock"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg></span>บันทึกผลและวิเคราะห์ผล Audit / ตัดจ่าย</button>
@@ -1767,31 +1766,6 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
 
 <!-- พ้นสภาพ/ลาออก — เฟส 1 สายลาออกเอง (ไม่เกี่ยวกับ "พิจารณาเลิกจ้าง" ซึ่งเป็นคนละเรื่อง) -->
 <!-- ยืม/คืนสินค้าข้ามสาขา — ของค้างทุกสาขาในหน้าเดียว (เฟส 1) -->
-<div id="view_salescmp" class="container" style="display:none">
-  <div id="scmp_notinstalled" style="display:none;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:13px 15px;margin:0 4px 14px;font-size:13.5px;line-height:1.65;color:#9a3412">
-    ยังไม่ได้ติดตั้งระบบเทียบยอด — รันไฟล์ <code>supabase/sales_form_vs_line.sql</code> บน Supabase ก่อน
-  </div>
-  <div class="muted" style="margin:0 4px 11px;font-size:12.5px;line-height:1.7">
-    เทียบยอดที่หัวหน้าผลัดคีย์ในฟอร์มปิดผลัด กับยอดที่พิมพ์ส่งในกลุ่มไลน์ · ค่าที่ระบบใช้จริงยึดฟอร์มก่อน ถ้าผลัดไหนไม่ได้คีย์ฟอร์มจึงใช้ของไลน์
-  </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 4px 12px">
-    <input type="date" id="scmp_from" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
-    <span class="muted">ถึง</span>
-    <input type="date" id="scmp_to" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
-    <select id="scmp_branch" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit"><option value="">ทุกสาขา</option></select>
-    <select id="scmp_only" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
-      <option value="hasform">เฉพาะผลัดที่คีย์ฟอร์มแล้ว</option>
-      <option value="diff">เฉพาะที่ไม่ตรงกัน</option>
-      <option value="form_only">มีแต่ฟอร์ม</option>
-      <option value="line_only">มีแต่ไลน์ (ยังไม่ได้ใช้ฟอร์ม)</option>
-      <option value="">ทั้งหมด</option>
-    </select>
-    <button class="btn btn-sec btn-sm" id="scmp_reload" style="margin-left:auto">รีเฟรช</button>
-  </div>
-  <div id="scmp_stat" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:9px;margin:0 4px 14px"></div>
-  <div id="scmp_who" style="margin:0 4px 14px"></div>
-  <div id="scmp_body" style="margin:0 4px"></div>
-</div>
 
 <div id="view_plan" class="container" style="display:none">
   <div id="pb_notinstalled" style="display:none;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:13px 15px;margin:0 4px 14px;font-size:13.5px;line-height:1.65;color:#9a3412">
@@ -2672,7 +2646,7 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
     <button class="shsub-b on" type="button" data-sdpan="day"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg> ภาพรวมรายวัน</button>
     <button class="shsub-b" type="button" data-sdpan="shift"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3v9l6 3"/><circle cx="12" cy="12" r="9"/></svg> รายผลัด (เป้า vs ยอดจริง)</button>
     <button class="shsub-b" type="button" data-sdpan="people"><svg class="ei" viewBox="0 0 24 24"><path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20"/><circle cx="9" cy="6.5" r="3.5"/><path d="M22 20v-1.5a4 4 0 0 0-3-3.87"/><path d="M16.5 3.3a4 4 0 0 1 0 6.4"/></svg> ผลงานรายคน</button>
-    <button class="shsub-b" type="button" data-sdpan="quality"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> คุณภาพข้อมูล</button>
+    <button class="shsub-b" type="button" data-sdpan="quality"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>  ตรวจความถูกต้อง</button>
   </div>
   <div id="sd_body"><div class="empty">เลือกช่วงวันแล้วกด "ดู"</div></div>
   <div id="sds_body" style="display:none"></div>
@@ -4782,7 +4756,7 @@ function authBody(){ return MGR_MODE ? { mgr_emp: MGR_EMP, mgr_pin: MGR_PIN } : 
 // ★ 8 พ.ย. 69 — เปิดเมนู "สรุปรายบุคคล" (empsum) ให้ ผจก. — ดูอย่างเดียว เห็นเฉพาะพนักงานสาขาตัวเอง
 //   เซิร์ฟเวอร์กรองสาขาให้เอง (hrEmpCards/hrEmpSummary) ไม่ได้พึ่งการซ่อนฝั่งหน้าเว็บอย่างเดียว
 //   ปุ่มที่เขียนข้อมูล (บวกคะแนน · ให้นิดาแนะนำคะแนน · ช่องบันทึกของ HR) ถูกซ่อน · พิมพ์เอกสาร/ออกบัตรยังใช้ได้
-const MGR_TABS = ['plan','salescmp','loan','ojt','shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','subreport','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','exit','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
+const MGR_TABS = ['plan','loan','ojt','shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','subreport','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','exit','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
 let DATA = { headers:[], rows:[], branches:[], shifts:[] };
 let editing = null;
 let photoState = { url:'', newBase64:'' };
@@ -16413,7 +16387,7 @@ async function loadMdailyDash(){
     +'</div>';
 }
 
-const ALL_TABS = ['ojt','shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','exit','salescmp', 'plan', 'loan','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','subreport','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
+const ALL_TABS = ['ojt','shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','exit', 'plan', 'loan','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','subreport','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
 // ============================================================
 // ★ 26 พ.ย. 69 — หน้าที่ตามตำแหน่ง (Job Description) · เส้นเวลาในกะ
 //   เนื้อหาอยู่ในฐานข้อมูลล้วน ๆ (ตาราง job_desc) ไม่ฝังในโค้ด
@@ -17543,7 +17517,6 @@ showTab = function(name){
   else if(name==='exit') loadExit();
   else if(name==='loan') loadLoanBoard();
   else if(name==='plan') loadPlanBoard();
-  else if(name==='salescmp') loadSalesCmp();
   else if(name==='advance') loadAdvance();
   else if(name==='payroll') enterPayroll();
   else if(name==='shirt') loadShirt();
@@ -20150,7 +20123,7 @@ async function stkUploadGo(){
 }
 
 const NAV_GROUPS=[
-  { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>', label:'ภาพรวม',     tabs:['dashboard','mgrdash','board','analytics','salesDash','plan','salescmp','goals','auditDash','stock'] },
+  { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>', label:'ภาพรวม',     tabs:['dashboard','mgrdash','board','analytics','salesDash','plan','goals','auditDash','stock'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M4 19c0-2.8 2.2-5 5-5s5 2.2 5 5"/><path d="M16 6.5a3 3 0 0 1 0 5.8"/><path d="M20 19c0-2.2-1.3-4-3.2-4.7"/></svg>', label:'พนักงาน',    tabs:['employees','empsum','ojt','probation','mgreval','recruit','exit'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 13l2 2 4-4"/></svg>', label:'งาน & ตรวจ', tabs:['mgrtasks','mgrdailyrev','handover','subreport','taskset','special','loan','qa','shelf','exams','lineFeed'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>', label:'เวลา/ลา/กะ', tabs:['report','attnedit','shiftexit','schedule','leaves'] },
@@ -23749,6 +23722,7 @@ const SDQ_KIND={
   cust_zero:   'ไม่ได้กรอกลูกค้า',
   cheer_unit:  'ตัวเชียร์ขายคีย์ผิดหน่วย',
   missing:     'ผลัดที่ยังไม่มียอด',
+  cmp_diff:    'ฟอร์มกับไลน์ไม่ตรงกัน',
   copy_blocked:'ระบบกันเลขเก่าทับไว้ (ยังไม่มียอด)',
   // ★ 3 ธ.ค. 69 — ด่านสอบทานเป้ากับเป้าที่ ผจก. ลงไว้ต้นเดือน
   tgt_split:        'เป้าสิ้นวันไม่เท่าผลรวม 3 ผลัด',
@@ -23760,33 +23734,85 @@ const SDQ_KIND={
 // รายการระดับเดือน ไม่ใช่แถวยอดขายจริง — กดปุ่ม "แก้" ไม่ได้
 const SDQ_NOFIX={ missing:1, tgt_month:1, tgt_nogoal:1 };
 const SDQ_SEV={ high:{t:'ต้องแก้',c:'bad'}, mid:{t:'ควรดู',c:'warn'}, low:{t:'เล็กน้อย',c:''} };
+// ★ 24 ธ.ค. 69 — ยุบ "คุณภาพข้อมูล" + "เทียบฟอร์ม/ไลน์" เป็นหน้าเดียว
+//   ด่านเดิมทั้งหมดเป็นการ "เดาจากค่ากลาง" (น่าจะ/ผิดปกติ) เพราะเมื่อก่อนมีข้อมูลแหล่งเดียว
+//   การเทียบฟอร์มกับไลน์เป็นหลักฐานจริง — คนสองคนคีย์เลขเดียวกันคนละทาง
+//   ผลัดไหนสองแหล่งตรงกัน = ยืนยันแล้ว ด่านเดาจึงถูกซ่อน (ไม่ใช่ลบ กดดูได้)
+//   ผลัดไหนมีแหล่งเดียว = ด่านเดายังจำเป็นเหมือนเดิม
+let SDQ_CMP=null, SDQ_SHOWSUP=false;
 async function drawSalesQuality(){
   const box=$('sdq_body'); box.innerHTML='<div class="empty">กำลังตรวจ…</div>';
-  const r=await post({ action:'hr_sales_quality', password:pwd, branch_id:$('sd_branch').value||'', start:$('sd_start').value, end:$('sd_end').value });
+  const br=$('sd_branch').value||'', st=$('sd_start').value, en=$('sd_end').value;
+  const [r, c] = await Promise.all([
+    post({ action:'hr_sales_quality', password:pwd, branch_id:br, start:st, end:en }),
+    post({ action:'hr_sales_cmp',     password:pwd, branch_id:br, from:st,  to:en  }).catch(()=>null),
+  ]);
   if(!r.ok){ box.innerHTML='<div class="empty">'+esc(r.error||'ตรวจไม่สำเร็จ')+'</div>'; return; }
-  SDQ_DATA=r; sdqRender();
+  SDQ_DATA=r; SDQ_CMP=(c && c.ok) ? c : null; SDQ_SHOWSUP=false; sdqRender();
 }
+// ด่านที่เป็น "การเดาว่าน่าจะพิมพ์ผิด" — ถ้าสองแหล่งตรงกันแปลว่าไม่ได้พิมพ์ผิด จึงซ่อนได้
+// dup / cust_zero / copy_blocked / missing / tgt_* ไม่ซ่อน เพราะการก๊อปหรือการขาดข้อมูล
+// เกิดพร้อมกันได้ทั้งสองทาง การที่ตรงกันจึงไม่ได้พิสูจน์อะไร
+const SDQ_GUESS={ sale_tiny:1, cust_swap:1, cust_decimal:1, cust_odd:1, cheer_unit:1 };
+const SDQ_FIELD={ product:'ยอดสินค้า', card:'ยอดบัตร', total:'ยอดรวม', customers:'ลูกค้า' };
+const _sdqN=v=>(v==null||!isFinite(v))?'—':Number(v).toLocaleString('th-TH',{maximumFractionDigits:2});
 function sdqRender(){
   const box=$('sdq_body'), r=SDQ_DATA; if(!r) return;
-  const all=(r.issues||[]);
   const multi=!$('sd_branch').value;
-  const note='<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:#1e3a8a;line-height:1.75">'
-    +'<b>หน้านี้คืออะไร</b> — ตรวจทุกแถวยอดขายในช่วงที่เลือก (ตรวจแล้ว '+_thb(r.rows_scanned)+' แถว) ด้วย 2 ด่าน<br>'
-    +'<b>ด่าน 1</b> เทียบกับ<b>ค่ากลางของสาขานั้น × ผลัดนั้น</b> ไม่ได้ใช้เลขคงที่ จึงไม่ฟ้องผิดเวลายอดสาขาโตขึ้น<br>'
-    +'<b>ด่าน 2</b> <b>สอบทานเป้ากับเป้าที่ ผจก. ลงไว้ตั้งแต่วันที่ 1</b> (เมนูเป้าหมายรายเดือน) — ด่านนี้จับสิ่งที่ด่าน 1 จับไม่ได้ '
-    +'คือการคีย์เป้าคลาดทั้งเดือนอย่างเป็นระบบ และวันที่ขาดรายงานไปเลย<br>'
-    +'<b>ระบบคัดให้แล้ว</b> = เลขเพี้ยนนั้นไม่ถูกนำไปคิดในแดชบอร์ด/คะแนนพนักงานอยู่แล้ว (แต่ตารางยังโชว์ค่าดิบ) · '
-    +'<b>ยังนับอยู่</b> = ต้องไปตามเอง<br>'
-    +'ส่วนใหญ่กด <b>"แก้"</b> ท้ายแถวได้เลย — แก้ที่นี่ชนะไฟล์ไลน์เสมอ ถึงนำเข้าซ้ำทีหลังก็ไม่ถูกทับ และค่าเดิมถูกสำรองไว้กู้คืนได้'
+  // ---- รวมหลักฐานจากสองแหล่งเข้ากับด่านเดา ----
+  const cmp=SDQ_CMP, cRows=(cmp&&cmp.rows)||[], cStat=(cmp&&cmp.stat)||null;
+  const CST={}; cRows.forEach(x=>{ CST[x.branch_id+'|'+x.sale_date+'|'+x.shift_id]=x; });
+  let sup=0;
+  let all=(r.issues||[]).filter(o=>{
+    const cx=CST[o.branch_id+'|'+o.sale_date+'|'+o.shift];
+    if(cx && cx.state==='match' && SDQ_GUESS[o.kind]){ sup++; return !!SDQ_SHOWSUP; }
+    return true;
+  });
+  // ---- แถวขัดแย้ง: หลักฐานแรงที่สุด เอาขึ้นบนสุดของตารางเดียวกัน ----
+  const conflict=cRows.filter(x=>x.state==='diff').map(x=>{
+    const fs=['product','card','total','customers'].filter(k=>x.diff[k]!=null && Math.abs(x.diff[k])>0.5);
+    const w=fs.slice().sort((m,n)=>Math.abs(x.diff[n])-Math.abs(x.diff[m]))[0]||'total';
+    return { kind:'cmp_diff', sev:'high', state:'open',
+      branch_id:x.branch_id, branch_name:x.branch, sale_date:x.sale_date, shift:x.shift_id,
+      field:SDQ_FIELD[w]||w, value:'ฟอร์ม '+_sdqN(x.form[w])+' · ไลน์ '+_sdqN(x.line[w]),
+      normal:'ต่างกัน '+_sdqN(Math.abs(x.diff[w]))+(w==='customers'?' คน':' บาท'),
+      why:'ตัวเลขฝั่งฟอร์มกับฝั่งไลน์ไม่ตรงกัน'+(fs.length>1?(' '+fs.length+' ช่อง ('+fs.map(k=>SDQ_FIELD[k]).join(', ')+')'):'')
+          +' — ฟอร์มคีย์โดย '+(x.form_by||'—')+' · ไลน์ส่งโดย '+(x.line_by||'—')+' · ระบบใช้ค่าจากฟอร์ม',
+      todo:'เปิดใบปิดยอดของผลัดนั้นดูว่าเลขไหนถูก แล้วกด "แก้" ให้ตรงกับใบ' };
+  });
+  all=conflict.concat(all);
+  const tile=(lab,n,col,sub)=>'<div style="flex:1;min-width:104px;background:#fff;border:1.5px solid '+col+'33;border-radius:12px;padding:9px 11px">'
+    +'<div style="font-size:11.5px;color:var(--muted);font-weight:600">'+lab+'</div>'
+    +'<div style="font-size:20px;font-weight:800;color:'+col+';font-variant-numeric:tabular-nums">'+n+'</div>'
+    +(sub?('<div style="font-size:10.5px;color:var(--muted)">'+sub+'</div>'):'')+'</div>';
+  const evid = cStat
+    ? ('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">'
+      +tile('ยืนยันแล้ว',cStat.match,'#059669','สองแหล่งตรงกัน')
+      +tile('ขัดแย้ง',cStat.diff,'#dc2626','สองแหล่งไม่ตรงกัน')
+      +tile('มีแต่ฟอร์ม',cStat.form_only,'#2563eb','ไลน์ยังไม่ส่ง')
+      +tile('มีแต่ไลน์',cStat.line_only,'#b45309','ยังไม่คีย์ฟอร์ม')
+      +tile('ความแม่น',(cStat.pct_match==null?'—':cStat.pct_match+'%'),'#0f766e','จากที่เทียบได้ '+cStat.both+' ผลัด')
+      +'</div>')
+    : '<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:11px;padding:9px 12px;margin-bottom:10px;font-size:12px;color:#9a3412">ยังเทียบฟอร์มกับไลน์ไม่ได้ — แสดงเฉพาะด่านเดาจากค่ากลาง</div>';
+  const note=evid+'<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:#1e3a8a;line-height:1.75">'
+    +'<b>หน้านี้ตรวจอะไร</b> — ความถูกต้องของยอดขายทุกผลัดในช่วงที่เลือก เรียงตาม<b>ความแรงของหลักฐาน</b><br>'
+    +'<b>ชั้นที่ 1 · หลักฐานจริง</b> เทียบตัวเลขที่หัวหน้าผลัดคีย์ในฟอร์มปิดผลัด กับตัวเลขที่พิมพ์ส่งในกลุ่มไลน์ '
+    +'คนละคนคนละทาง — <b>ตรงกัน = ถูกแน่ ต่างกัน = มีคนผิดแน่</b> ไม่ต้องเดา<br>'
+    +'<b>ชั้นที่ 2 · ด่านเดาจากค่ากลาง</b> ใช้กับผลัดที่มีข้อมูลแหล่งเดียว เทียบกับ<b>ค่ากลางของสาขานั้น × ผลัดนั้น</b> ไม่ใช่ค่าเฉลี่ยรวมทุกสาขา<br>'
+    +'<b>ชั้นที่ 3 · สอบทานเป้า</b> เทียบเป้ารายวันกับเป้าเดือนที่ ผจก. ลงไว้ตั้งแต่วันที่ 1<br>'
+    +'<b>ค่าที่ระบบใช้จริง</b> = ยึดฟอร์มก่อนเสมอ ช่องไหนฟอร์มเว้นว่างจึงดึงของไลน์มาเติมให้เฉพาะช่องนั้น<br>'
+    +'<b>ระบบคัดให้แล้ว</b> = เลขเพี้ยนนั้นไม่ถูกนำไปคิดในแดชบอร์ด/คะแนน · <b>ยังนับอยู่</b> = ต้องไปตามเอง<br>'
+    +'ส่วนใหญ่กด <b>"แก้"</b> ท้ายแถวได้เลย — แก้ที่นี่ชนะไฟล์ไลน์เสมอ'
     +'</div>';
   if(!all.length){
     box.innerHTML=note+'<div class="card"><div class="card-b"><div class="empty" style="color:var(--green)">ไม่พบเลขที่ดูผิดปกติในช่วงนี้ — ข้อมูลสะอาด</div></div></div>';
     return;
   }
-  const c=r.counts||{};
+  const c=Object.assign({}, r.counts||{}); c.high=(c.high||0)+conflict.length;
   const chip=(k,lab,n,cls)=>'<button class="shsub-b'+(SDQ_FILTER===k?' on':'')+'" type="button" data-sdq="'+k+'" style="font-size:12.5px;padding:5px 11px">'
     +lab+' <b>'+n+'</b></button>';
-  const byKind=r.by_kind||{};
+  const byKind=Object.assign({}, r.by_kind||{});
+  if(conflict.length) byKind.cmp_diff=conflict.length;
   const chips='<div class="toolbar" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">'
     +chip('all','ทั้งหมด',all.length)
     +chip('high','ต้องแก้',c.high||0)+chip('mid','ควรดู',c.mid||0)+chip('low','เล็กน้อย',c.low||0)
@@ -23817,7 +23843,11 @@ function sdqRender(){
   const table='<div class="card"><div class="tablewrap"><table>'
     +'<thead><tr><th>ความเร่ง</th><th>วันที่</th><th>เรื่อง</th><th>ค่าที่คีย์ไว้</th><th></th></tr></thead>'
     +'<tbody>'+list.map(row).join('')+'</tbody></table></div></div>';
-  box.innerHTML=note+chips+table;
+  const supBar = sup ? ('<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:11px;padding:9px 12px;margin-top:10px;font-size:12.5px;color:#065f46;line-height:1.7">'
+    +'ซ่อนไว้ <b>'+sup+'</b> รายการ — ด่านเดาเตือนไว้ แต่<b>ฟอร์มกับไลน์ตรงกัน</b> จึงไม่ใช่การพิมพ์ผิด '
+    +'<button class="btn btn-sm" type="button" id="sdq_sup" style="margin-left:4px">'+(SDQ_SHOWSUP?'ซ่อนอีกครั้ง':'ขอดูด้วย')+'</button></div>') : '';
+  box.innerHTML=note+chips+table+supBar;
+  const _sb=$('sdq_sup'); if(_sb) _sb.onclick=()=>{ SDQ_SHOWSUP=!SDQ_SHOWSUP; sdqRender(); };
   box.querySelectorAll('[data-sdq]').forEach(b=>b.onclick=()=>{ SDQ_FILTER=b.dataset.sdq; sdqRender(); });
   box.querySelectorAll('[data-sqfix]').forEach(b=>b.onclick=()=>sdqFix(b.dataset.sqfix));
 }
@@ -30938,148 +30968,6 @@ function plbCard(p){
 })();
 
 
-/* ===== เทียบยอดฟอร์มปิดผลัด vs ข้อความไลน์ — ★ 24 ธ.ค. 69 ==============
-   อ่านอย่างเดียว ไม่มีปุ่มแก้ · การแก้ยอดยังอยู่ที่หน้าคุณภาพข้อมูลเหมือนเดิม  */
-// ★ 24 ธ.ค. 69 — ค่าเริ่มต้นโชว์เฉพาะผลัดที่คีย์ฟอร์มแล้ว
-//   ช่วงแรกมีแถวจากไลน์ล้วนค้างอยู่เป็นร้อย (ก่อนเริ่มใช้ฟอร์ม) ถ้าโชว์หมดจะยาวมากและไม่มีอะไรให้เทียบ
-let SCMP = { from:'', to:'', branch:'', only:'hasform', data:null, show:60 };
-
-function scN(n){ return n==null ? '—' : Number(n).toLocaleString('th-TH',{maximumFractionDigits:2}); }
-function scD(d){
-  if(d==null) return '<span class="muted">—</span>';
-  if(Math.abs(d)<=0.5) return '<span style="color:#15803d">ตรงกัน</span>';
-  const sign = d>0 ? '+' : '';
-  return '<b style="color:#b91c1c">'+sign+scN(d)+'</b>';
-}
-function scDay(iso){ try{ return new Date(iso+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short'}); }catch(e){ return iso; } }
-
-async function loadSalesCmp(){
-  if(!SCMP.to){
-    const t = new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
-    const f = new Date(Date.now()+7*3600e3 - 13*86400e3).toISOString().slice(0,10);
-    SCMP.to=t; SCMP.from=f; $('scmp_to').value=t; $('scmp_from').value=f;
-  }
-  $('scmp_body').innerHTML='<div class="muted" style="padding:22px;text-align:center">กำลังโหลด…</div>';
-  const r = await post({ action:'hr_sales_cmp', ...authBody(), from:SCMP.from, to:SCMP.to, branch_id:SCMP.branch });
-  if(r && r.installed===false){
-    $('scmp_notinstalled').style.display='';
-    $('scmp_body').innerHTML=''; $('scmp_stat').innerHTML=''; $('scmp_who').innerHTML=''; return;
-  }
-  $('scmp_notinstalled').style.display='none';
-  if(!r || !r.ok){
-    $('scmp_stat').innerHTML=''; $('scmp_who').innerHTML='';
-    $('scmp_body').innerHTML='<div class="muted" style="padding:22px;text-align:center">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>';
-    return;
-  }
-  SCMP.data=r;
-  const sel=$('scmp_branch');
-  if(sel && sel.options.length<=1 && r.branches && r.branches.length){
-    r.branches.forEach(b=>{ const o=document.createElement('option'); o.value=b.branch_id; o.textContent=b.branch_id+' · '+b.name; sel.appendChild(o); });
-    sel.value=SCMP.branch||'';
-  }
-  if(sel && !r.is_hq) sel.style.display='none';
-
-  const box=(v,l,c)=>'<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 13px">'
-    +'<div style="font-size:21px;font-weight:800;font-variant-numeric:tabular-nums'+(c?(';color:'+c):'')+'">'+v+'</div>'
-    +'<div style="font-size:12px;color:var(--muted)">'+l+'</div></div>';
-  const st=r.stat;
-  $('scmp_stat').innerHTML = box(st.both,'ผลัดที่เทียบได้')
-    + box(st.match,'ตรงกัน', st.match?'#15803d':'')
-    + box(st.diff,'ไม่ตรงกัน', st.diff?'#b91c1c':'')
-    + box(st.pct_match==null?'—':(st.pct_match+'%'),'ความแม่นของที่พิมพ์ไลน์', st.pct_match==null?'':(st.pct_match>=95?'#15803d':'#b45309'))
-    + box(st.form_only,'มีแต่ฟอร์ม (ยังไม่นำเข้าไลน์)')
-    + box(st.line_only,'มีแต่ไลน์ (ไม่ได้คีย์ฟอร์ม)', st.line_only?'#b45309':'')
-    + box(st.worst?scN(st.worst):'—','ต่างกันมากสุด (บาท)', st.worst?'#b91c1c':'');
-
-  // คนที่พิมพ์ไลน์พลาดบ่อย
-  if(r.who && r.who.length && r.who.some(w=>w.diff)){
-    $('scmp_who').innerHTML = '<div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 15px">'
-      +'<div style="font-weight:700;font-size:13.5px;margin-bottom:7px">คนที่พิมพ์ยอดส่งไลน์ไม่ตรงกับฟอร์มบ่อยสุด</div>'
-      +'<div class="muted" style="font-size:11.5px;margin-bottom:8px;line-height:1.6">นับเฉพาะผลัดที่มีทั้งสองฝั่ง — ไม่ตรงกันไม่ได้แปลว่าใครผิด ต้องเปิดดูว่าฝั่งไหนพิมพ์พลาด</div>'
-      + r.who.filter(w=>w.diff).map(w=>'<div style="display:flex;gap:9px;align-items:center;padding:5px 0;border-top:1px solid #f1f5f9">'
-          +'<div style="flex:1;min-width:0">'+esc(w.name)+'</div>'
-          +'<div style="font-variant-numeric:tabular-nums;font-size:13px"><b style="color:#b91c1c">'+w.diff+'</b> <span class="muted">/ '+w.n+' ผลัด</span></div></div>').join('')
-      +'</div>';
-  } else $('scmp_who').innerHTML='';
-  scRender();
-}
-
-function scRender(){
-  // ★ ห่อทั้งก้อน — แถวเดียวที่ข้อมูลเพี้ยนต้องไม่ทำให้ทั้งหน้าว่างเปล่าโดยไม่บอกอะไรเลย
-  try{ scRenderInner(); }
-  catch(e){
-    $('scmp_body').innerHTML='<div style="padding:22px;text-align:center;color:#b91c1c;font-size:13px;line-height:1.8">'
-      +'แสดงรายการไม่สำเร็จ<br><span class="muted" style="font-size:12px">'+esc(String(e.message||e))+'</span></div>';
-  }
-}
-function scRenderInner(){
-  const r=SCMP.data; if(!r) return;
-  let rows=r.rows;
-  if(SCMP.only==='hasform')     rows=rows.filter(x=>x.has_form);
-  else if(SCMP.only)            rows=rows.filter(x=>x.state===SCMP.only);
-  if(!rows.length){
-    $('scmp_body').innerHTML='<div class="muted" style="padding:28px;text-align:center;line-height:1.8">'
-      +(SCMP.only==='hasform'
-        ? 'ยังไม่มีผลัดไหนคีย์ฟอร์มปิดผลัดในช่วงวันที่เลือก<br><span style="font-size:12.5px">เลือก \'ทั้งหมด\' เพื่อดูยอดที่มาจากไลน์อย่างเดียว</span>'
-        : 'ไม่มีข้อมูลตามเงื่อนไขที่เลือก')+'</div>';
-    return;
-  }
-  const total=rows.length;
-  const more = total > SCMP.show;
-  if(more) rows = rows.slice(0, SCMP.show);
-  const pill=(s)=>({
-    diff:      '<span style="background:#fee2e2;color:#991b1b;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700">ไม่ตรงกัน</span>',
-    match:     '<span style="background:#dcfce7;color:#166534;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700">ตรงกัน</span>',
-    form_only: '<span style="background:#e0e7ff;color:#3730a3;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700">มีแต่ฟอร์ม</span>',
-    line_only: '<span style="background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700">มีแต่ไลน์</span>',
-  })[s]||'';
-  let html='', lastD='';
-  rows.forEach(x=>{
-    if(x.sale_date!==lastD){
-      lastD=x.sale_date;
-      html+='<div style="margin:16px 0 8px;font-weight:800;font-size:14.5px">'+esc(scDay(x.sale_date))+'</div>';
-    }
-    const line3=(l,f,ln,d)=>'<tr style="border-top:1px solid #f1f5f9">'
-      +'<td style="padding:5px 0">'+l+'</td>'
-      +'<td style="text-align:right;font-variant-numeric:tabular-nums">'+scN(f)+'</td>'
-      +'<td style="text-align:right;font-variant-numeric:tabular-nums">'+scN(ln)+'</td>'
-      +'<td style="text-align:right;font-variant-numeric:tabular-nums">'+scD(d)+'</td></tr>';
-    html+='<div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 15px;margin-bottom:9px'
-        +(x.state==='diff'?';border-left:3px solid #dc2626':'')+'">'
-      +'<div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:9px">'
-        +'<div style="font-weight:700;font-size:14px">'+esc(x.branch)+' · ผลัด'+esc(x.shift)+'</div>'+pill(x.state)
-        +'<div class="muted" style="margin-left:auto;font-size:11.5px">'
-          +(x.form_by?('ฟอร์ม: '+esc(x.form_by)):'')+(x.form_by&&x.line_by?' · ':'')+(x.line_by?('ไลน์: '+esc(x.line_by)):'')+'</div>'
-      +'</div>'
-      +'<table style="width:100%;border-collapse:collapse;font-size:13px">'
-      +'<tr style="color:var(--muted);font-size:11.5px;text-align:left">'
-        +'<th style="font-weight:600">รายการ</th><th style="text-align:right;font-weight:600">ฟอร์ม</th>'
-        +'<th style="text-align:right;font-weight:600">ไลน์</th><th style="text-align:right;font-weight:600">ต่างกัน</th></tr>'
-      + line3('ยอดสินค้า', x.form.product, x.line.product, x.diff.product)
-      + line3('ยอดบัตร',   x.form.card,    x.line.card,    x.diff.card)
-      + line3('ยอดรวม',    x.form.total,   x.line.total,   x.diff.total)
-      + line3('ลูกค้า',    x.form.customers, x.line.customers, x.diff.customers)
-      +'</table>'
-      + (x.state==='line_only'
-          ? '<div style="margin-top:9px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:7px 11px;font-size:12.5px;color:#92400e;line-height:1.6">ผลัดนี้ไม่ได้คีย์ฟอร์มปิดผลัด — ระบบใช้ตัวเลขจากไลน์</div>' : '')
-      + (x.state==='form_only'
-          ? '<div style="margin-top:9px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:7px 11px;font-size:12.5px;color:#3730a3;line-height:1.6">ยังไม่ได้นำเข้าข้อความไลน์ของวันนี้ — เทียบได้เมื่อนำเข้าแล้ว</div>' : '')
-      +'</div>';
-  });
-  if(more) html += '<div style="text-align:center;padding:6px 0 2px">'
-    +'<button class="btn btn-sec btn-sm" id="scmp_more">แสดงเพิ่ม (เหลืออีก '+(total-SCMP.show)+' ผลัด)</button></div>';
-  $('scmp_body').innerHTML=html;
-  if($('scmp_more')) $('scmp_more').onclick=()=>{ SCMP.show += 60; scRender(); };
-}
-
-(function scWire(){
-  const f=$('scmp_from'); if(!f) return;
-  f.onchange = ()=>{ SCMP.from=f.value; loadSalesCmp(); };
-  $('scmp_to').onchange = e=>{ SCMP.to=e.target.value; loadSalesCmp(); };
-  $('scmp_branch').onchange = e=>{ SCMP.branch=e.target.value; loadSalesCmp(); };
-  $('scmp_only').onchange = e=>{ SCMP.only=e.target.value; SCMP.show=60; scRender(); };
-  $('scmp_reload').onclick = ()=> loadSalesCmp();
-})();
 
 </script>
 
