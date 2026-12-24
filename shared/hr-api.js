@@ -18907,7 +18907,10 @@
         });
         const planBaht = focus.reduce((t, x) => t + (x.target_baht || 0), 0) + basics.reduce((t, x) => t + (x.target_baht || 0), 0);
         const soldBaht = focus.reduce((t, x) => t + (x.sold_baht || 0), 0) + basics.reduce((t, x) => t + (x.sold_baht || 0), 0);
-        const sd = salesMap[pl.branch_id + '|' + pl.shift_id] || null;
+        // ★ 24 ธ.ค. 69 — sales_daily เก็บชื่อผลัดเป็นภาษาไทย (เช้า/บ่าย/ดึก) ส่วน shift_plans เก็บรหัส (M/A/N)
+        //   ต้องลองทั้งสองแบบ: แถวเก่าที่ฟอร์มเขียนไว้เป็นรหัส ยังต้องหาเจอ
+        const sd = salesMap[pl.branch_id + '|' + (smap[pl.shift_id] || pl.shift_id)]
+                || salesMap[pl.branch_id + '|' + pl.shift_id] || null;
         const tgtTotal = pl.tgt_total == null ? null : Number(pl.tgt_total);
         const actTotal = sd ? Number(sd.sales_total || 0) : null;
         return {
