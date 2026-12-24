@@ -347,6 +347,7 @@
   .toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%); padding:13px 20px; border-radius:11px; font-size:14.5px; font-weight:500; z-index:100010; box-shadow:0 6px 20px rgba(0,0,0,.15); display:none; max-width:90vw;}
   .toast.show{display:block; animation:fadeUp .25s ease;}
   .toast.ok{background:var(--green); color:#fff;} .toast.err{background:var(--red); color:#fff;}
+  .toast.warn{background:#92400e; color:#fff; font-weight:500; line-height:1.6; text-align:left;}
   @keyframes fadeUp{from{opacity:0; transform:translate(-50%, 8px);} to{opacity:1; transform:translate(-50%, 0);}}
 
   .login{min-height:calc(100dvh - 65px); display:flex; align-items:center; justify-content:center; padding:20px;}
@@ -23215,7 +23216,15 @@ async function drawSalesShift(){
       const byMed = x.tgt>0 && m>0 && x.tgt>=m/3 && x.tgt<=m*3;
       const byGoal = x.tgt_ok!==false;
       x.tok = byMed && byGoal;
-      if(x.tgt>0 && m>0 && !byMed) BAD.push({ b:x.branch_name, d:x.sale_date, sh:x.shift, t:x.tgt, m, why:'' });
+      // ★ 24 ธ.ค. 69 — วันที่ยังไม่จบ (ผลัดดึกยังไม่ส่งยอด) ไม่ใช่ "เป้าผิด"
+      //   ไม่งั้นทุกวันจะขึ้นเป้าผิดทั้งแถวจนกว่าผลัดดึกจะส่งยอดเช้าวันรุ่งขึ้น
+      x.tpend = !x.tok && byMed && x.tgt_pending===true;
+      // ★ เหตุผลรายแถว — เดิมมีแต่ในกล่องเตือนบนสุด ต้องเลื่อนขึ้นไปอ่าน
+      x.twhy = x.tok ? '' : (!byMed
+        ? ('เป้าที่คีย์ไว้ '+_thb(x.tgt)+' บาท ห่างจากค่ากลางของผลัดนี้ (ปกติราว '+_thb(m)+' บาท) เกิน 3 เท่า')
+        : (x.tgt_why || 'เป้าของวันนี้ไม่ผ่านการสอบทานกับเป้าเดือนที่ลงไว้'));
+      if(x.tpend) ;
+      else if(x.tgt>0 && m>0 && !byMed) BAD.push({ b:x.branch_name, d:x.sale_date, sh:x.shift, t:x.tgt, m, why:'' });
       else if(byMed && !byGoal)    BAD.push({ b:x.branch_name, d:x.sale_date, sh:x.shift, t:x.tgt, m, why:x.tgt_why||'' });
       x.pct = (x.tok && x.sale>0) ? (x.sale/x.tgt*100) : null;
     });
@@ -23312,7 +23321,10 @@ async function drawSalesShift(){
   const cell=x=>{
     if(!x) return '<td colspan="2" style="color:var(--muted);text-align:center">—</td>';
     const pct=x.pct;
-    const tgtTxt = x.tgt>0 ? ('เป้า '+_thb(x.tgt)+(x.tok?'':' ⚠')) : 'ไม่มีเป้า';
+    const _wmk = x.tok ? '' : (x.tpend
+        ? ' <span class="sdsWhy" data-why="'+esc(x.twhy||'')+'" style="cursor:help;color:#64748b">⏳</span>'
+        : ' <span class="sdsWhy" data-why="'+esc(x.twhy||'')+'" title="'+esc(x.twhy||'')+'" style="cursor:help">⚠</span>');
+    const tgtTxt = x.tgt>0 ? ('เป้า '+_thb(x.tgt)+_wmk) : 'ไม่มีเป้า';
     // ★ กดที่ช่องยอด/เป้า เพื่อแก้ตัวเลขที่คีย์ผิดมาจากไลน์
     const ed = x.edited_at ? ('<span title="แก้โดย '+esc(x.edited_by||'')+(x.edit_note?(' — '+esc(x.edit_note)):'')+'" style="color:#1d4ed8;font-size:10.5px">✎ แก้แล้ว</span>') : '';
     // ★ 18 พ.ย. 69 — โชว์จำนวนลูกค้า + ยอดต่อหัว ของผลัดนั้นด้วย (ดูได้ว่ายอดมาจากคนเยอะหรือซื้อหัวละเยอะ)
@@ -23320,9 +23332,12 @@ async function drawSalesShift(){
     const cuTxt = x.customers>0 ? ('ลูกค้า '+_thb(x.customers)+' คน'+(head?(' · '+_thb(head)+'/หัว'):'')) : '';
     return '<td class="mono sdsCell" data-se="'+esc(x.branch_id)+'|'+esc(x.sale_date)+'|'+esc(x.shift)+'" title="กดเพื่อแก้ตัวเลข" '
         +'style="white-space:nowrap;cursor:pointer">'+_thb(x.sale)
-        +'<div style="font-size:11px;color:'+(x.tok||!x.tgt?'var(--muted)':'#b45309')+'">'+tgtTxt+' '+ed+'</div>'
+        +'<div style="font-size:11px;color:'+((x.tok||!x.tgt||x.tpend)?'var(--muted)':'#b45309')+'">'+tgtTxt+' '+ed+'</div>'
         +(cuTxt?('<div style="font-size:11px;color:var(--muted)">'+cuTxt+'</div>'):'')+'</td>'
-      +'<td style="white-space:nowrap"><span class="pill '+sdsPctCls(pct)+'">'+(pct==null?(x.tgt>0?'เป้าผิด':'—'):Math.round(pct)+'%')+'</span>'
+      +'<td style="white-space:nowrap"><span class="pill '+(pct==null&&x.tpend?'':sdsPctCls(pct))+'"'
+        +(pct==null&&x.tgt>0?(' title="'+esc(x.twhy||'')+'"'):'')
+        +(pct==null&&x.tpend?' style="background:#f1f5f9;color:#475569"':'')+'>'
+        +(pct==null?(x.tgt>0?(x.tpend?'รอผลัดดึก':'เป้าผิด'):'—'):Math.round(pct)+'%')+'</span>'
       +'<div style="font-size:11px;color:var(--muted);margin-top:2px">'+(x.lead_name?esc(x.lead_name):'ไม่มีหัวหน้าผลัด')+(x.staff_n?(' · '+x.staff_n+' คน'):'')+'</div></td>';
   };
   const dayTable='<div class="card"><div class="tablewrap"><table>'
@@ -23349,12 +23364,18 @@ async function drawSalesShift(){
     +'</div>';
   const warn = BAD.length ? ('<div style="background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:#8a5a00;line-height:1.8">'
     +'<b>เป้าที่คีย์ผิด '+BAD.length+' รายการ — ไม่ถูกนำมาคิด % ของเป้า</b> (ยอดขายของวันนั้นยังนับตามปกติ)<br>'
+    +'<span style="opacity:.85">วันที่ยังไม่จบ (ผลัดดึกยังไม่ส่งยอด) ขึ้น <b>รอผลัดดึก</b> สีเทา ไม่นับเป็นเป้าผิด · แตะ ⚠ ในช่องเป้าเพื่อดูเหตุผลรายแถว</span><br>'
     +BAD.slice(0,6).map(z=>esc(z.b)+' · '+(+z.d.slice(8,10))+'/'+(+z.d.slice(5,7))+' ผลัด'+esc(z.sh)
         +' — คีย์ไว้ <b>'+_thb(z.t)+'</b> '+(z.why?('<span style="opacity:.85">'+esc(z.why)+'</span>'):('(ปกติราว '+_thb(z.m)+')'))).join('<br>')
     +(BAD.length>6?'<br>…':'')+'<br>แก้ที่ต้นทางในกลุ่มไลน์แล้วกด "จัดหมวด/แยกยอดขายย้อนหลัง" ที่หน้าฟีด ตัวเลขจะกลับมาถูก</div>') : '';
   box.innerHTML=note+tgtBandHTML(r.tgt_month,r.tgt_goal_missing)+warn+'<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin-bottom:12px">'+cards+'</div>'+chart+brTable+dayTable;
   SDS_ROWS={}; rows.forEach(x=>{ SDS_ROWS[x.branch_id+'|'+x.sale_date+'|'+x.shift]=x; });
-  box.querySelectorAll('[data-se]').forEach(td=>td.onclick=()=>sdsEdit(td.dataset.se));
+  box.querySelectorAll('[data-se]').forEach(td=>td.onclick=(ev)=>{
+    // ★ 24 ธ.ค. 69 — แตะที่ ⚠/⏳ บอกเหตุผลเลย (iPad ไม่มี hover จึงพึ่ง title อย่างเดียวไม่ได้)
+    const wy=ev.target.closest('.sdsWhy');
+    if(wy){ ev.stopPropagation(); toast('warn', wy.dataset.why||'ไม่ทราบเหตุผล'); return; }
+    sdsEdit(td.dataset.se);
+  });
 }
 
 // ---- แก้ยอดขายรายผลัด (คีย์ผิดจากไลน์) ----
