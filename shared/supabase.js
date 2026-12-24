@@ -7128,7 +7128,7 @@
       if(error) throw error;
 
       // ---- เขียนลง sales_daily (ของเดิมทั้งระบบอ่านจากตารางนี้) ----
-      let salesSaved = false, salesErr = '';
+      let salesSaved = false, salesErr = '', salesKept = [];
       try{
         const now = new Date().toISOString();
         const row = {
@@ -7149,11 +7149,22 @@
           form_product: sp, form_card: sc2, form_total: st, form_customers: cu,
           form_at: now, form_by: who,
         };
+        // ★ 24 ธ.ค. 69 — สำรองรายช่อง: ช่องไหนหัวหน้าผลัดเว้นว่าง อย่าเขียนทับของไลน์
+        //   ตัด key ที่เป็น null ออกจาก payload — Supabase upsert จะอัปเดตเฉพาะคอลัมน์ที่ส่งไป
+        //   ค่าเดิมที่ไลน์เคยส่งมาจึงอยู่ครบ  ส่วน form_* ยังเขียน null ตามจริง (เป็นบันทึกของฟอร์ม)
+        //   พิมพ์ 0 ไม่ใช่เว้นว่าง — _planNum('0') คืน 0 จึงถูกส่งไปทับตามเจตนา
+        const _KEEPNULL = { branch_id:1, sale_date:1, shift:1, reporter:1, source:1,
+                            edited_at:1, edited_by:1, edit_note:1,
+                            form_product:1, form_card:1, form_total:1, form_customers:1, form_at:1, form_by:1 };
+        const _blank = [];
+        Object.keys(row).forEach(k=>{
+          if(row[k]==null && !_KEEPNULL[k]){ _blank.push(k); delete row[k]; }
+        });
         const r = await sb.from('sales_daily').upsert(row, { onConflict:'branch_id,sale_date,shift' });
-        if(r.error) salesErr = r.error.message; else salesSaved = true;
+        if(r.error) salesErr = r.error.message; else { salesSaved = true; salesKept = _blank; }
       }catch(e){ salesErr = String(e.message||e); }
 
-      return { ok:true, sales_saved: salesSaved, sales_error: salesErr, focus_baht: Math.round(fxSold*100)/100 };
+      return { ok:true, sales_saved: salesSaved, sales_error: salesErr, sales_kept: salesKept, focus_baht: Math.round(fxSold*100)/100 };
     }catch(e){
       if(_planNotInstalled(e)) return { ok:false, installed:false, error:'ยังไม่ได้ติดตั้งระบบแผนผลัด' };
       return { ok:false, error:String(e.message||e) };
