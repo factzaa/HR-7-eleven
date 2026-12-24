@@ -30608,6 +30608,25 @@ function lnBadge(x){
   return P('ค้างคืน','#eff6ff','#bfdbfe','#1d4ed8');
 }
 
+// ★ 24 ธ.ค. 69 — รูปหลักฐานของใบยืม
+//   ตารางเก็บรูปไว้ 3 ชุดมาตั้งแต่แรก (ตอนส่งมอบ · ตอนคืน · ตอนยืนยันรับคืน)
+//   แต่หน้า HR ไม่เคยเอามาแสดงเลย ต้องเปิด Supabase ดูเอง
+//   แสดงเป็นรูปย่อ แตะแล้วขยายด้วยตัวดูรูปเดิมของหน้านี้
+function lnPhotos(x){
+  const set = [
+    ['ตอนส่งมอบ', x.lend_photos],
+    ['ตอนคืน',    x.ret_photos],
+    ['ยืนยันรับคืน', x.ok_photos],
+  ].filter(g => Array.isArray(g[1]) && g[1].length);
+  if(!set.length) return '<span class="muted" style="font-size:12px">ไม่มีรูป</span>';
+  return set.map(g =>
+    '<div style="margin-bottom:5px">'
+    +'<div class="muted" style="font-size:10.5px;margin-bottom:2px">'+esc(g[0])+' ('+g[1].length+')</div>'
+    +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
+    + g[1].map(u => '<img loading="lazy" src="'+esc(u)+'" onclick="lightbox(this)" '
+        +'style="width:44px;height:44px;object-fit:cover;border-radius:7px;cursor:zoom-in;border:1px solid var(--line)">').join('')
+    +'</div></div>').join('');
+}
 function lnRender(){
   const r=LNB.data; if(!r) return;
   if(!r.rows.length){ $('ln_list').innerHTML='<div class="muted" style="padding:26px;text-align:center">ไม่มีรายการในหมวดนี้</div>'; return; }
@@ -30616,7 +30635,7 @@ function lnRender(){
   $('ln_list').innerHTML =
     '<div style="overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:14px">'
     +'<table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:980px"><thead><tr>'
-    + ['ใบ','รายการ','เจ้าของ → ผู้ยืม','ค้าง','ส่งมอบเมื่อ','ผู้มารับของ','กำหนดคืน','สถานะ',''].map(h=>
+    + ['ใบ','รายการ','เจ้าของ → ผู้ยืม','ค้าง','ส่งมอบเมื่อ','ผู้มารับของ','กำหนดคืน','รูปหลักฐาน','สถานะ',''].map(h=>
         '<th style="text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:9px 11px;background:#fafbfa;border-bottom:1px solid var(--line);white-space:nowrap">'+h+'</th>').join('')
     +'</tr></thead><tbody>'
     + r.rows.map(x=>{
@@ -30638,6 +30657,7 @@ function lnRender(){
         +'<td style="'+TD+'">'+esc(x.taken_by_name||'—')
           +(x.taken_outsider?'<div class="muted" style="font-size:12px">คนนอก/ไม่ใช่พนักงาน</div>':'')+'</td>'
         +'<td style="'+TD+';'+NOW+'">'+(x.due_date?beDate(x.due_date):'<span class="muted">ไม่กำหนด</span>')+'</td>'
+        +'<td style="'+TD+';min-width:150px">'+lnPhotos(x)+'</td>'
         +'<td style="'+TD+'">'+lnBadge(x)
           +(x.pinged&&x.pinged.length?('<div class="muted" style="font-size:12px">ทวงแล้วด่าน '+x.pinged.join(', ')+' วัน</div>'):'')
           +(x.closed_reason?('<div class="muted" style="font-size:12px">'+esc(x.closed_reason)+'</div>'):'')+'</td>'
