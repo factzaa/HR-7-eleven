@@ -3452,8 +3452,12 @@ function plPinHTML(cur, r){
     +'<div id="pl_pinbd" style="display:none;padding:12px 13px 13px;border-top:1px solid #b9ddc8">'
       +(has
         ? ('<div style="display:flex;gap:8px">'+cell('เป้าสินค้า',plF0(cur.tgt_product))+cell('เป้าบัตร',plF0(cur.tgt_card))+cell('เป้ารวม',plF0(cur.tgt_total))+'</div>'
-          +'<div style="display:flex;gap:8px;margin-top:8px">'+cell('ลูกค้า',plF0(cur.tgt_customers))
-            +cell('% เติบโต',(cur.grow_pct==null?'—':cur.grow_pct+'%'))+cell('ต้องหาโฟกัส',plF0(cur.grow_baht)+' ฿')+'</div>')
+          +'<div style="display:flex;gap:8px;margin-top:8px">'+cell('เป้าลูกค้า',plF0(cur.tgt_customers))
+            // ★ 24 ธ.ค. 69 — เป้าต่อหัว ระบบคิดให้ ไม่ได้ให้พนักงานคีย์ (หน้าจอ SC ไม่มีช่องนี้)
+            +cell('เป้าต่อหัว',(cur.tgt_product!=null && cur.tgt_customers) ? plF2(cur.tgt_product/cur.tgt_customers) : '—')
+            +cell('% เติบโต',(cur.grow_pct==null?'—':cur.grow_pct+'%'))+'</div>'
+          +'<div style="display:flex;gap:8px;margin-top:8px">'+cell('ต้องหาโฟกัส',plF0(cur.grow_baht)+' ฿')
+            +cell('โฟกัสที่วางไว้',plF0(cur.plan_baht)+' ฿')+'</div>')
         : '<div class="muted" style="font-size:13px">หัวหน้าผลัดยังไม่ได้คีย์เป้าจากหน้าจอ SC</div>')
       +(items?('<h3 class="sec" style="margin:13px 2px 2px">สินค้าโฟกัสผลัดนี้</h3>'+items):'')
       +(cur&&cur.meet_note?('<div style="background:#fffbea;border:1px solid #e4cf8a;border-radius:11px;padding:10px 12px;margin-top:11px;font-size:13px;line-height:1.6;color:#6b5a23">'
