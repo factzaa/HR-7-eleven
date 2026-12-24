@@ -6441,8 +6441,17 @@
       // ★ 24 ธ.ค. 69 — แยก "วันยังไม่จบ" ออกจาก "เป้าคีย์ผิด"
       //   ผลัดดึกของวันไหน ส่งยอดตอนเช้าวันรุ่งขึ้น วันนี้กับเมื่อวานจึงขาดผลัดเป็นธรรมดา
       //   ถ้าติดแค่เรื่องเป้ารายผลัดขาด ให้บอกว่า "รอ" ไม่ใช่ "ผิด" — จะหายเองเมื่อยอดมาครบ
-      d.pending = !d.shift_ok && d.day_ok && d.split_ok !== false
-        && d.sh_tn < d.sh_n && !!today && d.sale_date >= addDays(today, -1);
+      //   สาเหตุที่ shift_ok เป็นเท็จในวันแบบนี้คือ dayT = null (ยังไม่ครบ 3 ผลัด
+      //   และยังไม่มีแถวสิ้นวัน) ทำให้ day_ok เป็นเท็จตามไปด้วย — ห้ามเอา day_ok
+      //   มาเป็นเงื่อนไขของ pending เพราะมันเป็นเท็จเสมอในวันที่ยังไม่จบ
+      //   นับเฉพาะเคส "ผลัดยังมาไม่ครบ" เท่านั้น ถ้าผลัดมาครบแล้วแต่ขาดเป้า
+      //   นั่นคือความผิดพลาดจริง ต้องเตือนตามปกติ
+      d.pending = !d.shift_ok && d.split_ok !== false
+        && d.sh_tn === d.sh_n && d.sh_n < 3
+        && !(d.eod_t != null && d.eod_t > 0)
+        && m.level !== 'bad'
+        && !flags.some(f => f.c === 'tgt_off_month')
+        && !!today && d.sale_date >= addDays(today, -1);
       d.level = flags.length ? 'bad' : (m.level === 'bad' ? 'bad' : (m.level === 'warn' ? 'warn' : 'ok'));
       d.why = flags.map(f => f.w).join(' · ') || (m.level === 'bad' ? m.why : '');
     });
