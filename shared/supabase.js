@@ -6872,6 +6872,29 @@
     }
   }
 
+  // ★ 24 ธ.ค. 69 — แปลงรหัสกะเป็นชื่อไทยก่อนเขียนลง sales_daily
+  //   ตาราง sales_daily คีย์ด้วย (สาขา, วันที่, ผลัด) และฝั่งไลน์เขียนชื่อไทยมาตลอด
+  //   ถ้าฟอร์มเขียนรหัส M/A/N จะกลายเป็นคนละแถวกับไลน์ แยกกันอยู่ ไม่มีวันเทียบกันได้
+  //   ต้องยอมตามฝั่งไลน์ เพราะรายงาน/สรุปยอด/เงินเดือนทั้งระบบอ่านชื่อไทยอยู่แล้ว
+  let _shNameMap = null;
+  async function _planShiftName(shiftId){
+    const k = String(shiftId||'');
+    if(!k) return k;
+    if(!_shNameMap){
+      _shNameMap = {};
+      try{
+        const { data } = await sb.from('shifts').select('shift_id,name,main_shift');
+        (data||[]).forEach(r=>{
+          const nm = String(r.name||'').trim();
+          if(!nm) return;
+          // ชื่อของรหัสหลัก (M/A/N) ชนะชื่อของกะย่อย เช่น M8 ที่ main_shift=M
+          if(String(r.shift_id)===String(r.main_shift) || !_shNameMap[r.shift_id]) _shNameMap[r.shift_id] = nm;
+        });
+      }catch(e){ _shNameMap = {}; }
+    }
+    return _shNameMap[k] || k;   // ไม่รู้จัก → ใช้ค่าเดิม ดีกว่าเขียนค่าว่าง
+  }
+
   // ---------- บันทึกเป้า + % เติบโต + รายการโฟกัส (ขั้นที่ 1-3 ของแผ่นประชุม) ----------
   async function planSave(empId, p){
     p = p || {};
@@ -7109,7 +7132,8 @@
       try{
         const now = new Date().toISOString();
         const row = {
-          branch_id: pl.branch_id, sale_date: _planDay(pl.plan_date), shift: pl.shift_id,
+          branch_id: pl.branch_id, sale_date: _planDay(pl.plan_date),
+          shift: await _planShiftName(pl.shift_id),   // ★ ชื่อไทย ให้ตรงกับที่ไลน์เขียน
           target_product: pl.tgt_product, target_card: pl.tgt_card, target_total: pl.tgt_total,
           sales_product: sp, sales_card: sc2, sales_total: st,
           customers: cu, per_head: cu ? Math.round(sp/cu*100)/100 : null,
