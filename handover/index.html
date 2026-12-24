@@ -53,10 +53,23 @@
   .stepdone>.stephead{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
   .stepdone>.stephead>.n{background:#16a34a}
   .stepdone>.stephead>.cv{color:#16a34a}
-  /* ★ 24 ธ.ค. 69 — แผนผลัด: ช่องกรอกต้องย่อได้ ไม่งั้นแถวสองช่องล้นจอ 390px */
-  #plan_pin input{min-width:0}
+  /* ★ 24 ธ.ค. 69 — แผนผลัด
+     กฎรวมของหน้านี้จับแค่ input[type=text] — ช่องของแผนผลัดเป็น inputmode ไม่ใช่ type=text
+     ถ้าไม่เขียนทับตรงนี้ ช่องกรอกจะกลายเป็นกล่องสี่เหลี่ยมดิบของเบราว์เซอร์ */
+  #plan_pin input{
+    width:100%;min-width:0;box-sizing:border-box;
+    font:inherit;font-size:16px;
+    border:1.5px solid var(--line);border-radius:11px;
+    padding:11px 13px;background:#fff;color:var(--txt);
+    font-variant-numeric:tabular-nums;
+  }
+  #plan_pin input:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+  #plan_pin input::placeholder{color:#9aa3b2}
+  #plan_pin input[disabled]{background:#f6f7f9;color:var(--muted)}
   #plan_pin .row2{min-width:0}
   #plan_pin .card{margin-bottom:12px}
+  /* ป้ายชื่อช่องเล็ก ๆ เหนือช่องกรอก — เห็นว่ากรอกอะไรแม้พิมพ์ไปแล้ว */
+  #plan_pin .fl{font-size:11.5px;color:var(--muted);margin:0 0 4px 2px;font-weight:600}
   .taskcard{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
   .taskcard .top{display:flex;align-items:center;gap:10px}
   .taskcard .t{flex:1;font-size:14.5px;font-weight:600;line-height:1.5}
@@ -3271,6 +3284,17 @@ function renderPlan(){
   plWire();
 }
 
+// วันที่แบบไทยสั้น ๆ — '2026-12-25' → 'พรุ่งนี้ 25 ธ.ค.'
+function plDateTH(iso){
+  if(!iso) return '';
+  try{
+    const t = new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+    const d = new Date(iso+'T00:00:00');
+    const txt = d.toLocaleDateString('th-TH',{day:'numeric',month:'short'});
+    const diff = Math.round((new Date(iso+'T00:00:00') - new Date(t+'T00:00:00'))/86400000);
+    return (diff===0?'วันนี้ ':diff===1?'พรุ่งนี้ ':diff===-1?'เมื่อวาน ':'') + txt;
+  }catch(e){ return iso; }
+}
 function plPinHTML(cur, r){
   const has = !!(cur && cur.tgt_total!=null);
   const head = has
@@ -3332,21 +3356,25 @@ function plEditHTML(r){
   const d=r.drafting, ahead=r.plan_ahead;
   const gw = (d && d.grow_pct!=null) ? d.grow_pct : r.grow_default;
   return '<div class="card">'
-    +'<div style="font-size:14.5px;font-weight:700">'+(ahead?'วางแผนให้ผลัดเช้า '+esc(r.plan_for):'ตั้งเป้าผลัดนี้')+'</div>'
+    +'<div style="font-size:14.5px;font-weight:700">'+(ahead?'วางแผนให้ผลัดเช้า '+esc(plDateTH(r.plan_for)):'ตั้งเป้าผลัดนี้')+'</div>'
     +'<div class="muted" style="font-size:12px;margin-bottom:10px">'
       +(ahead?'เช้าลูกค้าเยอะ ประชุมก่อนเริ่มผลัดไม่ได้ — วางแผนตอนสิ้นผลัดให้เช้าพรุ่งนี้ (หน้าจอ SC เห็นเป้าล่วงหน้าอยู่แล้ว)'
              :'ขั้นเตรียมความพร้อมก่อนรับผลัด — เปิดหน้าจอ SC แล้วลอกตัวเลขของผลัดนี้มา')+'</div>'
 
     +'<label>1 · เป้าจากหน้าจอ SC</label>'
-    +'<div class="row2" style="gap:8px"><input id="pl_tp" inputmode="decimal" placeholder="เป้าสินค้า" style="text-align:right" value="'+(d&&d.tgt_product!=null?d.tgt_product:'')+'">'
-      +'<input id="pl_tc" inputmode="decimal" placeholder="เป้าบัตร" style="text-align:right" value="'+(d&&d.tgt_card!=null?d.tgt_card:'')+'"></div>'
-    +'<div class="row2" style="gap:8px;margin-top:8px"><input id="pl_tu" inputmode="numeric" placeholder="เป้าลูกค้า (คน)" style="text-align:right" value="'+(d&&d.tgt_customers!=null?d.tgt_customers:'')+'">'
-      +'<div style="flex:1;background:#e7f3ec;border:1.5px solid #b9ddc8;border-radius:11px;padding:12px 13px;font-size:15px;font-weight:700;color:#00582f;text-align:right;font-variant-numeric:tabular-nums" id="pl_tt">—</div></div>'
-    +'<div class="muted" style="font-size:11.5px;margin-top:5px">เป้ารวมกับยอดต่อหัว ระบบบวกให้ ไม่ต้องพิมพ์</div>'
+    +'<div class="row2" style="gap:8px">'
+      +'<div style="flex:1;min-width:0"><div class="fl">เป้าสินค้า</div><input id="pl_tp" inputmode="decimal" placeholder="0" style="text-align:right" value="'+(d&&d.tgt_product!=null?d.tgt_product:'')+'"></div>'
+      +'<div style="flex:1;min-width:0"><div class="fl">เป้าบัตร</div><input id="pl_tc" inputmode="decimal" placeholder="0" style="text-align:right" value="'+(d&&d.tgt_card!=null?d.tgt_card:'')+'"></div></div>'
+    +'<div class="row2" style="gap:8px;margin-top:8px">'
+      +'<div style="flex:1;min-width:0"><div class="fl">เป้าลูกค้า (คน)</div><input id="pl_tu" inputmode="numeric" placeholder="0" style="text-align:right" value="'+(d&&d.tgt_customers!=null?d.tgt_customers:'')+'"></div>'
+      +'<div style="flex:1;min-width:0"><div class="fl">เป้ารวม · ระบบบวกให้</div>'
+        +'<div style="background:#e7f3ec;border:1.5px solid #b9ddc8;border-radius:11px;padding:11px 13px;font-size:15px;font-weight:700;color:#00582f;text-align:right;font-variant-numeric:tabular-nums" id="pl_tt">—</div></div></div>'
+    +'<div class="muted" style="font-size:11.5px;margin-top:5px">ยอดต่อหัวระบบคิดให้ตอนปิดผลัด ไม่ต้องพิมพ์</div>'
 
     +'<label style="margin-top:13px">2 · ตั้ง % เติบโตจากเป้าหน้าจอ</label>'
-    +'<div class="row2" style="gap:8px"><input id="pl_gw" inputmode="decimal" placeholder="%" style="text-align:right;max-width:110px" value="'+gw+'">'
-      +'<div style="flex:1;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:11px;padding:12px 13px;font-size:14px;color:#1d4ed8;font-variant-numeric:tabular-nums" id="pl_need">ต้องหาโฟกัส —</div></div>'
+    +'<div class="row2" style="gap:8px;align-items:flex-end">'
+      +'<div style="flex:0 0 108px;min-width:0"><div class="fl">% เติบโต</div><input id="pl_gw" inputmode="decimal" placeholder="10" style="text-align:right" value="'+gw+'"></div>'
+      +'<div style="flex:1;min-width:0;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:11px;padding:11px 13px;font-size:14px;color:#1d4ed8;font-variant-numeric:tabular-nums" id="pl_need">ต้องหาโฟกัส —</div></div>'
 
     +'<label style="margin-top:13px">3 · สินค้าโฟกัส</label>'
     +'<div id="pl_items"></div>'
