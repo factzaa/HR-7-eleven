@@ -461,6 +461,7 @@
         case 'hr_loan_get':       return await hrLoanGet(p);
         case 'hr_loan_board':     return await hrLoanBoard(p);
         case 'hr_plan_board':     return await hrPlanBoard(p, p);
+        case 'hr_sales_cmp':      return await hrSalesCompare(p, p);
         case 'hr_loan_ping':      return await hrLoanPing(p);
         // ---- เบิกเงินล่วงหน้า ----
         case 'hr_advance_config_get': return await hrAdvanceConfigGet();
@@ -5888,6 +5889,15 @@
   function _salesRow(s, meta) {
     const row = { branch_id: meta.branch_id, group_id: meta.group_id, sale_date: meta.sale_date, shift: s.shift, reporter: meta.reporter, source: meta.source, raw_text: meta.raw_text, extra: (s.extra && Object.keys(s.extra).length) ? s.extra : null };
     _SALES_COLS.forEach(k => { let v = (s[k] === undefined ? null : s[k]); if (v != null && Math.abs(v) > _SALES_CAP[k]) v = null; row[k] = v; });   // กันเลขเพี้ยน/ตัวเลขต่อกัน
+    // ★ 24 ธ.ค. 69 — เก็บตัวเลขฝั่งไลน์ไว้ต่างหาก เพื่อเอาไปเทียบกับฟอร์มปิดผลัด
+    //   ของเดิม: ผลัดที่คีย์ฟอร์มแล้ว ตัวเลขไลน์จะถูก _salesKeepEdited ทิ้งไปเลย เหลือเทียบไม่ได้
+    //   ตอนนี้ line_* เป็นช่องของฝั่งไลน์เอง ฟอร์มไม่แตะ จึงอยู่ครบทั้งสองฝั่ง
+    //   ทุกทางที่นำเข้าไลน์ (นำเข้าไฟล์ · เว็บฮุคสด · แก้ข้อความ) ผ่านฟังก์ชันนี้หมด จุดเดียวพอ
+    row.line_product   = row.sales_product;
+    row.line_card      = row.sales_card;
+    row.line_total     = row.sales_total;
+    row.line_customers = row.customers;
+    row.line_at        = new Date().toISOString();
     return row;
   }
   // หา "วันที่ของรายงาน" จากในข้อความ (เช่น วันที่ 01/06/69) — ถ้าไม่มีใช้วันที่ส่ง
@@ -6602,7 +6612,7 @@
     let edited = [];
     try {
       edited = await fetchPaged(() => sb().from('sales_daily')
-        .select('branch_id,sale_date,shift,target_total,sales_total,customers,per_head,edited_at,edited_by,edit_note,orig')
+        .select('branch_id,sale_date,shift,target_total,sales_total,customers,per_head,edited_at,edited_by,edit_note,orig,form_at,form_product,form_card')
         .not('edited_at', 'is', null).gte('sale_date', dates[0]).lte('sale_date', dates[dates.length - 1]).order('id'));
     } catch (e) { return rows; }   // ยังไม่ได้รัน sales_edit.sql → ทำงานแบบเดิม
     if (!edited.length) return rows;
@@ -6610,10 +6620,21 @@
     return rows.map(r => {
       const e = m[r.branch_id + '|' + r.sale_date + '|' + r.shift];
       if (!e) return r;
-      return Object.assign({}, r, {
+      // ★ 24 ธ.ค. 69 — คืนค่า sales_* ที่แก้มือ/คีย์ฟอร์มไว้ แต่ "ไม่แตะ" line_* ของ r
+      //   line_* คือตัวเลขที่เพิ่งแกะจากข้อความรอบนี้ ต้องถูกเขียนลงไปเพื่อเอาไว้เทียบ
+      const keep = {
         target_total: e.target_total, sales_total: e.sales_total, customers: e.customers, per_head: e.per_head,
         edited_at: e.edited_at, edited_by: e.edited_by, edit_note: e.edit_note, orig: e.orig,
-      });
+      };
+      // ★ แถวที่มาจากฟอร์มปิดผลัด ต้องกัน sales_product/sales_card ด้วย
+      //   ของเดิมกันไว้แค่ 4 ช่อง (เพราะหน้าแก้มือของสำนักงานแก้ได้แค่นั้น)
+      //   ฟอร์มคีย์ยอดสินค้า/ยอดบัตรมาด้วย ถ้าไม่กัน ไลน์จะทับสองช่องนี้
+      //   จนได้แถวที่ยอดสินค้ามาจากไลน์ แต่ยอดรวมมาจากฟอร์ม — ขัดกันเอง
+      if (e.form_at) {
+        if (e.form_product != null) keep.sales_product = e.form_product;
+        if (e.form_card    != null) keep.sales_card    = e.form_card;
+      }
+      return Object.assign({}, r, keep);
     });
   }
 
@@ -18940,6 +18961,110 @@
       };
     } catch (e) {
       if (_planbMissing(e)) return { ok: false, installed: false, error: 'ยังไม่ได้ติดตั้งระบบแผนผลัด — ต้องรัน supabase/shift_plans.sql ก่อน' };
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  }
+
+
+  // ============================================================
+  // เทียบยอดขาย: ฟอร์มปิดผลัด vs ข้อความไลน์            ★ 24 ธ.ค. 69
+  //   โจทย์ตั้งต้น: พนักงานพิมพ์ยอดส่งไลน์ผิด อยากรู้ว่าผิดบ่อยแค่ไหน ตรงไหน
+  //   อ่านอย่างเดียว ไม่แก้ข้อมูล — การแก้ยอดยังทำที่หน้าคุณภาพข้อมูลเหมือนเดิม
+  //   ผจก. เห็นเฉพาะสาขาตัวเอง (กรองที่เซิร์ฟเวอร์)
+  // ============================================================
+  const CMP_TOL = 0.5;        // ต่างกันไม่เกิน 50 สตางค์ ถือว่าตรงกัน (ปัดเศษ)
+  function _cmpMissing(e) {
+    return /form_at|form_product|line_product|42703|PGRST204|column .* does not exist|schema cache/i.test(String((e && e.message) || e || ''));
+  }
+  async function hrSalesCompare(p, auth) {
+    p = p || {};
+    const actor = await _scActor(auth || p);
+    if (actor.role === 'invalid') return { ok: false, error: 'สิทธิ์ไม่ถูกต้อง — ล็อกอินใหม่' };
+    const to   = String(p.to   || '').slice(0, 10) || bkkToday();
+    const from = String(p.from || '').slice(0, 10) || addDays(to, -13);
+    try {
+      let q = sb().from('sales_daily')
+        .select('branch_id,sale_date,shift,sales_product,sales_card,sales_total,customers,'
+              + 'form_product,form_card,form_total,form_customers,form_at,form_by,'
+              + 'line_product,line_card,line_total,line_customers,line_at,reporter,source')
+        .gte('sale_date', from).lte('sale_date', to);
+      if (actor.role === 'mgr') q = q.eq('branch_id', actor.branch_id);
+      else if (p.branch_id) q = q.eq('branch_id', String(p.branch_id));
+      const { data, error } = await q;
+      if (error) {
+        if (_cmpMissing(error)) return { ok: false, installed: false, error: 'ยังไม่ได้ติดตั้งระบบเทียบยอด — ต้องรัน supabase/sales_form_vs_line.sql ก่อน' };
+        return { ok: false, error: error.message };
+      }
+      const [{ data: brs }, { data: shs }] = await Promise.all([
+        sb().from('branches').select('branch_id,name'),
+        sb().from('shifts').select('shift_id,name,main_shift,start_time'),
+      ]);
+      const bmap = {}; (brs || []).forEach(b => { bmap[b.branch_id] = b.name || b.branch_id; });
+      const smap = {}, sord = {};
+      (shs || []).forEach(x => {
+        const k = x.main_shift || x.shift_id;
+        if (!smap[k] || String(x.shift_id) === String(k)) smap[k] = x.name || k;
+        if (sord[k] == null || String(x.start_time || '') < sord[k]) sord[k] = String(x.start_time || '');
+      });
+      const num = v => (v == null ? null : Number(v));
+      const rows = (data || []).map(r => {
+        const f = { product: num(r.form_product), card: num(r.form_card), total: num(r.form_total), customers: num(r.form_customers) };
+        const l = { product: num(r.line_product), card: num(r.line_card), total: num(r.line_total), customers: num(r.line_customers) };
+        const has_form = !!r.form_at, has_line = !!r.line_at;
+        const diff = {};
+        let worst = 0, nDiff = 0;
+        ['product', 'card', 'total', 'customers'].forEach(k => {
+          if (!has_form || !has_line || f[k] == null || l[k] == null) { diff[k] = null; return; }
+          const d = Math.round((f[k] - l[k]) * 100) / 100;
+          diff[k] = d;
+          if (Math.abs(d) > CMP_TOL) { nDiff++; if (Math.abs(d) > Math.abs(worst)) worst = d; }
+        });
+        return {
+          branch_id: r.branch_id, branch: bmap[r.branch_id] || r.branch_id,
+          sale_date: r.sale_date, shift_id: r.shift, shift: smap[r.shift] || r.shift,
+          _ord: sord[r.shift] || 'zz',
+          form: f, line: l, has_form, has_line,
+          form_by: r.form_by || '', form_at: r.form_at,
+          line_by: r.reporter || '', line_at: r.line_at,
+          used: { product: num(r.sales_product), card: num(r.sales_card), total: num(r.sales_total), customers: num(r.customers) },
+          source: r.source || '',
+          diff, n_diff: nDiff, worst,
+          // สถานะที่เอาไปแสดงเป็นป้าย
+          state: (!has_form && !has_line) ? 'none'
+               : (!has_form) ? 'line_only'
+               : (!has_line) ? 'form_only'
+               : (nDiff ? 'diff' : 'match'),
+        };
+      }).filter(r => r.state !== 'none');
+      rows.sort((a, b) => String(b.sale_date).localeCompare(String(a.sale_date))
+        || String(a.branch_id).localeCompare(String(b.branch_id))
+        || String(a._ord).localeCompare(String(b._ord)));
+
+      const both = rows.filter(r => r.state === 'diff' || r.state === 'match');
+      const st = {
+        rows: rows.length,
+        both: both.length,
+        match: rows.filter(r => r.state === 'match').length,
+        diff: rows.filter(r => r.state === 'diff').length,
+        form_only: rows.filter(r => r.state === 'form_only').length,
+        line_only: rows.filter(r => r.state === 'line_only').length,
+        pct_match: both.length ? Math.round(rows.filter(r => r.state === 'match').length / both.length * 1000) / 10 : null,
+        worst: rows.reduce((t, r) => Math.abs(r.worst) > Math.abs(t) ? r.worst : t, 0),
+      };
+      // คนที่พิมพ์ไลน์ผิดบ่อยสุด — นับเฉพาะผลัดที่เทียบได้จริง
+      const byWho = {};
+      rows.filter(r => r.state === 'diff' || r.state === 'match').forEach(r => {
+        const k = r.line_by || '(ไม่ทราบชื่อ)';
+        const w = byWho[k] || (byWho[k] = { name: k, n: 0, diff: 0 });
+        w.n++; if (r.state === 'diff') w.diff++;
+      });
+      const who = Object.values(byWho).sort((a, b) => b.diff - a.diff || b.n - a.n).slice(0, 8);
+
+      return { ok: true, installed: true, from, to, is_hq: actor.role === 'hr',
+               branches: (brs || []).map(b => ({ branch_id: b.branch_id, name: b.name || b.branch_id })),
+               rows, stat: st, who };
+    } catch (e) {
+      if (_cmpMissing(e)) return { ok: false, installed: false, error: 'ยังไม่ได้ติดตั้งระบบเทียบยอด — ต้องรัน supabase/sales_form_vs_line.sql ก่อน' };
       return { ok: false, error: String((e && e.message) || e) };
     }
   }
