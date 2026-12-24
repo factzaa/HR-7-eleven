@@ -5495,7 +5495,20 @@
     return { ok:true, level:lv, attempt, need_confirm: !(t.can_confirm||t.is_mgr) };
   }
 
+  // ★ 24 ธ.ค. 69 — รวมคำขอที่ซ้อนกันให้เหลือครั้งเดียว
+  //   หน้ารับ-ส่งผลัดเรียก getMyShelves เอง และ getMyAssignments ก็เรียกซ้ำอีกรอบ
+  //   เก็บเฉพาะ "คำขอที่กำลังวิ่งอยู่" ไม่ได้เก็บผลลัพธ์ไว้ใช้ซ้ำ
+  //   พอคำขอจบ ลบทิ้งทันที — ครั้งถัดไปยิงใหม่เสมอ จึงไม่มีทางได้ข้อมูลเก่าค้าง
+  const _shvFlight = {};
   async function getMyShelves(empId){
+    const _k = String(empId||'');
+    if(_shvFlight[_k]) return _shvFlight[_k];
+    const _p = _getMyShelves(empId);
+    _shvFlight[_k] = _p;
+    _p.then(()=>{ delete _shvFlight[_k]; }, ()=>{ delete _shvFlight[_k]; });
+    return _p;
+  }
+  async function _getMyShelves(empId){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const month=bangkokDate().slice(0,7); const today=bangkokDate();
     const { data: asg }=await sb.from('shelf_assignments').select('*').eq('emp_id', empId).eq('month', month);
