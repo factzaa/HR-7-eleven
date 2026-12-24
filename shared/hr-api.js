@@ -6197,6 +6197,7 @@
       return Object.assign({}, r, { branch_name: bn[r.branch_id] || r.branch_id,
         tgt_ok: ad ? (isEod ? !!ad.day_ok : !!ad.shift_ok) : true,
         tgt_why: ad ? (ad.why || '') : '',
+        tgt_pending: ad ? !!ad.pending : false,
         tgt_level: ad ? ad.level : 'ok' });
     });
     return { ok: true, rows, tgt_month: _tgtMonthList(aud), tgt_goal_missing: !!aud.goal_missing };
@@ -6437,6 +6438,11 @@
         && !flags.some(f => f.c === 'tgt_off_month');
       // เอาเป้ารายผลัดไปคิด % ได้ไหม (เข้มกว่า — ต้องแบ่งผลัดถูกด้วย)
       d.shift_ok = d.day_ok && d.sh_tn === d.sh_n && d.split_ok !== false;
+      // ★ 24 ธ.ค. 69 — แยก "วันยังไม่จบ" ออกจาก "เป้าคีย์ผิด"
+      //   ผลัดดึกของวันไหน ส่งยอดตอนเช้าวันรุ่งขึ้น วันนี้กับเมื่อวานจึงขาดผลัดเป็นธรรมดา
+      //   ถ้าติดแค่เรื่องเป้ารายผลัดขาด ให้บอกว่า "รอ" ไม่ใช่ "ผิด" — จะหายเองเมื่อยอดมาครบ
+      d.pending = !d.shift_ok && d.day_ok && d.split_ok !== false
+        && d.sh_tn < d.sh_n && !!today && d.sale_date >= addDays(today, -1);
       d.level = flags.length ? 'bad' : (m.level === 'bad' ? 'bad' : (m.level === 'warn' ? 'warn' : 'ok'));
       d.why = flags.map(f => f.w).join(' · ') || (m.level === 'bad' ? m.why : '');
     });
@@ -6452,6 +6458,10 @@
   function _tgtDayOk(aud, branch, date) {
     const d = aud && aud.day && aud.day[_tgtK(branch, date)];
     return d ? !!d.day_ok : true;
+  }
+  function _tgtPending(aud, branch, date) {
+    const d = aud && aud.day && aud.day[_tgtK(branch, date)];
+    return d ? !!d.pending : false;
   }
   function _tgtWhy(aud, branch, date) {
     const d = aud && aud.day && aud.day[_tgtK(branch, date)];
@@ -6530,6 +6540,7 @@
       return {
         tgt_ok: ad ? (isEod ? !!ad.day_ok : !!ad.shift_ok) : true,
         tgt_why: ad ? (ad.why || '') : '',
+        tgt_pending: ad ? !!ad.pending : false,
         tgt_level: ad ? ad.level : 'ok',
         tgt_partial: ad ? !!ad.partial : false,
         branch_id: x.branch_id, branch_name: bn[x.branch_id] || x.branch_id,
@@ -6710,6 +6721,7 @@
         if (byMed && !byGoal) tgtCut++;        // ด่านเดิมปล่อย แต่ด่านใหม่จับได้
         x.tok = byMed && byGoal;
         x.tgt_why = x.tok ? '' : (byGoal ? 'เป้าห่างจากค่ากลางของผลัดนี้' : _tgtWhy(tgtAud, x.branch_id, x.sale_date));
+        x.tgt_pending = x.tok ? false : (byMed && _tgtPending(tgtAud, x.branch_id, x.sale_date));
         x.pct = x.tok ? (x.sale / x.tgt * 100) : null;
       });
     }
