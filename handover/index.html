@@ -74,6 +74,22 @@
   #plan_pin .pl-day, #pl_meet_slot .pl-day{flex:1;min-width:0;font:inherit;font-size:13px;font-weight:700;
     padding:9px 6px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--muted);cursor:pointer}
   #plan_pin .pl-day.on, #pl_meet_slot .pl-day.on{border-color:var(--green);background:var(--green-soft);color:#00582f}
+  /* ★ 24 ธ.ค. 69 — หัวเชลฟ์ที่กดย่อ/กางได้
+     touch-action:manipulation ตัดดีเลย์รอ double-tap-zoom ของ iOS (เคยหน่วงประมาณ 300 มิลลิวินาที)
+     -webkit-touch-callout:none กันกดค้างแล้วเด้งเมนูคัดลอก/เลือกข้อความ แทนที่จะพับ
+     ย่อ/กางสลับที่คลาสเดียว ไม่ต้องไล่แก้สไตล์ทีละตัว */
+  .shvcard{padding-bottom:10px}
+  .shvcard.open{padding-bottom:14px}
+  .shvhd{display:flex;gap:8px;align-items:center;cursor:pointer;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+    margin:-4px -4px 0;padding:4px}
+  .shvhd:active{background:#f4f6f5;border-radius:9px}
+  .shvcard.open > .shvhd{margin-bottom:2px}
+  .shvcv{flex:none;color:var(--muted);transition:transform .12s}
+  .shvcard.open .shvcv{transform:rotate(180deg)}
+  .shvbd{display:none}
+  .shvcard.open > .shvbd{display:block}
   /* ★ 24 ธ.ค. 69 — แผ่นตั้งเป้า/ส่งยอดฝังอยู่ในการ์ดงานแล้ว
      ถ้าปล่อยให้เป็น .card ซ้อน .card จะเห็นกรอบซ้อนกรอบ ดูเหมือนคนละงาน
      เอากรอบในออก เหลือเส้นคั่นบาง ๆ ให้รู้ว่าเป็นส่วนต่อของงานเดียวกัน */
@@ -1987,13 +2003,13 @@ function renderMyShelvesHTML(shv){
     // เชลฟ์ที่ถูกตีกลับให้แก้ กางไว้เลย ไม่งั้นย่ออยู่แล้วมองไม่เห็นว่าต้องแก้
     if(c && c.status==='sent_back' && SHV_OPEN[r.shelf_id]===undefined) SHV_OPEN[r.shelf_id]=true;
     const _open = !!SHV_OPEN[r.shelf_id];
-    let s='<div class="card shvcard" style="border-left:3px solid #7c3aed;padding-bottom:'+(_open?'14px':'10px')+'">'
-      +'<div class="shvhd" data-shvtog="'+r.shelf_id+'" style="display:flex;gap:8px;align-items:center;cursor:pointer;user-select:none;margin-bottom:'+(_open?'6px':'0')+'">'
+    let s='<div class="card shvcard'+(_open?' open':'')+'" id="shvc_'+r.shelf_id+'" style="border-left:3px solid #7c3aed">'
+      +'<div class="shvhd" data-shvtog="'+r.shelf_id+'">'
         +'<div style="font-weight:700;flex:1">'+esc(r.name)+(r.shelf_code?(' <span class="muted" style="font-weight:400">['+esc(r.shelf_code)+']</span>'):'')+'</div>'
         +shvPill(c)
-        +'<svg class="ei shvcv" id="shvcv_'+r.shelf_id+'" viewBox="0 0 24 24" style="flex:none;color:var(--muted);transition:transform .15s'+(_open?';transform:rotate(180deg)':'')+'"><path d="M6 9l6 6 6-6"/></svg>'
+        +'<svg class="ei shvcv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'
       +'</div>'
-      +'<div class="shvbd" id="shvbd_'+r.shelf_id+'" style="display:'+(_open?'':'none')+'">';
+      +'<div class="shvbd">';
     if(r.detail) s+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">'+esc(r.detail)+'</div>';
     if(c && c.review_note) s+='<div style="color:'+(c.status==='sent_back'?'#b91c1c':'#b45309')+';font-size:13px;margin:6px 0"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> '+(c.status==='sent_back'?'ตีกลับ: ':'ผู้ตรวจฝากไว้: ')+esc(c.review_note)+(c.reviewer?(' (โดย '+esc(c.reviewer)+')'):'')+'</div>';
     if(c && Array.isArray(c.review_markup) && c.review_markup.length) s+=thumbsHtml(c.review_markup);
@@ -2025,19 +2041,25 @@ function rmShvPhoto(id,i){ if(TASK_PHOTOS['shv_'+id]){ TASK_PHOTOS['shv_'+id].sp
 // ★ 24 ธ.ค. 69 — ย่อ/กางเชลฟ์ ทำด้วยการซ่อนโชว์ ไม่ render ใหม่
 //   ถ้า render ใหม่ รูปที่เพิ่งถ่ายกับเครื่องหมายถูกที่ติ๊กค้างไว้จะหายหมด
 function shvToggle(id, want){
-  const bd=$('shvbd_'+id), cv=$('shvcv_'+id), hd=document.querySelector('[data-shvtog="'+id+'"]');
-  if(!bd) return;
-  const open = (want===undefined) ? (bd.style.display==='none') : !!want;
-  bd.style.display = open ? '' : 'none';
-  if(cv) cv.style.transform = open ? 'rotate(180deg)' : '';
-  if(hd) hd.style.marginBottom = open ? '6px' : '0';
-  const card=bd.closest('.shvcard'); if(card) card.style.paddingBottom = open ? '14px' : '10px';
+  const card=$('shvc_'+id); if(!card) return;
+  const open = (want===undefined) ? !card.classList.contains('open') : !!want;
+  if(open === card.classList.contains('open')) return;   // ไม่มีอะไรเปลี่ยน ไม่ต้องแตะ DOM
+  // ★ 24 ธ.ค. 69 — กันหน้ากระโดดตอนพับ
+  //   พับการ์ดที่อยู่เหนือจุดที่มองอยู่ เนื้อหาข้างล่างจะเลื่อนขึ้นมา
+  //   ตาเลยเห็นเป็น "กดแล้วไม่ยุบ" ทั้งที่ยุบไปแล้ว แค่ภาพเลื่อนหนีไป
+  //   จำตำแหน่งหัวการ์ดไว้ แล้วชดเชย scroll ให้หัวอยู่ที่เดิม
+  const topBefore = card.getBoundingClientRect().top;
+  card.classList.toggle('open', open);
+  const topAfter = card.getBoundingClientRect().top;
+  const d = topAfter - topBefore;
+  if(d) window.scrollBy(0, d);
   SHV_OPEN[id]=open;
 }
 function wireMyShelves(){
   const rows=(SHV_DATA&&SHV_DATA.rows)||[];
   document.querySelectorAll('[data-shvtog]').forEach(hd=>{
-    hd.onclick=()=>shvToggle(hd.getAttribute('data-shvtog'));
+    const id=hd.getAttribute('data-shvtog');
+    hd.onclick=()=>shvToggle(id);
   });
   const _all=(v)=>()=>rows.forEach(r=>shvToggle(r.shelf_id, v));
   if($('shvAll'))  $('shvAll').onclick  = _all(true);
