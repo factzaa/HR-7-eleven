@@ -56,24 +56,32 @@
   /* ★ 24 ธ.ค. 69 — แผนผลัด
      กฎรวมของหน้านี้จับแค่ input[type=text] — ช่องของแผนผลัดเป็น inputmode ไม่ใช่ type=text
      ถ้าไม่เขียนทับตรงนี้ ช่องกรอกจะกลายเป็นกล่องสี่เหลี่ยมดิบของเบราว์เซอร์ */
-  #plan_pin input{
+  #plan_pin input, #pl_close_slot input, #pl_meet_slot input{
     width:100%;min-width:0;box-sizing:border-box;
     font:inherit;font-size:16px;
     border:1.5px solid var(--line);border-radius:11px;
     padding:11px 13px;background:#fff;color:var(--txt);
     font-variant-numeric:tabular-nums;
   }
-  #plan_pin input:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
-  #plan_pin input::placeholder{color:#9aa3b2}
-  #plan_pin input[disabled]{background:#f6f7f9;color:var(--muted)}
+  #plan_pin input:focus, #pl_close_slot input:focus, #pl_meet_slot input:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+  #plan_pin input::placeholder, #pl_close_slot input::placeholder, #pl_meet_slot input::placeholder{color:#9aa3b2}
+  #plan_pin input[disabled], #pl_close_slot input[disabled], #pl_meet_slot input[disabled]{background:#f6f7f9;color:var(--muted)}
   #plan_pin .row2{min-width:0}
   #plan_pin .card{margin-bottom:12px}
   /* ป้ายชื่อช่องเล็ก ๆ เหนือช่องกรอก — เห็นว่ากรอกอะไรแม้พิมพ์ไปแล้ว */
-  #plan_pin .fl{font-size:11.5px;color:var(--muted);margin:0 0 4px 2px;font-weight:600}
+  #plan_pin .fl, #pl_close_slot .fl, #pl_meet_slot .fl{font-size:11.5px;color:var(--muted);margin:0 0 4px 2px;font-weight:600}
   /* ปุ่มสลับว่ากำลังคีย์เป้าของวันไหน (เฉพาะผลัดเช้า) */
-  #plan_pin .pl-day{flex:1;min-width:0;font:inherit;font-size:13px;font-weight:700;
+  #plan_pin .pl-day, #pl_meet_slot .pl-day{flex:1;min-width:0;font:inherit;font-size:13px;font-weight:700;
     padding:9px 6px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--muted);cursor:pointer}
-  #plan_pin .pl-day.on{border-color:var(--green);background:var(--green-soft);color:#00582f}
+  #plan_pin .pl-day.on, #pl_meet_slot .pl-day.on{border-color:var(--green);background:var(--green-soft);color:#00582f}
+  /* ★ 24 ธ.ค. 69 — แผ่นตั้งเป้า/ส่งยอดฝังอยู่ในการ์ดงานแล้ว
+     ถ้าปล่อยให้เป็น .card ซ้อน .card จะเห็นกรอบซ้อนกรอบ ดูเหมือนคนละงาน
+     เอากรอบในออก เหลือเส้นคั่นบาง ๆ ให้รู้ว่าเป็นส่วนต่อของงานเดียวกัน */
+  #pl_meet_slot > .card, #pl_close_slot > .card{
+    border:0;border-radius:0;background:transparent;padding:0;margin:0;
+    border-top:1px dashed var(--line);padding-top:12px;margin-top:10px;
+  }
+  #pl_meet_slot > .card + .card, #pl_close_slot > .card + .card{margin-top:12px}
   .taskcard{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
   .taskcard .top{display:flex;align-items:center;gap:10px}
   .taskcard .t{flex:1;font-size:14.5px;font-weight:600;line-height:1.5}
@@ -1683,6 +1691,10 @@ async function openM2(){
       : '';
     let c='<div class="card"'+((a._x_shift&&a._x_label)?' style="border-left:3px solid #3b82f6"':'')+'><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><div style="font-weight:600;flex:1">'+esc(a.title)+'</div><span class="pill '+s[1]+'">'+s[0]+'</span></div>'+_xb;
     c+=taskDetailHTML(window.TASK_DET[a.task_def_id]);
+    // ★ ฟอร์มส่งยอดสิ้นผลัดฝังอยู่ในหัวข้องานนี้ (renderPlan เป็นคนเติมเนื้อ)
+    const _tdf = window.TASK_DET[a.task_def_id];
+    if(plIsCloseDef(_tdf)) c+='<div id="pl_close_slot"></div>';
+    if(plIsMeetDef(_tdf))  c+='<div id="pl_meet_slot"></div>';
     if(a._prev_note) c+=prevNoteHTML(a._prev_note);   // ★ ฝากจากผลัดก่อนหน้าเรื่องงานนี้ (เช่น ไส้กรอกหมด ต้องเตรียมเพิ่ม)
     if(a._prev_review) c+=prevReviewHTML(a._prev_review);   // ★ คอมเมนต์/วงจุดที่ผู้ตรวจฝากไว้ครั้งก่อนของงานนี้
     if(a.status==='closed') c+='<div style="background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:12.5px;line-height:1.6"><b>ปิดงาน — ทำไม่ได้</b><div style="margin-top:2px">'+esc(a.closed_reason||'')+'</div><div class="muted" style="font-size:11.5px;margin-top:3px">ปิดโดย '+esc(a.closed_by_name||'')+'</div></div>';
@@ -3296,18 +3308,29 @@ function renderPlan(){
   h += plPinHTML(cur, r);
 
   // ---------- เฉพาะหัวหน้าผลัด ----------
+  let closeHtml='', meetHtml='';
   if(r.is_lead){
     if(r.plan_ahead && cur && cur.planned_at && !cur.confirmed_at){
-      h += plConfirmHTML(cur);                 // เช้าวันจริง: ยืนยันแผนที่วางไว้เมื่อวาน
+      meetHtml += plConfirmHTML(cur);          // เช้าวันจริง: ยืนยันแผนที่วางไว้เมื่อวาน
     }
-    h += plEditHTML(r);                        // คีย์เป้า + % + โฟกัส
+    meetHtml += plEditHTML(r);                 // คีย์เป้า + % + โฟกัส
     // ★ 24 ธ.ค. 69 — การ์ดปิดผลัดขึ้นเสมอ ไม่ผูกกับว่าตั้งเป้าไว้หรือยัง
     //   ของเดิมต้องมีแถวแผนก่อน และผลัดเช้าต้องยืนยัน SC ก่อนด้วย
     //   ผลลัพธ์คือผลัดที่ไม่ได้ตั้งเป้า "ส่งยอดไม่ได้เลย" ทั้งที่ส่งยอดคืองานหลัก
     //   ตอนนี้ไม่มีแผนก็ส่งยอดได้ ฝั่ง API สร้างแถวให้เอง
-    h += plCloseHTML(cur || { id:0, focus:[], basics:[] }, r);
+    closeHtml = plCloseHTML(cur || { id:0, focus:[], basics:[] }, r);
   }
   box.innerHTML=h;
+  // ★ 24 ธ.ค. 69 — ฟอร์มส่งยอดไปอยู่ในหัวข้องาน "ปิดผลัด + สรุปยอดขายลง Log Book" ขั้นที่ 7
+  //   ถ้าหาหัวข้อนั้นไม่เจอ (ไม่ได้รับมอบหมาย/ไม่มีในกะ) ให้ตกลงมาอยู่ที่แถบบนเหมือนเดิม
+  //   จะได้ไม่มีกรณีที่ส่งยอดไม่ได้เลย
+  const put=(id, html)=>{
+    const el=$(id);
+    if(html){ if(el) el.innerHTML=html; else box.insertAdjacentHTML('beforeend', html); }
+    else if(el) el.innerHTML='';
+  };
+  put('pl_meet_slot',  meetHtml);    // ตั้งเป้า + สินค้าโฟกัส → หัวข้อประชุมผลัด + โชว์เร
+  put('pl_close_slot', closeHtml);   // ส่งยอดสิ้นผลัด → หัวข้อปิดผลัด + สรุปยอดขายลง Log Book
   plWire();
 }
 
@@ -3321,6 +3344,17 @@ function plDateTH(iso){
     const diff = Math.round((new Date(iso+'T00:00:00') - new Date(t+'T00:00:00'))/86400000);
     return (diff===0?'วันนี้ ':diff===1?'พรุ่งนี้ ':diff===-1?'เมื่อวาน ':'') + txt;
   }catch(e){ return iso; }
+}
+// ★ 24 ธ.ค. 69 — ฟอร์มส่งยอดไปอยู่ในหัวข้องาน "ปิดผลัด + สรุปยอดขายลง Log Book" (ขั้นที่ 7)
+//   จับจากชื่อหัวข้อ ไม่ฮาร์ดโค้ด id เผื่อสำนักงานเพิ่ม/แก้หัวข้อในอนาคต
+function plIsCloseDef(def){
+  const t = String((def && def.title) || '');
+  return /ปิดผลัด/.test(t) && /สรุปยอดขาย/.test(t);
+}
+// การตั้งเป้า/สินค้าโฟกัส ไปอยู่ในหัวข้องาน "ประชุมผลัด + โชว์เร"
+function plIsMeetDef(def){
+  const t = String((def && def.title) || '');
+  return /ประชุมผลัด/.test(t) && /โชว์เร/.test(t);
 }
 // แผ่นที่กำลังแก้อยู่ และวันที่ของแผ่นนั้น — ขึ้นกับปุ่มสลับวัน
 function plDraft(r){
@@ -3501,7 +3535,7 @@ function plCloseHTML(cur, r){
 // ---------- ผูกปุ่มทั้งหมด ----------
 function plWire(){
   // ปุ่มสลับวัน — เปลี่ยนแล้วโหลดใหม่เพื่อดึงรายการโฟกัสของวันนั้นมา
-  document.querySelectorAll('#plan_pin .pl-day').forEach(btn=>{
+  document.querySelectorAll('.pl-day').forEach(btn=>{
     btn.onclick=()=>{
       const k=btn.getAttribute('data-day'); if(k===PL_DAY) return;
       PL_DAY=k; loadPlan();
