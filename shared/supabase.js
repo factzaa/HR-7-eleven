@@ -7119,6 +7119,11 @@
           truewallet_pct: (_planNum(p.truewallet_baht)!=null && sp) ? Math.round(_planNum(p.truewallet_baht)/sp*10000)/100 : null,
           reporter: who, source: 'form',
           edited_at: now, edited_by: who, edit_note: 'คีย์จากฟอร์มปิดผลัด',
+          // ★ 24 ธ.ค. 69 — เก็บตัวเลขฝั่งฟอร์มไว้ต่างหาก เพื่อเทียบกับที่พิมพ์ส่งไลน์
+          //   sales_* คือค่าที่ระบบใช้จริง (ยึดฟอร์มก่อน) — form_* คือของดิบที่ไลน์ไม่มีวันทับ
+          //   ห้ามแตะ line_* ตรงนี้ เป็นช่องของฝั่งไลน์
+          form_product: sp, form_card: sc2, form_total: st, form_customers: cu,
+          form_at: now, form_by: who,
         };
         const r = await sb.from('sales_daily').upsert(row, { onConflict:'branch_id,sale_date,shift' });
         if(r.error) salesErr = r.error.message; else salesSaved = true;
