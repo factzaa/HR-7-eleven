@@ -1768,29 +1768,29 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
 <!-- พ้นสภาพ/ลาออก — เฟส 1 สายลาออกเอง (ไม่เกี่ยวกับ "พิจารณาเลิกจ้าง" ซึ่งเป็นคนละเรื่อง) -->
 <!-- ยืม/คืนสินค้าข้ามสาขา — ของค้างทุกสาขาในหน้าเดียว (เฟส 1) -->
 <div id="view_salescmp" class="container" style="display:none">
-  <div id="sc_notinstalled" style="display:none;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:13px 15px;margin:0 4px 14px;font-size:13.5px;line-height:1.65;color:#9a3412">
+  <div id="scmp_notinstalled" style="display:none;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:13px 15px;margin:0 4px 14px;font-size:13.5px;line-height:1.65;color:#9a3412">
     ยังไม่ได้ติดตั้งระบบเทียบยอด — รันไฟล์ <code>supabase/sales_form_vs_line.sql</code> บน Supabase ก่อน
   </div>
   <div class="muted" style="margin:0 4px 11px;font-size:12.5px;line-height:1.7">
     เทียบยอดที่หัวหน้าผลัดคีย์ในฟอร์มปิดผลัด กับยอดที่พิมพ์ส่งในกลุ่มไลน์ · ค่าที่ระบบใช้จริงยึดฟอร์มก่อน ถ้าผลัดไหนไม่ได้คีย์ฟอร์มจึงใช้ของไลน์
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 4px 12px">
-    <input type="date" id="sc_from" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
+    <input type="date" id="scmp_from" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
     <span class="muted">ถึง</span>
-    <input type="date" id="sc_to" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
-    <select id="sc_branch" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit"><option value="">ทุกสาขา</option></select>
-    <select id="sc_only" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
+    <input type="date" id="scmp_to" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
+    <select id="scmp_branch" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit"><option value="">ทุกสาขา</option></select>
+    <select id="scmp_only" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
       <option value="hasform">เฉพาะผลัดที่คีย์ฟอร์มแล้ว</option>
       <option value="diff">เฉพาะที่ไม่ตรงกัน</option>
       <option value="form_only">มีแต่ฟอร์ม</option>
       <option value="line_only">มีแต่ไลน์ (ยังไม่ได้ใช้ฟอร์ม)</option>
       <option value="">ทั้งหมด</option>
     </select>
-    <button class="btn btn-sec btn-sm" id="sc_reload" style="margin-left:auto">รีเฟรช</button>
+    <button class="btn btn-sec btn-sm" id="scmp_reload" style="margin-left:auto">รีเฟรช</button>
   </div>
-  <div id="sc_stat" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:9px;margin:0 4px 14px"></div>
-  <div id="sc_who" style="margin:0 4px 14px"></div>
-  <div id="sc_body" style="margin:0 4px"></div>
+  <div id="scmp_stat" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:9px;margin:0 4px 14px"></div>
+  <div id="scmp_who" style="margin:0 4px 14px"></div>
+  <div id="scmp_body" style="margin:0 4px"></div>
 </div>
 
 <div id="view_plan" class="container" style="display:none">
@@ -30957,22 +30957,22 @@ async function loadSalesCmp(){
   if(!SCMP.to){
     const t = new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
     const f = new Date(Date.now()+7*3600e3 - 13*86400e3).toISOString().slice(0,10);
-    SCMP.to=t; SCMP.from=f; $('sc_to').value=t; $('sc_from').value=f;
+    SCMP.to=t; SCMP.from=f; $('scmp_to').value=t; $('scmp_from').value=f;
   }
-  $('sc_body').innerHTML='<div class="muted" style="padding:22px;text-align:center">กำลังโหลด…</div>';
+  $('scmp_body').innerHTML='<div class="muted" style="padding:22px;text-align:center">กำลังโหลด…</div>';
   const r = await post({ action:'hr_sales_cmp', ...authBody(), from:SCMP.from, to:SCMP.to, branch_id:SCMP.branch });
   if(r && r.installed===false){
-    $('sc_notinstalled').style.display='';
-    $('sc_body').innerHTML=''; $('sc_stat').innerHTML=''; $('sc_who').innerHTML=''; return;
+    $('scmp_notinstalled').style.display='';
+    $('scmp_body').innerHTML=''; $('scmp_stat').innerHTML=''; $('scmp_who').innerHTML=''; return;
   }
-  $('sc_notinstalled').style.display='none';
+  $('scmp_notinstalled').style.display='none';
   if(!r || !r.ok){
-    $('sc_stat').innerHTML=''; $('sc_who').innerHTML='';
-    $('sc_body').innerHTML='<div class="muted" style="padding:22px;text-align:center">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>';
+    $('scmp_stat').innerHTML=''; $('scmp_who').innerHTML='';
+    $('scmp_body').innerHTML='<div class="muted" style="padding:22px;text-align:center">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>';
     return;
   }
   SCMP.data=r;
-  const sel=$('sc_branch');
+  const sel=$('scmp_branch');
   if(sel && sel.options.length<=1 && r.branches && r.branches.length){
     r.branches.forEach(b=>{ const o=document.createElement('option'); o.value=b.branch_id; o.textContent=b.branch_id+' · '+b.name; sel.appendChild(o); });
     sel.value=SCMP.branch||'';
@@ -30983,7 +30983,7 @@ async function loadSalesCmp(){
     +'<div style="font-size:21px;font-weight:800;font-variant-numeric:tabular-nums'+(c?(';color:'+c):'')+'">'+v+'</div>'
     +'<div style="font-size:12px;color:var(--muted)">'+l+'</div></div>';
   const st=r.stat;
-  $('sc_stat').innerHTML = box(st.both,'ผลัดที่เทียบได้')
+  $('scmp_stat').innerHTML = box(st.both,'ผลัดที่เทียบได้')
     + box(st.match,'ตรงกัน', st.match?'#15803d':'')
     + box(st.diff,'ไม่ตรงกัน', st.diff?'#b91c1c':'')
     + box(st.pct_match==null?'—':(st.pct_match+'%'),'ความแม่นของที่พิมพ์ไลน์', st.pct_match==null?'':(st.pct_match>=95?'#15803d':'#b45309'))
@@ -30993,14 +30993,14 @@ async function loadSalesCmp(){
 
   // คนที่พิมพ์ไลน์พลาดบ่อย
   if(r.who && r.who.length && r.who.some(w=>w.diff)){
-    $('sc_who').innerHTML = '<div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 15px">'
+    $('scmp_who').innerHTML = '<div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 15px">'
       +'<div style="font-weight:700;font-size:13.5px;margin-bottom:7px">คนที่พิมพ์ยอดส่งไลน์ไม่ตรงกับฟอร์มบ่อยสุด</div>'
       +'<div class="muted" style="font-size:11.5px;margin-bottom:8px;line-height:1.6">นับเฉพาะผลัดที่มีทั้งสองฝั่ง — ไม่ตรงกันไม่ได้แปลว่าใครผิด ต้องเปิดดูว่าฝั่งไหนพิมพ์พลาด</div>'
       + r.who.filter(w=>w.diff).map(w=>'<div style="display:flex;gap:9px;align-items:center;padding:5px 0;border-top:1px solid #f1f5f9">'
           +'<div style="flex:1;min-width:0">'+esc(w.name)+'</div>'
           +'<div style="font-variant-numeric:tabular-nums;font-size:13px"><b style="color:#b91c1c">'+w.diff+'</b> <span class="muted">/ '+w.n+' ผลัด</span></div></div>').join('')
       +'</div>';
-  } else $('sc_who').innerHTML='';
+  } else $('scmp_who').innerHTML='';
   scRender();
 }
 
@@ -31008,7 +31008,7 @@ function scRender(){
   // ★ ห่อทั้งก้อน — แถวเดียวที่ข้อมูลเพี้ยนต้องไม่ทำให้ทั้งหน้าว่างเปล่าโดยไม่บอกอะไรเลย
   try{ scRenderInner(); }
   catch(e){
-    $('sc_body').innerHTML='<div style="padding:22px;text-align:center;color:#b91c1c;font-size:13px;line-height:1.8">'
+    $('scmp_body').innerHTML='<div style="padding:22px;text-align:center;color:#b91c1c;font-size:13px;line-height:1.8">'
       +'แสดงรายการไม่สำเร็จ<br><span class="muted" style="font-size:12px">'+esc(String(e.message||e))+'</span></div>';
   }
 }
@@ -31018,7 +31018,7 @@ function scRenderInner(){
   if(SCMP.only==='hasform')     rows=rows.filter(x=>x.has_form);
   else if(SCMP.only)            rows=rows.filter(x=>x.state===SCMP.only);
   if(!rows.length){
-    $('sc_body').innerHTML='<div class="muted" style="padding:28px;text-align:center;line-height:1.8">'
+    $('scmp_body').innerHTML='<div class="muted" style="padding:28px;text-align:center;line-height:1.8">'
       +(SCMP.only==='hasform'
         ? 'ยังไม่มีผลัดไหนคีย์ฟอร์มปิดผลัดในช่วงวันที่เลือก<br><span style="font-size:12.5px">เลือก \'ทั้งหมด\' เพื่อดูยอดที่มาจากไลน์อย่างเดียว</span>'
         : 'ไม่มีข้อมูลตามเงื่อนไขที่เลือก')+'</div>';
@@ -31067,18 +31067,18 @@ function scRenderInner(){
       +'</div>';
   });
   if(more) html += '<div style="text-align:center;padding:6px 0 2px">'
-    +'<button class="btn btn-sec btn-sm" id="sc_more">แสดงเพิ่ม (เหลืออีก '+(total-SCMP.show)+' ผลัด)</button></div>';
-  $('sc_body').innerHTML=html;
-  if($('sc_more')) $('sc_more').onclick=()=>{ SCMP.show += 60; scRender(); };
+    +'<button class="btn btn-sec btn-sm" id="scmp_more">แสดงเพิ่ม (เหลืออีก '+(total-SCMP.show)+' ผลัด)</button></div>';
+  $('scmp_body').innerHTML=html;
+  if($('scmp_more')) $('scmp_more').onclick=()=>{ SCMP.show += 60; scRender(); };
 }
 
 (function scWire(){
-  const f=$('sc_from'); if(!f) return;
+  const f=$('scmp_from'); if(!f) return;
   f.onchange = ()=>{ SCMP.from=f.value; loadSalesCmp(); };
-  $('sc_to').onchange = e=>{ SCMP.to=e.target.value; loadSalesCmp(); };
-  $('sc_branch').onchange = e=>{ SCMP.branch=e.target.value; loadSalesCmp(); };
-  $('sc_only').onchange = e=>{ SCMP.only=e.target.value; SCMP.show=60; scRender(); };
-  $('sc_reload').onclick = ()=> loadSalesCmp();
+  $('scmp_to').onchange = e=>{ SCMP.to=e.target.value; loadSalesCmp(); };
+  $('scmp_branch').onchange = e=>{ SCMP.branch=e.target.value; loadSalesCmp(); };
+  $('scmp_only').onchange = e=>{ SCMP.only=e.target.value; SCMP.show=60; scRender(); };
+  $('scmp_reload').onclick = ()=> loadSalesCmp();
 })();
 
 </script>
