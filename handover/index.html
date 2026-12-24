@@ -70,6 +70,10 @@
   #plan_pin .card{margin-bottom:12px}
   /* ป้ายชื่อช่องเล็ก ๆ เหนือช่องกรอก — เห็นว่ากรอกอะไรแม้พิมพ์ไปแล้ว */
   #plan_pin .fl{font-size:11.5px;color:var(--muted);margin:0 0 4px 2px;font-weight:600}
+  /* ปุ่มสลับว่ากำลังคีย์เป้าของวันไหน (เฉพาะผลัดเช้า) */
+  #plan_pin .pl-day{flex:1;min-width:0;font:inherit;font-size:13px;font-weight:700;
+    padding:9px 6px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--muted);cursor:pointer}
+  #plan_pin .pl-day.on{border-color:var(--green);background:var(--green-soft);color:#00582f}
   .taskcard{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
   .taskcard .top{display:flex;align-items:center;gap:10px}
   .taskcard .t{flex:1;font-size:14.5px;font-weight:600;line-height:1.5}
@@ -3235,6 +3239,7 @@ let PLAN = null;                 // ผลตอบจาก planGet
 let PLAN_ITEMS = [];             // รายการที่กำลังแก้ (focus)
 let PLAN_BASIC = {};             // { basic_key: target_qty }
 let PLAN_DIRTY = false;
+let PL_DAY = '';                 // ★ ผลัดวางแผนล่วงหน้า: กำลังคีย์เป้าของวันไหน 'today' | 'ahead'
 const PL_UNIT = { 1:'ชิ้น', 2:'คู่', 3:'แพ็ค' };
 const PL_MODE = { 1:'ขายเดี่ยว', 2:'จับคู่', 3:'เป็นชุด' };
 const plN = v => { const x=parseFloat(String(v==null?'':v).replace(/,/g,'')); return isFinite(x)?x:null; };
@@ -3263,7 +3268,14 @@ async function loadPlan(){
     } else box.innerHTML='';
     return;
   }
-  const cur=r.current, draft=r.drafting;
+  // ★ 24 ธ.ค. 69 — ผลัดวางแผนล่วงหน้า (เช้า) ต้องคีย์เป้า "ของวันนี้" ได้ด้วย
+  //   ปกติแผ่นนี้วางแผนให้พรุ่งนี้ แต่ถ้าเมื่อวานไม่มีใครวางไว้ วันนี้ก็ไม่มีเป้า
+  //   ของเดิมไม่มีทางคีย์เป้าวันนี้เลย — ต้องรอข้ามวัน
+  //   ตอนนี้สลับได้ว่ากำลังคีย์ของวันไหน ถ้าวันนี้ยังว่างให้เด้งมาที่วันนี้ก่อน
+  if(r.plan_ahead){
+    if(PL_DAY!=='today' && PL_DAY!=='ahead') PL_DAY = r.current ? 'ahead' : 'today';
+  } else PL_DAY='today';
+  const cur=r.current, draft=plDraft(r);
   PLAN_ITEMS = (draft && draft.focus ? draft.focus : []).map(x=>({
     id:x.id, name:x.name, mode:x.mode||1, pcs:x.pcs||(x.mode||1), price:x.price, unit:x.unit||PL_UNIT[x.mode||1], target_qty:x.target_qty,
   }));
@@ -3309,6 +3321,17 @@ function plDateTH(iso){
     const diff = Math.round((new Date(iso+'T00:00:00') - new Date(t+'T00:00:00'))/86400000);
     return (diff===0?'วันนี้ ':diff===1?'พรุ่งนี้ ':diff===-1?'เมื่อวาน ':'') + txt;
   }catch(e){ return iso; }
+}
+// แผ่นที่กำลังแก้อยู่ และวันที่ของแผ่นนั้น — ขึ้นกับปุ่มสลับวัน
+function plDraft(r){
+  if(!r) return null;
+  if(r.plan_ahead && PL_DAY==='today') return r.current;
+  return r.drafting;
+}
+function plDraftDate(r){
+  if(!r) return '';
+  if(r.plan_ahead && PL_DAY==='today') return r.work_date;
+  return r.plan_for;
 }
 function plPinHTML(cur, r){
   const has = !!(cur && cur.tgt_total!=null);
@@ -3368,13 +3391,28 @@ function plConfirmHTML(cur){
 }
 
 function plEditHTML(r){
-  const d=r.drafting, ahead=r.plan_ahead;
+  const d=plDraft(r), ahead=r.plan_ahead;
+  const forToday = !ahead || PL_DAY==='today';
   const gw = (d && d.grow_pct!=null) ? d.grow_pct : r.grow_default;
+  // ปุ่มสลับว่ากำลังคีย์เป้าของวันไหน — เฉพาะผลัดที่วางแผนล่วงหน้า
+  const tabBtn=(k,txt,warn)=>'<button class="pl-day'+(PL_DAY===k?' on':'')+'" data-day="'+k+'">'+txt
+    +(warn?'<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#dc2626;margin-left:5px;vertical-align:1px"></span>':'')+'</button>';
+  const tabs = ahead
+    ? '<div style="display:flex;gap:7px;margin:2px 0 11px">'
+           + tabBtn('today','เป้าของวันนี้', !r.current)
+        + tabBtn('ahead','วางแผนให้พรุ่งนี้', false)
+      +'</div>'
+    : '';
   return '<div class="card">'
-    +'<div style="font-size:14.5px;font-weight:700">'+(ahead?'วางแผนให้ผลัดเช้า '+esc(plDateTH(r.plan_for)):'ตั้งเป้าผลัดนี้')+'</div>'
+    +'<div style="font-size:14.5px;font-weight:700">'
+      +(forToday ? ('ตั้งเป้าผลัดนี้'+(ahead?' · '+esc(plDateTH(r.work_date)):''))
+                 : ('วางแผนให้ผลัดเช้า '+esc(plDateTH(r.plan_for))))+'</div>'
     +'<div class="muted" style="font-size:12px;margin-bottom:10px">'
-      +(ahead?'เช้าลูกค้าเยอะ ประชุมก่อนเริ่มผลัดไม่ได้ — วางแผนตอนสิ้นผลัดให้เช้าพรุ่งนี้ (หน้าจอ SC เห็นเป้าล่วงหน้าอยู่แล้ว)'
-             :'ขั้นเตรียมความพร้อมก่อนรับผลัด — เปิดหน้าจอ SC แล้วลอกตัวเลขของผลัดนี้มา')+'</div>'
+      +(!ahead ? 'ขั้นเตรียมความพร้อมก่อนรับผลัด — เปิดหน้าจอ SC แล้วลอกตัวเลขของผลัดนี้มา'
+        : (forToday ? (r.current ? 'แก้เป้าของผลัดเช้าวันนี้ — ลอกจากหน้าจอ SC'
+                                 : 'ผลัดเช้าวันนี้ยังไม่มีเป้า (เมื่อวานไม่ได้วางไว้) — เปิดหน้าจอ SC แล้วลอกมาใส่ได้เลย')
+                    : 'เช้าลูกค้าเยอะ ประชุมก่อนเริ่มผลัดไม่ได้ — วางแผนตอนสิ้นผลัดให้เช้าพรุ่งนี้ (หน้าจอ SC เห็นเป้าล่วงหน้าอยู่แล้ว)'))+'</div>'
+    +tabs
 
     +'<label>1 · เป้าจากหน้าจอ SC</label>'
     +'<div class="row2" style="gap:8px">'
@@ -3462,6 +3500,13 @@ function plCloseHTML(cur, r){
 
 // ---------- ผูกปุ่มทั้งหมด ----------
 function plWire(){
+  // ปุ่มสลับวัน — เปลี่ยนแล้วโหลดใหม่เพื่อดึงรายการโฟกัสของวันนั้นมา
+  document.querySelectorAll('#plan_pin .pl-day').forEach(btn=>{
+    btn.onclick=()=>{
+      const k=btn.getAttribute('data-day'); if(k===PL_DAY) return;
+      PL_DAY=k; loadPlan();
+    };
+  });
   const pin=$('pl_pinhd');
   if(pin) pin.onclick=()=>{
     const b=$('pl_pinbd'), open=b.style.display==='none';
@@ -3618,7 +3663,7 @@ async function plSave(){
   PLAN_ITEMS.forEach(x=> items.push({ kind:'focus', name:x.name, mode:x.mode, pcs:x.pcs, price:x.price, unit:x.unit, target_qty:x.target_qty }));
   try{
     const r=await window.HR.planSave(EMP.emp_id, {
-      plan_date: PLAN.plan_for, shift_id: PLAN.shift_id, branch_id: PLAN.branch_id,
+      plan_date: plDraftDate(PLAN), shift_id: PLAN.shift_id, branch_id: PLAN.branch_id,   // ★ วันที่ตามปุ่มที่เลือก
       tgt_product: plN($('pl_tp').value), tgt_card: plN($('pl_tc').value),
       tgt_customers: plN($('pl_tu').value), grow_pct: plN($('pl_gw').value), items,
     });
