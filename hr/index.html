@@ -1780,10 +1780,11 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
     <input type="date" id="sc_to" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
     <select id="sc_branch" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit"><option value="">ทุกสาขา</option></select>
     <select id="sc_only" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
-      <option value="">ทุกสถานะ</option>
+      <option value="hasform">เฉพาะผลัดที่คีย์ฟอร์มแล้ว</option>
       <option value="diff">เฉพาะที่ไม่ตรงกัน</option>
       <option value="form_only">มีแต่ฟอร์ม</option>
-      <option value="line_only">มีแต่ไลน์</option>
+      <option value="line_only">มีแต่ไลน์ (ยังไม่ได้ใช้ฟอร์ม)</option>
+      <option value="">ทั้งหมด</option>
     </select>
     <button class="btn btn-sec btn-sm" id="sc_reload" style="margin-left:auto">รีเฟรช</button>
   </div>
@@ -30939,7 +30940,9 @@ function plbCard(p){
 
 /* ===== เทียบยอดฟอร์มปิดผลัด vs ข้อความไลน์ — ★ 24 ธ.ค. 69 ==============
    อ่านอย่างเดียว ไม่มีปุ่มแก้ · การแก้ยอดยังอยู่ที่หน้าคุณภาพข้อมูลเหมือนเดิม  */
-let SCMP = { from:'', to:'', branch:'', only:'', data:null };
+// ★ 24 ธ.ค. 69 — ค่าเริ่มต้นโชว์เฉพาะผลัดที่คีย์ฟอร์มแล้ว
+//   ช่วงแรกมีแถวจากไลน์ล้วนค้างอยู่เป็นร้อย (ก่อนเริ่มใช้ฟอร์ม) ถ้าโชว์หมดจะยาวมากและไม่มีอะไรให้เทียบ
+let SCMP = { from:'', to:'', branch:'', only:'hasform', data:null, show:60 };
 
 function scN(n){ return n==null ? '—' : Number(n).toLocaleString('th-TH',{maximumFractionDigits:2}); }
 function scD(d){
@@ -31002,14 +31005,28 @@ async function loadSalesCmp(){
 }
 
 function scRender(){
+  // ★ ห่อทั้งก้อน — แถวเดียวที่ข้อมูลเพี้ยนต้องไม่ทำให้ทั้งหน้าว่างเปล่าโดยไม่บอกอะไรเลย
+  try{ scRenderInner(); }
+  catch(e){
+    $('sc_body').innerHTML='<div style="padding:22px;text-align:center;color:#b91c1c;font-size:13px;line-height:1.8">'
+      +'แสดงรายการไม่สำเร็จ<br><span class="muted" style="font-size:12px">'+esc(String(e.message||e))+'</span></div>';
+  }
+}
+function scRenderInner(){
   const r=SCMP.data; if(!r) return;
   let rows=r.rows;
-  if(SCMP.only) rows=rows.filter(x=>x.state===SCMP.only);
+  if(SCMP.only==='hasform')     rows=rows.filter(x=>x.has_form);
+  else if(SCMP.only)            rows=rows.filter(x=>x.state===SCMP.only);
   if(!rows.length){
     $('sc_body').innerHTML='<div class="muted" style="padding:28px;text-align:center;line-height:1.8">'
-      +'ไม่มีข้อมูลตามเงื่อนไขที่เลือก<br><span style="font-size:12.5px">ยอดจากฟอร์มจะเริ่มมีตั้งแต่วันที่พนักงานเริ่มใช้ฟอร์มปิดผลัด</span></div>';
+      +(SCMP.only==='hasform'
+        ? 'ยังไม่มีผลัดไหนคีย์ฟอร์มปิดผลัดในช่วงวันที่เลือก<br><span style="font-size:12.5px">เลือก \'ทั้งหมด\' เพื่อดูยอดที่มาจากไลน์อย่างเดียว</span>'
+        : 'ไม่มีข้อมูลตามเงื่อนไขที่เลือก')+'</div>';
     return;
   }
+  const total=rows.length;
+  const more = total > SCMP.show;
+  if(more) rows = rows.slice(0, SCMP.show);
   const pill=(s)=>({
     diff:      '<span style="background:#fee2e2;color:#991b1b;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700">ไม่ตรงกัน</span>',
     match:     '<span style="background:#dcfce7;color:#166534;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700">ตรงกัน</span>',
@@ -31049,7 +31066,10 @@ function scRender(){
           ? '<div style="margin-top:9px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:7px 11px;font-size:12.5px;color:#3730a3;line-height:1.6">ยังไม่ได้นำเข้าข้อความไลน์ของวันนี้ — เทียบได้เมื่อนำเข้าแล้ว</div>' : '')
       +'</div>';
   });
+  if(more) html += '<div style="text-align:center;padding:6px 0 2px">'
+    +'<button class="btn btn-sec btn-sm" id="sc_more">แสดงเพิ่ม (เหลืออีก '+(total-SCMP.show)+' ผลัด)</button></div>';
   $('sc_body').innerHTML=html;
+  if($('sc_more')) $('sc_more').onclick=()=>{ SCMP.show += 60; scRender(); };
 }
 
 (function scWire(){
@@ -31057,7 +31077,7 @@ function scRender(){
   f.onchange = ()=>{ SCMP.from=f.value; loadSalesCmp(); };
   $('sc_to').onchange = e=>{ SCMP.to=e.target.value; loadSalesCmp(); };
   $('sc_branch').onchange = e=>{ SCMP.branch=e.target.value; loadSalesCmp(); };
-  $('sc_only').onchange = e=>{ SCMP.only=e.target.value; scRender(); };
+  $('sc_only').onchange = e=>{ SCMP.only=e.target.value; SCMP.show=60; scRender(); };
   $('sc_reload').onclick = ()=> loadSalesCmp();
 })();
 
