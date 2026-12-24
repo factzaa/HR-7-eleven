@@ -19014,7 +19014,8 @@
       let q = sb().from('sales_daily')
         .select('branch_id,sale_date,shift,sales_product,sales_card,sales_total,customers,'
               + 'form_product,form_card,form_total,form_customers,form_at,form_by,'
-              + 'line_product,line_card,line_total,line_customers,line_at,reporter,source')
+              + 'line_product,line_card,line_total,line_customers,line_at,reporter,source,'
+              + 'edited_at,edited_by,edit_note')
         .gte('sale_date', from).lte('sale_date', to);
       if (actor.role === 'mgr') q = q.eq('branch_id', actor.branch_id);
       else if (p.branch_id) q = q.eq('branch_id', String(p.branch_id));
@@ -19039,6 +19040,13 @@
         const f = { product: num(r.form_product), card: num(r.form_card), total: num(r.form_total), customers: num(r.form_customers) };
         const l = { product: num(r.line_product), card: num(r.line_card), total: num(r.line_total), customers: num(r.line_customers) };
         const has_form = !!r.form_at, has_line = !!r.line_at;
+        // ★ 24 ธ.ค. 69 — แถวที่คนตัดสินแล้ว ไม่ต้องเตือนซ้ำ
+        //   form_* กับ line_* เก็บไว้เป็นหลักฐานว่าแต่ละฝั่งพิมพ์อะไรมา ห้ามแก้
+        //   เวลา HR กด "แก้" ระบบเขียนลง sales_* เท่านั้น ตัวเลขสองฝั่งจึงยังต่างกันตลอดไป
+        //   ถือว่าจบเมื่อมีการแก้ "หลัง" ทั้งสองฝั่งส่งมาแล้ว = คนดูใบจริงแล้วตัดสินว่าใช้เลขไหน
+        const edAt = r.edited_at || '';
+        const resolved = !!(edAt && has_form && has_line
+          && edAt > String(r.form_at || '') && edAt > String(r.line_at || ''));
         const diff = {};
         let worst = 0, nDiff = 0;
         ['product', 'card', 'total', 'customers'].forEach(k => {
@@ -19054,37 +19062,41 @@
           form: f, line: l, has_form, has_line,
           form_by: r.form_by || '', form_at: r.form_at,
           line_by: r.reporter || '', line_at: r.line_at,
+          edited_at: r.edited_at || null, edited_by: r.edited_by || '', edit_note: r.edit_note || '',
           used: { product: num(r.sales_product), card: num(r.sales_card), total: num(r.sales_total), customers: num(r.customers) },
           source: r.source || '',
           diff, n_diff: nDiff, worst,
+          resolved,
           // สถานะที่เอาไปแสดงเป็นป้าย
           state: (!has_form && !has_line) ? 'none'
                : (!has_form) ? 'line_only'
                : (!has_line) ? 'form_only'
-               : (nDiff ? 'diff' : 'match'),
+               : (!nDiff) ? 'match'
+               : (resolved ? 'fixed' : 'diff'),
         };
       }).filter(r => r.state !== 'none');
       rows.sort((a, b) => String(b.sale_date).localeCompare(String(a.sale_date))
         || String(a.branch_id).localeCompare(String(b.branch_id))
         || String(a._ord).localeCompare(String(b._ord)));
 
-      const both = rows.filter(r => r.state === 'diff' || r.state === 'match');
+      const both = rows.filter(r => r.state === 'diff' || r.state === 'match' || r.state === 'fixed');
       const st = {
         rows: rows.length,
         both: both.length,
         match: rows.filter(r => r.state === 'match').length,
         diff: rows.filter(r => r.state === 'diff').length,
+        fixed: rows.filter(r => r.state === 'fixed').length,
         form_only: rows.filter(r => r.state === 'form_only').length,
         line_only: rows.filter(r => r.state === 'line_only').length,
         pct_match: both.length ? Math.round(rows.filter(r => r.state === 'match').length / both.length * 1000) / 10 : null,
-        worst: rows.reduce((t, r) => Math.abs(r.worst) > Math.abs(t) ? r.worst : t, 0),
+        worst: rows.filter(r => r.state === 'diff').reduce((t, r) => Math.abs(r.worst) > Math.abs(t) ? r.worst : t, 0),
       };
       // คนที่พิมพ์ไลน์ผิดบ่อยสุด — นับเฉพาะผลัดที่เทียบได้จริง
       const byWho = {};
-      rows.filter(r => r.state === 'diff' || r.state === 'match').forEach(r => {
+      rows.filter(r => r.state === 'diff' || r.state === 'match' || r.state === 'fixed').forEach(r => {
         const k = r.line_by || '(ไม่ทราบชื่อ)';
         const w = byWho[k] || (byWho[k] = { name: k, n: 0, diff: 0 });
-        w.n++; if (r.state === 'diff') w.diff++;
+        w.n++; if (r.state === 'diff' || r.state === 'fixed') w.diff++;
       });
       const who = Object.values(byWho).sort((a, b) => b.diff - a.diff || b.n - a.n).slice(0, 8);
 
