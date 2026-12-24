@@ -1902,6 +1902,7 @@ async function refreshSpBadge(){ try{ const sp=await window.HR.getSpecialTasks(E
 //    ตรวจ + ถ่ายรูป + ส่งได้จากหน้านี้เลย
 // ============================================================
 let SHV_DATA=null;
+let SHV_OPEN={};               // ★ เชลฟ์ไหนกางอยู่ { shelf_id: true } — ย่อไว้หมดเป็นค่าเริ่มต้น
 function shvPill(c){
   if(!c) return '<span class="pill muted2">ยังไม่ตรวจวันนี้</span>';
   if(c.status==='approved')  return '<span class="pill ok">ผ่านแล้ว</span>';
@@ -1969,6 +1970,12 @@ function renderMyShelvesHTML(shv){
   const todo = rows.filter(r=>!r.today_check || r.today_check.status==='sent_back').length;
   let h='<h3 class="sec"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> เชลฟ์ที่ฉันดูแล (เดือนนี้)'+(!rows.length ? ' <span class="pill muted2">ยังไม่ได้รับมอบหมาย</span>'
     : (todo?(' <span class="pill bad">ยังไม่ตรวจ '+todo+'</span>'):' <span class="pill ok">ตรวจครบแล้ววันนี้</span>'))+'</h3>';
+  // ★ 24 ธ.ค. 69 — เชลฟ์ 8 แผ่นกางหมดทำให้ต้องเลื่อนผ่านยาวมากกว่าจะถึงงานถัดไป
+  //   ย่อไว้ทุกแผ่นเป็นค่าเริ่มต้น เห็นชื่อกับสถานะก็พอรู้ว่าเหลืออะไร แตะเปิดเฉพาะแผ่นที่กำลังทำ
+  //   ใช้ซ่อน/โชว์ด้วย CSS ไม่ได้ render ใหม่ รูปกับเครื่องหมายถูกที่กรอกค้างไว้จึงไม่หาย
+  if(rows.length) h+='<div style="display:flex;gap:7px;margin:0 0 9px">'
+    +'<button class="btn btn-sec btn-sm" id="shvAll" style="flex:1">เปิดทุกเชลฟ์</button>'
+    +'<button class="btn btn-sec btn-sm" id="shvNone" style="flex:1">ย่อทุกเชลฟ์</button></div>';
   // ★ บันทึกสินค้าใกล้หมดอายุ — เข้าหน้า QA จากงานดูแลเชลฟ์ (แทนเมนู QA ที่หน้าแรก)
   h+='<button class="btn btn-sec" id="bQaExp" style="width:100%;margin-bottom:10px;border-color:#fdba74;color:#9a3412;background:#fff7ed">'
    +'<svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="M12 13v3M12 18h.01"/></svg> บันทึกสินค้าใกล้หมดอายุ</button>'
@@ -1977,11 +1984,16 @@ function renderMyShelvesHTML(shv){
   h+=rows.map(r=>{
     const c=r.today_check;
     const canDo = !c || c.status==='sent_back';
-    let s='<div class="card" style="border-left:3px solid #7c3aed">'
-      +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">'
+    // เชลฟ์ที่ถูกตีกลับให้แก้ กางไว้เลย ไม่งั้นย่ออยู่แล้วมองไม่เห็นว่าต้องแก้
+    if(c && c.status==='sent_back' && SHV_OPEN[r.shelf_id]===undefined) SHV_OPEN[r.shelf_id]=true;
+    const _open = !!SHV_OPEN[r.shelf_id];
+    let s='<div class="card shvcard" style="border-left:3px solid #7c3aed;padding-bottom:'+(_open?'14px':'10px')+'">'
+      +'<div class="shvhd" data-shvtog="'+r.shelf_id+'" style="display:flex;gap:8px;align-items:center;cursor:pointer;user-select:none;margin-bottom:'+(_open?'6px':'0')+'">'
         +'<div style="font-weight:700;flex:1">'+esc(r.name)+(r.shelf_code?(' <span class="muted" style="font-weight:400">['+esc(r.shelf_code)+']</span>'):'')+'</div>'
         +shvPill(c)
-      +'</div>';
+        +'<svg class="ei shvcv" id="shvcv_'+r.shelf_id+'" viewBox="0 0 24 24" style="flex:none;color:var(--muted);transition:transform .15s'+(_open?';transform:rotate(180deg)':'')+'"><path d="M6 9l6 6 6-6"/></svg>'
+      +'</div>'
+      +'<div class="shvbd" id="shvbd_'+r.shelf_id+'" style="display:'+(_open?'':'none')+'">';
     if(r.detail) s+='<div class="muted" style="font-size:12.5px;margin-bottom:4px">'+esc(r.detail)+'</div>';
     if(c && c.review_note) s+='<div style="color:'+(c.status==='sent_back'?'#b91c1c':'#b45309')+';font-size:13px;margin:6px 0"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> '+(c.status==='sent_back'?'ตีกลับ: ':'ผู้ตรวจฝากไว้: ')+esc(c.review_note)+(c.reviewer?(' (โดย '+esc(c.reviewer)+')'):'')+'</div>';
     if(c && Array.isArray(c.review_markup) && c.review_markup.length) s+=thumbsHtml(c.review_markup);
@@ -2001,7 +2013,7 @@ function renderMyShelvesHTML(shv){
         +'<button class="btn btn-pri" data-shvsub="'+r.shelf_id+'">ส่งการตรวจเชลฟ์</button>'
         +'</div>';
     }
-    return s+'</div>';
+    return s+'</div></div>';
   }).join('');
   return h;
 }
@@ -2010,8 +2022,26 @@ function renderShvThumbs(id){
   if(t) t.innerHTML=arr.map((u,i)=>'<span style="position:relative;display:inline-block;margin:0 6px 6px 0"><img src="'+esc(u)+'" style="width:56px;height:56px;object-fit:cover;border-radius:8px;display:block"><button type="button" onclick="rmShvPhoto('+id+','+i+')" style="position:absolute;top:-6px;right:-6px;background:#dc2626;color:#fff;border:0;border-radius:50%;width:20px;height:20px;font-size:12px;line-height:1;cursor:pointer">×</button></span>').join('');
 }
 function rmShvPhoto(id,i){ if(TASK_PHOTOS['shv_'+id]){ TASK_PHOTOS['shv_'+id].splice(i,1); renderShvThumbs(id); wipPut('shv:'+id,'shv_'+id,'shvn_'+id); } }
+// ★ 24 ธ.ค. 69 — ย่อ/กางเชลฟ์ ทำด้วยการซ่อนโชว์ ไม่ render ใหม่
+//   ถ้า render ใหม่ รูปที่เพิ่งถ่ายกับเครื่องหมายถูกที่ติ๊กค้างไว้จะหายหมด
+function shvToggle(id, want){
+  const bd=$('shvbd_'+id), cv=$('shvcv_'+id), hd=document.querySelector('[data-shvtog="'+id+'"]');
+  if(!bd) return;
+  const open = (want===undefined) ? (bd.style.display==='none') : !!want;
+  bd.style.display = open ? '' : 'none';
+  if(cv) cv.style.transform = open ? 'rotate(180deg)' : '';
+  if(hd) hd.style.marginBottom = open ? '6px' : '0';
+  const card=bd.closest('.shvcard'); if(card) card.style.paddingBottom = open ? '14px' : '10px';
+  SHV_OPEN[id]=open;
+}
 function wireMyShelves(){
   const rows=(SHV_DATA&&SHV_DATA.rows)||[];
+  document.querySelectorAll('[data-shvtog]').forEach(hd=>{
+    hd.onclick=()=>shvToggle(hd.getAttribute('data-shvtog'));
+  });
+  const _all=(v)=>()=>rows.forEach(r=>shvToggle(r.shelf_id, v));
+  if($('shvAll'))  $('shvAll').onclick  = _all(true);
+  if($('shvNone')) $('shvNone').onclick = _all(false);
   rows.forEach(r=>{
     const c=r.today_check;
     if(c && c.status!=='sent_back') return;
