@@ -1032,6 +1032,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
   <button class="tab" id="tab_score"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg></span>คะแนนวินัย</button>
   <button class="tab" id="tab_terminate"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></span>พิจารณาเลิกจ้าง</button>
   <button class="tab" id="tab_exit"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M17 8l4 4-4 4"/><path d="M21 12H10"/></svg></span>พ้นสภาพ/ลาออก</button>
+  <button class="tab" id="tab_plan"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></span>แผนผลัด</button>
   <button class="tab" id="tab_loan"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/></svg></span>ยืม/คืนข้ามสาขา</button>
   <button class="tab" id="tab_advance"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.4"/></svg></span>เบิกเงินล่วงหน้า</button>
   <button class="tab" id="tab_payroll"><span class="tabicon"><svg class="tic" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M16 14h2"/></svg></span>เงินเดือน</button>
@@ -1765,6 +1766,21 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;backgr
 
 <!-- พ้นสภาพ/ลาออก — เฟส 1 สายลาออกเอง (ไม่เกี่ยวกับ "พิจารณาเลิกจ้าง" ซึ่งเป็นคนละเรื่อง) -->
 <!-- ยืม/คืนสินค้าข้ามสาขา — ของค้างทุกสาขาในหน้าเดียว (เฟส 1) -->
+<div id="view_plan" class="container" style="display:none">
+  <div id="pb_notinstalled" style="display:none;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:13px 15px;margin:0 4px 14px;font-size:13.5px;line-height:1.65;color:#9a3412">
+    ยังไม่ได้ติดตั้งระบบแผนผลัด — รันไฟล์ <code>supabase/shift_plans.sql</code> บน Supabase ก่อน
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 4px 12px">
+    <input type="date" id="pb_date" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">
+    <select id="pb_branch" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit"><option value="">ทุกสาขา</option></select>
+    <button class="btn btn-sec btn-sm" id="pb_prev">‹ เมื่อวาน</button>
+    <button class="btn btn-sec btn-sm" id="pb_next">พรุ่งนี้ ›</button>
+    <button class="btn btn-sec btn-sm" id="pb_reload" style="margin-left:auto">รีเฟรช</button>
+  </div>
+  <div id="pb_stat" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:9px;margin:0 4px 14px"></div>
+  <div id="pb_body" style="margin:0 4px"></div>
+</div>
+
 <div id="view_loan" class="container" style="display:none">
   <div id="ln_notinstalled" style="display:none;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:12px 14px;margin:0 4px 14px;font-size:13.5px;color:#7c2d12">
     ยังไม่ได้ติดตั้งระบบยืมของ — รันไฟล์ <code>supabase/branch_loans.sql</code> ใน Supabase → SQL Editor ก่อน
@@ -4739,7 +4755,7 @@ function authBody(){ return MGR_MODE ? { mgr_emp: MGR_EMP, mgr_pin: MGR_PIN } : 
 // ★ 8 พ.ย. 69 — เปิดเมนู "สรุปรายบุคคล" (empsum) ให้ ผจก. — ดูอย่างเดียว เห็นเฉพาะพนักงานสาขาตัวเอง
 //   เซิร์ฟเวอร์กรองสาขาให้เอง (hrEmpCards/hrEmpSummary) ไม่ได้พึ่งการซ่อนฝั่งหน้าเว็บอย่างเดียว
 //   ปุ่มที่เขียนข้อมูล (บวกคะแนน · ให้นิดาแนะนำคะแนน · ช่องบันทึกของ HR) ถูกซ่อน · พิมพ์เอกสาร/ออกบัตรยังใช้ได้
-const MGR_TABS = ['loan','ojt','shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','subreport','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','exit','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
+const MGR_TABS = ['plan','loan','ojt','shirt','mgrtasks','dashboard','stock','board','salesDash','manual','handover','subreport','taskset','special','qa','shelf','auditDash','schedule','shiftexit','discipline','terminate','exit','advance','rider','employees','recruit','empsum','probation','jobdesc','goals'];
 let DATA = { headers:[], rows:[], branches:[], shifts:[] };
 let editing = null;
 let photoState = { url:'', newBase64:'' };
@@ -16370,7 +16386,7 @@ async function loadMdailyDash(){
     +'</div>';
 }
 
-const ALL_TABS = ['ojt','shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','exit','loan','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','subreport','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
+const ALL_TABS = ['ojt','shirt','mgrtasks','mgrdash','dashboard','board','employees','recruit','mgrdailyrev','report','discipline','score','terminate','exit','plan', 'loan','advance','payroll','rider','empsum','probation','mgreval','analytics','salesDash','auditDash','stock','handover','subreport','taskset','special','qa','shelf','lineFeed','exams','leaves','schedule','attnedit','shiftexit','branches','goods','poster','settings','mgrtaskset','submissions','activity','notifylog','promo','manual','jobdesc','goals'];
 // ============================================================
 // ★ 26 พ.ย. 69 — หน้าที่ตามตำแหน่ง (Job Description) · เส้นเวลาในกะ
 //   เนื้อหาอยู่ในฐานข้อมูลล้วน ๆ (ตาราง job_desc) ไม่ฝังในโค้ด
@@ -17499,6 +17515,7 @@ showTab = function(name){
   else if(name==='terminate') loadTerm();
   else if(name==='exit') loadExit();
   else if(name==='loan') loadLoanBoard();
+  else if(name==='plan') loadPlanBoard();
   else if(name==='advance') loadAdvance();
   else if(name==='payroll') enterPayroll();
   else if(name==='shirt') loadShirt();
@@ -20105,7 +20122,7 @@ async function stkUploadGo(){
 }
 
 const NAV_GROUPS=[
-  { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>', label:'ภาพรวม',     tabs:['dashboard','mgrdash','board','analytics','salesDash','goals','auditDash','stock'] },
+  { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>', label:'ภาพรวม',     tabs:['dashboard','mgrdash','board','analytics','salesDash','plan','goals','auditDash','stock'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M4 19c0-2.8 2.2-5 5-5s5 2.2 5 5"/><path d="M16 6.5a3 3 0 0 1 0 5.8"/><path d="M20 19c0-2.2-1.3-4-3.2-4.7"/></svg>', label:'พนักงาน',    tabs:['employees','empsum','ojt','probation','mgreval','recruit','exit'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 13l2 2 4-4"/></svg>', label:'งาน & ตรวจ', tabs:['mgrtasks','mgrdailyrev','handover','subreport','taskset','special','loan','qa','shelf','exams','lineFeed'] },
   { icon:'<svg class="tic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>', label:'เวลา/ลา/กะ', tabs:['report','attnedit','shiftexit','schedule','leaves'] },
@@ -30649,6 +30666,154 @@ document.addEventListener('DOMContentLoaded', ()=>{
   });
   const rl=$('ln_reload'); if(rl) rl.onclick=loadLoanBoard;
 });
+
+
+/* ===== แผนผลัด (มุมสำนักงาน) — ★ 24 ธ.ค. 69 ============================
+   ดูว่าแต่ละสาขาแต่ละผลัดตั้งเป้าอะไรไว้ (จากหน้าจอ SC) · โฟกัสอะไร · ทำได้เท่าไหร่
+   อ่านอย่างเดียว ไม่มีปุ่มแก้ — คนคีย์คือหัวหน้าผลัดที่หน้างาน                       */
+let PB = { date:'', branch:'', data:null, open:{} };
+
+function pbMoney(n){ return n==null ? '—' : Number(n).toLocaleString('th-TH',{maximumFractionDigits:0}); }
+function pbPctColor(p){ return p==null ? 'var(--muted)' : (p>=100 ? '#15803d' : (p>=90 ? '#b45309' : '#b91c1c')); }
+
+async function loadPlanBoard(){
+  if(!PB.date){
+    PB.date = new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+    $('pb_date').value = PB.date;
+  }
+  $('pb_body').innerHTML = '<div class="muted" style="padding:22px;text-align:center">กำลังโหลด…</div>';
+  const r = await post({ action:'hr_plan_board', ...authBody(), date:PB.date, branch_id:PB.branch });
+  if(r && r.installed===false){
+    $('pb_notinstalled').style.display='';
+    $('pb_body').innerHTML=''; $('pb_stat').innerHTML=''; return;
+  }
+  $('pb_notinstalled').style.display='none';
+  if(!r || !r.ok){
+    $('pb_stat').innerHTML='';
+    $('pb_body').innerHTML='<div class="muted" style="padding:22px;text-align:center">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>';
+    return;
+  }
+  PB.data = r;
+  // เติมรายชื่อสาขาครั้งแรก
+  const sel=$('pb_branch');
+  if(sel && sel.options.length<=1 && r.branches && r.branches.length){
+    r.branches.forEach(b=>{ const o=document.createElement('option'); o.value=b.branch_id; o.textContent=b.branch_id+' · '+b.name; sel.appendChild(o); });
+    sel.value = PB.branch || '';
+  }
+  if(sel && !r.is_hq) sel.style.display='none';   // ผจก. เห็นสาขาตัวเองอยู่แล้ว
+
+  const box=(v,l,c)=>'<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 13px">'
+    +'<div style="font-size:21px;font-weight:800;font-variant-numeric:tabular-nums'+(c?(';color:'+c):'')+'">'+v+'</div>'
+    +'<div style="font-size:12px;color:var(--muted)">'+l+'</div></div>';
+  const st=r.stat;
+  $('pb_stat').innerHTML = box(st.plans,'ผลัดที่วางแผนแล้ว')
+    + box(st.no_target,'ยังไม่ใส่เป้า SC', st.no_target?'#b91c1c':'')
+    + box(st.short_plan,'โฟกัสไม่ถึงเป้าเติบโต', st.short_plan?'#b45309':'')
+    + box(st.open,'ยังไม่ปิดผลัด', st.open?'#b45309':'')
+    + box(st.closed,'ปิดผลัดแล้ว')
+    + box(st.hit_target,'ถึงเป้ายอดรวม', st.hit_target?'#15803d':'')
+    + box(st.hit_focus,'โฟกัสถึงเป้าเติบโต', st.hit_focus?'#15803d':'');
+  pbRender();
+}
+
+function pbRender(){
+  const r = PB.data; if(!r) return;
+  if(!r.rows.length){
+    $('pb_body').innerHTML = '<div class="muted" style="padding:28px;text-align:center;line-height:1.8">'
+      + 'ยังไม่มีผลัดไหนวางแผนของวันที่ ' + esc((function(){try{return new Date(PB.date+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'long',year:'numeric'});}catch(e){return PB.date;}})()) + '<br>'
+      + '<span style="font-size:12.5px">ผลัดเช้าจะวางแผนของวันพรุ่งนี้ตอนสิ้นผลัด · ผลัดบ่าย/ดึกวางแผนของวันตัวเองก่อนเริ่มผลัด</span></div>';
+    return;
+  }
+  let html='', lastB='';
+  r.rows.forEach(p=>{
+    if(p.branch_id!==lastB){
+      lastB=p.branch_id;
+      html += '<div style="margin:16px 0 9px;font-weight:800;font-size:15px">สาขา '+esc(p.branch)+' <span class="muted" style="font-weight:400;font-size:12.5px">· '+esc(p.branch_id)+'</span></div>';
+    }
+    html += pbCard(p);
+  });
+  $('pb_body').innerHTML = html;
+  $('pb_body').querySelectorAll('[data-pbtog]').forEach(el=>{
+    el.onclick=()=>{ const k=el.getAttribute('data-pbtog'); PB.open[k]=!PB.open[k]; pbRender(); };
+  });
+}
+
+function pbCard(p){
+  const st = p.closed_at
+      ? '<span style="background:#dcfce7;color:#166534;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700">ปิดผลัดแล้ว</span>'
+      : (p.meet_at
+        ? '<span style="background:#dbeafe;color:#1e40af;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700">ประชุมแล้ว รอปิดผลัด</span>'
+        : '<span style="background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700">วางแผนไว้ ยังไม่ประชุม</span>');
+  const ahead = p.planned_from && p.planned_from !== p.plan_date
+      ? '<span class="muted" style="font-size:12px">· วางล่วงหน้าโดย '+esc(p.planned_by_name||'—')+'</span>' : '';
+  const warn = [];
+  if(p.tgt_total==null) warn.push('ยังไม่ได้ใส่เป้าจากหน้าจอ SC');
+  if(p.plan_gap!=null && p.plan_gap<0) warn.push('โฟกัสที่วางไว้ยังขาดอีก '+pbMoney(-p.plan_gap)+' บาท จะถึงเป้าเติบโต');
+  if(p.sc_recheck!=null && p.tgt_product!=null && Math.abs(p.sc_recheck-p.tgt_product)>1) warn.push('เช้านี้ยืนยัน SC ได้ '+pbMoney(p.sc_recheck)+' ต่างจากที่วางไว้');
+
+  const cell=(l,v,c)=>'<div><div style="font-size:11.5px;color:var(--muted)">'+l+'</div>'
+    +'<div style="font-size:15px;font-weight:700;font-variant-numeric:tabular-nums'+(c?(';color:'+c):'')+'">'+v+'</div></div>';
+
+  const key = p.id;
+  const op = !!PB.open[key];
+  const items = p.focus.concat(p.basics);
+
+  let rows='';
+  if(op && items.length){
+    rows = '<div style="margin-top:11px;border-top:1px dashed var(--line);padding-top:10px">'
+      + '<table style="width:100%;border-collapse:collapse;font-size:13px">'
+      + '<tr style="color:var(--muted);font-size:11.5px;text-align:left">'
+      +   '<th style="padding:3px 0;font-weight:600">สินค้า</th><th style="font-weight:600">ขายแบบ</th>'
+      +   '<th style="text-align:right;font-weight:600">เป้า</th><th style="text-align:right;font-weight:600">ขายได้</th>'
+      +   '<th style="text-align:right;font-weight:600">เป็นเงิน</th><th style="text-align:right;font-weight:600">%</th></tr>'
+      + items.map(it=>{
+          const mode = it.kind==='basic' ? 'สินค้าพื้นฐาน'
+            : (it.mode_label + (it.pcs>1 ? ' '+it.pcs+' ชิ้น' : '') + (it.price!=null ? ' · '+pbMoney(it.price)+'฿' : ''));
+          return '<tr style="border-top:1px solid #f1f5f9">'
+            +'<td style="padding:5px 0">'+esc(it.name)+'</td>'
+            +'<td style="color:var(--muted);font-size:12px">'+esc(mode)+'</td>'
+            +'<td style="text-align:right;font-variant-numeric:tabular-nums">'+pbMoney(it.target_qty)+' '+esc(it.unit||'')+'</td>'
+            +'<td style="text-align:right;font-variant-numeric:tabular-nums">'+(it.sold_qty==null?'—':pbMoney(it.sold_qty))+'</td>'
+            +'<td style="text-align:right;font-variant-numeric:tabular-nums">'+(it.sold_baht!=null?pbMoney(it.sold_baht):(it.target_baht!=null?('เป้า '+pbMoney(it.target_baht)):'—'))+'</td>'
+            +'<td style="text-align:right;font-weight:700;font-variant-numeric:tabular-nums;color:'+pbPctColor(it.pct)+'">'+(it.pct==null?'—':it.pct+'%')+'</td></tr>';
+        }).join('')
+      + '</table>'
+      + (p.meet_note ? '<div style="margin-top:9px;font-size:12.5px;color:var(--muted);line-height:1.7">บันทึกประชุม: '+esc(p.meet_note)+'</div>' : '')
+      + '<div style="margin-top:8px;font-size:11.5px;color:var(--muted);line-height:1.8">'
+      +   (p.meet_at ? 'ประชุม: '+esc(p.meet_by_name||'—')+' · ' : '')
+      +   (p.confirmed_at ? 'ยืนยัน SC: '+esc(p.confirmed_by_name||'—')+' · ' : '')
+      +   (p.closed_at ? 'ปิดผลัด: '+esc(p.closed_by_name||'—') : 'ยังไม่ปิดผลัด')
+      + '</div></div>';
+  }
+
+  return '<div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:10px">'
+    + '<div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'
+    +   '<div style="font-weight:800;font-size:14.5px">ผลัด'+esc(p.shift)+'</div>'+st+ahead
+    +   '<button class="btn btn-sec btn-sm" style="margin-left:auto" data-pbtog="'+p.id+'">'+(op?'ย่อ':'ดูสินค้าโฟกัส '+items.length+' รายการ')+'</button>'
+    + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:10px">'
+    +   cell('เป้าสินค้า (SC)', pbMoney(p.tgt_product), p.tgt_product==null?'#b91c1c':'')
+    +   cell('เป้าบัตร', pbMoney(p.tgt_card))
+    +   cell('เป้ารวม', pbMoney(p.tgt_total))
+    +   cell('เป้าเติบโต'+(p.grow_pct==null?'':' '+p.grow_pct+'%'), p.grow_baht==null?'—':(pbMoney(p.grow_baht)+' ฿'))
+    +   cell('โฟกัสที่วางไว้', p.plan_baht?(pbMoney(p.plan_baht)+' ฿'):'—', (p.plan_gap!=null&&p.plan_gap<0)?'#b45309':'#15803d')
+    +   cell('ขายจริงรวม', pbMoney(p.act_total))
+    +   cell('ลูกค้า / ต่อหัว', (p.act_customers==null?'—':pbMoney(p.act_customers))+(p.act_per_head==null?'':' / '+p.act_per_head))
+    +   cell('ถึงเป้ากี่ %', p.act_pct==null?'—':(p.act_pct+'%'), pbPctColor(p.act_pct))
+    + '</div>'
+    + (warn.length ? '<div style="margin-top:10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:7px 11px;font-size:12.5px;color:#9a3412;line-height:1.7">'+warn.map(esc).join('<br>')+'</div>' : '')
+    + rows
+    + '</div>';
+}
+
+(function pbWire(){
+  const d=$('pb_date'); if(!d) return;
+  d.onchange = ()=>{ PB.date=d.value; loadPlanBoard(); };
+  $('pb_branch').onchange = e=>{ PB.branch=e.target.value; loadPlanBoard(); };
+  $('pb_prev').onclick = ()=>{ PB.date=addDaysStr(PB.date,-1); d.value=PB.date; loadPlanBoard(); };
+  $('pb_next').onclick = ()=>{ PB.date=addDaysStr(PB.date, 1); d.value=PB.date; loadPlanBoard(); };
+  $('pb_reload').onclick = ()=> loadPlanBoard();
+})();
 
 </script>
 
