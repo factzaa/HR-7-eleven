@@ -7040,7 +7040,7 @@
     p = p || {};
     const emp = await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const who = emp.nickname||emp.name||String(emp.emp_id);
-    const id = Number(p.plan_id)||0;
+    let id = Number(p.plan_id)||0;
     const sp = _planNum(p.sales_product), sc2 = _planNum(p.sales_card), cu = _planNum(p.customers);
     if(sp==null) return { ok:false, error:'ต้องใส่ยอดขายสินค้า' };
     if(cu==null) return { ok:false, error:'ต้องใส่จำนวนลูกค้า' };
@@ -7049,9 +7049,35 @@
     const st = (stIn!=null) ? stIn : (sp + (sc2||0));
 
     try{
-      const { data: pl, error: e0 } = await sb.from('shift_plans').select('*').eq('id', id).maybeSingle();
-      if(e0) throw e0;
-      if(!pl) return { ok:false, error:'ไม่พบแผนของผลัดนี้' };
+      // ★ 24 ธ.ค. 69 — ปิดผลัดส่งยอดได้เสมอ แม้ผลัดนี้ไม่ได้ตั้งเป้าไว้
+      //   การส่งยอดขายคือ "งานที่ต้องทำทุกผลัด" ส่วนการตั้งเป้า/โฟกัสเป็นของเสริม
+      //   ถ้าไม่มีแถวแผนของผลัดนี้ ให้สร้างแถวเปล่าขึ้นมารับยอด ไม่ใช่ปฏิเสธ
+      //   (วันแรกที่เปิดใช้ ไม่มีใครวางแผนไว้ล่วงหน้าเลย — ของเดิมเลยส่งยอดไม่ได้ทั้งวัน)
+      const ctxC = await _shiftCtx(emp);
+      const brC  = p.branch_id || ctxC.branch || emp.branch_id || '';
+      const shC  = p.shift_id  || ctxC.group  || '';
+      const dayC = _planDay(p.work_date || ctxC.workDate);
+      let pl = null;
+      if(id){
+        const { data, error: e0 } = await sb.from('shift_plans').select('*').eq('id', id).maybeSingle();
+        if(e0) throw e0; pl = data || null;
+      }
+      if(!pl){
+        if(!brC || !shC || !dayC) return { ok:false, error:'ไม่รู้ว่าเป็นผลัดไหน' };
+        const { data: found } = await sb.from('shift_plans').select('*')
+          .eq('branch_id', brC).eq('plan_date', dayC).eq('shift_id', shC).maybeSingle();
+        pl = found || null;
+        if(!pl){
+          const { data: made, error: eM } = await sb.from('shift_plans')
+            .upsert({ branch_id: brC, plan_date: dayC, shift_id: shC },
+                    { onConflict:'branch_id,plan_date,shift_id' })
+            .select('*').maybeSingle();
+          if(eM) throw eM;
+          pl = made || null;
+        }
+        if(!pl) return { ok:false, error:'สร้างแผนของผลัดนี้ไม่สำเร็จ' };
+        id = pl.id;
+      }
 
       // ---- ยอดโฟกัสที่ขายได้ ----
       let fxSold = 0;
