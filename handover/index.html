@@ -3289,8 +3289,11 @@ function renderPlan(){
       h += plConfirmHTML(cur);                 // เช้าวันจริง: ยืนยันแผนที่วางไว้เมื่อวาน
     }
     h += plEditHTML(r);                        // คีย์เป้า + % + โฟกัส
-    if(cur && cur.id && !r.plan_ahead) h += plCloseHTML(cur);
-    else if(cur && cur.id && r.plan_ahead && cur.confirmed_at) h += plCloseHTML(cur);
+    // ★ 24 ธ.ค. 69 — การ์ดปิดผลัดขึ้นเสมอ ไม่ผูกกับว่าตั้งเป้าไว้หรือยัง
+    //   ของเดิมต้องมีแถวแผนก่อน และผลัดเช้าต้องยืนยัน SC ก่อนด้วย
+    //   ผลลัพธ์คือผลัดที่ไม่ได้ตั้งเป้า "ส่งยอดไม่ได้เลย" ทั้งที่ส่งยอดคืองานหลัก
+    //   ตอนนี้ไม่มีแผนก็ส่งยอดได้ ฝั่ง API สร้างแถวให้เอง
+    h += plCloseHTML(cur || { id:0, focus:[], basics:[] }, r);
   }
   box.innerHTML=h;
   plWire();
@@ -3413,8 +3416,9 @@ function plEditHTML(r){
     +'<div id="pl_saved" class="muted" style="font-size:12px;margin-top:6px"></div></div>';
 }
 
-function plCloseHTML(cur){
+function plCloseHTML(cur, r){
   const f=(cur.focus||[]), b=(cur.basics||[]);
+  const noPlan = !cur.id || cur.tgt_total==null;
   let rows='';
   f.forEach(x=>{
     rows+='<div style="display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px dashed var(--line)">'
@@ -3432,12 +3436,17 @@ function plCloseHTML(cur){
   });
   return '<div class="card">'
     +'<div style="font-size:14.5px;font-weight:700">ส่งยอดสิ้นผลัด</div>'
-    +'<div class="muted" style="font-size:12px;margin-bottom:10px">เป้าดึงมาจากที่คีย์ไว้ตอนเริ่มผลัด — ตรงนี้ใส่แค่ยอดที่ทำได้จริง</div>'
+    +'<div class="muted" style="font-size:12px;margin-bottom:10px">'
+      +(noPlan ? 'ผลัดนี้ยังไม่ได้ตั้งเป้าไว้ — ส่งยอดได้ตามปกติ ไม่ต้องรอตั้งเป้า'
+               : 'เป้าดึงมาจากที่คีย์ไว้ตอนเริ่มผลัด — ตรงนี้ใส่แค่ยอดที่ทำได้จริง')+'</div>'
     +'<label>ยอดขายจริง</label>'
-    +'<div class="row2" style="gap:8px"><input id="cl_sp" inputmode="decimal" placeholder="ยอดสินค้า" style="text-align:right">'
-      +'<input id="cl_sc" inputmode="decimal" placeholder="ยอดบัตร" style="text-align:right"></div>'
-    +'<div class="row2" style="gap:8px;margin-top:8px"><input id="cl_cu" inputmode="numeric" placeholder="ลูกค้า (คน)" style="text-align:right">'
-      +'<div style="flex:1;background:#e7f3ec;border:1.5px solid #b9ddc8;border-radius:11px;padding:12px 13px;font-size:15px;font-weight:700;color:#00582f;text-align:right;font-variant-numeric:tabular-nums" id="cl_ph">ต่อหัว —</div></div>'
+    +'<div class="row2" style="gap:8px">'
+      +'<div style="flex:1;min-width:0"><div class="fl">ยอดสินค้า</div><input id="cl_sp" inputmode="decimal" placeholder="0" style="text-align:right"></div>'
+      +'<div style="flex:1;min-width:0"><div class="fl">ยอดบัตร</div><input id="cl_sc" inputmode="decimal" placeholder="0" style="text-align:right"></div></div>'
+    +'<div class="row2" style="gap:8px;margin-top:8px">'
+      +'<div style="flex:1;min-width:0"><div class="fl">ลูกค้า (คน)</div><input id="cl_cu" inputmode="numeric" placeholder="0" style="text-align:right"></div>'
+      +'<div style="flex:1;min-width:0"><div class="fl">ต่อหัว · ระบบคิดให้</div>'
+        +'<div style="background:#e7f3ec;border:1.5px solid #b9ddc8;border-radius:11px;padding:11px 13px;font-size:15px;font-weight:700;color:#00582f;text-align:right;font-variant-numeric:tabular-nums" id="cl_ph">—</div></div></div>'
     +'<div id="cl_warn" style="font-size:12px;color:#b91c1c;margin-top:7px;display:none;line-height:1.55"></div>'
     +'<div id="cl_prog" style="font-size:12.5px;color:#00582f;margin-top:8px;font-weight:600"></div>'
     +(rows?('<label style="margin-top:13px">สินค้าโฟกัสที่ขายได้</label>'+rows
@@ -3622,7 +3631,7 @@ async function plSave(){
 function clCalc(){
   const cur=PLAN.current;
   const sp=plN($('cl_sp').value), sc=plN($('cl_sc').value), cu=plN($('cl_cu').value);
-  $('cl_ph').textContent = (sp!=null&&cu)?('ต่อหัว '+plF2(sp/cu)):'ต่อหัว —';
+  $('cl_ph').textContent = (sp!=null&&cu)?plF2(sp/cu):'—';   // ★ ป้าย "ต่อหัว" ย้ายไปอยู่เหนือช่องแล้ว
   // ด่านกันพิมพ์ผิด
   let w='';
   if(sp!=null && cur && cur.tgt_product && sp>0 && sp < cur.tgt_product/20)
@@ -3670,7 +3679,7 @@ async function clSave(){
   });
   try{
     const r=await window.HR.planClose(EMP.emp_id, {
-      plan_id: PLAN.current.id,
+      plan_id: (PLAN && PLAN.current && PLAN.current.id) || 0,   // ★ 0 = ยังไม่มีแผน ให้ API สร้างให้
       sales_product: plN($('cl_sp').value), sales_card: plN($('cl_sc').value),
       customers: plN($('cl_cu').value),
       allcafe_cups: (function(){ const e=document.querySelector('.pl-bq[data-key="allcafe"]'); return e?plN(e.value):null; })(),
