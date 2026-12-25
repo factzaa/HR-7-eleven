@@ -5022,10 +5022,37 @@
     if(!photo) throw new Error('ยังไม่ได้เลือกรูป');
     let nm=''; try{ const e=await lookupEmployee(empId); if(e) nm=e.nickname||e.name||empId; }catch(_e){}
     const url=await uploadPhoto('employee-docs','qaprod/'+bc+'_'+Date.now()+'.jpg', photo);
-    const { error }=await sb.from('qa_products')
-      .update({ image_url:url, image_at:new Date().toISOString(), image_by:nm||empId||null }).eq('barcode', bc);
+    // ★ 25 ธ.ค. 69 — ถ่ายใหม่ทับ = ถือว่าคนตรวจแล้ว ไม่ต้องวนกลับเข้าคิวล้างอีก
+    //   รูปก่อนล้างเดิมยังอยู่ ไม่ทับทิ้ง จะได้ย้อนกลับไปต้นฉบับได้เสมอ
+    const upd={ image_url:url, image_at:new Date().toISOString(), image_by:nm||empId||null };
+    try{
+      const probe=await sb.from('qa_products').select('image_clean_st').eq('barcode', bc).maybeSingle();
+      if(!probe.error){ upd.image_clean_at=new Date().toISOString(); upd.image_clean_by=nm||empId||null; upd.image_clean_st='reshot'; }
+    }catch(_e){}
+    const { error }=await sb.from('qa_products').update(upd).eq('barcode', bc);
     if(error) throw error;
     return { ok:true, image_url:url };
+  }
+  // ★ 25 ธ.ค. 69 — คลังสินค้า: ดูรูปประจำสินค้าทั้งหมด ค้นหา แล้วถ่ายแก้ใบที่ไม่สวยได้
+  //   only='noimg' = เฉพาะตัวที่ยังไม่มีรูป · 'cleaned' = เฉพาะตัวที่ล้างแล้ว (ไว้ไล่ตรวจ)
+  async function qaProductList({ q, only, limit, offset }){
+    const n=Math.min(Math.max(parseInt(limit)||60,1),300);
+    const off=Math.max(parseInt(offset)||0,0);
+    const COLS='barcode,name,size,image_url,image_orig,image_at,image_by,image_clean_at,image_clean_st';
+    const build=(cols)=>{
+      let x=sb.from('qa_products').select(cols);
+      const t=String(q||'').trim();
+      if(t) x=x.or('barcode.ilike.%'+t+'%,name.ilike.%'+t+'%');
+      if(only==='noimg')  x=x.is('image_url', null);
+      if(only==='hasimg') x=x.not('image_url','is',null);
+      if(only==='cleaned') x=x.eq('image_clean_st','cleaned');
+      return x.order('name').range(off, off+n-1);
+    };
+    let r=await build(COLS);
+    if(r.error && /image_clean|image_orig|column .* does not exist|schema cache/i.test(String(r.error.message||'')))
+      r=await build('barcode,name,size,image_url,image_at,image_by');
+    if(r.error) throw r.error;
+    return { ok:true, rows:r.data||[], more:(r.data||[]).length===n };
   }
   // ★ 21 ก.ย. 69 — หาสินค้าที่บันทึกไว้แล้ว "ตัวเดียวกัน + วันหมดอายุเดียวกัน" ในสาขาเดียวกัน
   //   ตัวเดียวกัน = บาร์โค้ดตรงกัน (ถ้ามีทั้งคู่) · ไม่มีบาร์โค้ด = ชื่อ (+ขนาด) ตรงกันแบบไม่สนตัวพิมพ์/ช่องว่าง
@@ -7286,7 +7313,7 @@
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     pendingCheckouts, releaseCheckout,   // ★ 11 ธ.ค. 69 — ตรวจแล้วปล่อยออกงานรายคน
-    handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaSetProductImage, QA_REMOVE_REASON, qaCleanQueue, qaCleanCount, qaApplyCleanImage, qaKeepOldImage, qaRevertCleanImage, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
+    handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaSetProductImage, qaProductList, QA_REMOVE_REASON, qaCleanQueue, qaCleanCount, qaApplyCleanImage, qaKeepOldImage, qaRevertCleanImage, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
     getScaChecklist, saveScaTick, clearScaTicks, getScaProgress,
     getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, ojtTeachBoard, ojtTeachGet, ojtTeachMark, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
     getAdvanceQuota, submitAdvance, myAdvances, cancelAdvance, getAdvanceWindow,
