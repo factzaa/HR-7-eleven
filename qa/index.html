@@ -166,7 +166,10 @@
         <label>โซน / ชั้นวาง</label>
         <input id="ai_zone" type="text" placeholder="เช่น ตู้แช่ A / ชั้น 2" style="margin-bottom:10px">
 
-        <label>รูปสินค้า (ถ่ายได้หลายรูป)</label>
+        <div id="ai_rsn" style="display:none;margin-bottom:10px"></div>
+        <div id="ai_lib" style="display:none;margin-bottom:10px"></div>
+        <label id="ai_phlabel">รูปสินค้า (ถ่ายได้หลายรูป)</label>
+        <div id="ai_guide" style="margin:2px 0 8px"></div>
         <label class="btn btn-sec btn-sm" style="cursor:pointer;display:inline-block"><svg class="ei" viewBox="0 0 24 24"><path d="M14.5 4h-5L8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg> ถ่ายรูป<input type="file" accept="image/*" capture="environment" id="ai_photo" style="display:none"></label>
         <div class="thumbs" id="ai_thumbs" style="margin:8px 0"></div>
 
@@ -207,6 +210,8 @@ function show(id){['step_id','step_board','step_folders','step_items','step_add'
 function loadScript(src){ return new Promise((res,rej)=>{ if(document.querySelector('script[data-lib="'+src+'"]')){ res(); return; } const s=document.createElement('script'); s.src=src; s.dataset.lib=src; s.onload=res; s.onerror=()=>rej(new Error('load fail')); document.head.appendChild(s); }); }
 
 let EMP=null, BRANCHES={}, CUR_FOLDER=null, ADD_PHOTOS=[];
+// ★ 25 ธ.ค. 69 — รูปประจำสินค้าของบาร์โค้ดที่สแกนอยู่ (null = ยังไม่มีในคลัง ต้องถ่าย)
+let LIB_IMG=null, RM_REASON='';
 // บริบทเมื่อเปิดมาจากงานดูแลเชลฟ์: mode = removed(เก็บออก) / watch(เฝ้าระวัง)
 const QP=new URLSearchParams(location.search);
 const SHELF_MODE=QP.get('mode')||'', SHELF_NAME=QP.get('shelf')||'', SHELF_BACK=QP.get('back')||'';
@@ -456,7 +461,7 @@ function renderItems(keepScroll){
 }
 async function itSetStatus(b){
   const id=Number(b.dataset.id), st=b.dataset.st;
-  if(st==='removed'){ rmPhotoFlow(id); return; }           // เก็บออก = ต้องถ่ายรูปหลักฐานก่อนเสมอ
+  if(st==='removed'){ rmPhotoFlow(id); return; }           // เก็บออก = เลือกเหตุผล + ถ่ายรูปหลักฐานก่อนเสมอ
   const prev=b.textContent; b.disabled=true; b.textContent='…';
   try{
     await window.HR.qaUpdateItemStatus({ item_id:id, empId:EMP.emp_id, status:st });
@@ -603,7 +608,10 @@ function _rmPanel(){
   el=document.createElement('div'); el.id='rm_panel';
   el.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:none;align-items:flex-end;justify-content:center';
   el.innerHTML='<div style="background:#fff;width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:16px 16px 20px">'
-    +'<div style="font-weight:700;font-size:15px;margin-bottom:3px">รูปหลักฐานการเก็บออก</div>'
+    +'<div style="font-weight:700;font-size:15px;margin-bottom:3px">เก็บออกจากชั้นวาง</div>'
+    +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">เลือกว่าเอาไปทำอะไรต่อ แล้วถ่ายรูปตอนแยกของไว้</div>'
+    +'<div id="rm_rsn" style="display:flex;gap:8px;margin-bottom:10px"></div>'
+    +'<div id="rm_guide" style="margin-bottom:10px"></div>'
     +'<div id="rm_cnt" style="font-size:12.5px;color:var(--muted);margin-bottom:10px"></div>'
     +'<div id="rm_thumbs" style="display:flex;gap:7px;overflow-x:auto;padding-bottom:10px"></div>'
     +'<div style="display:flex;gap:8px">'
@@ -618,39 +626,58 @@ function _rmPanel(){
 function rmPhotoFlow(item_id){
   const inp=_rmInput(), panel=_rmPanel();
   const shots=[];
+  // ★ 25 ธ.ค. 69 — ต้องบอกก่อนว่าเก็บออกไปทำอะไร แล้วค่อยถ่าย
+  //   รูปที่ขอคือ "รูปตอนแยกของไว้รอดำเนินการ" ไม่ใช่รูปสินค้า — คนละหน้าที่กับรูปในคลัง
+  let reason='';
+  const paintRsn=()=>{
+    document.getElementById('rm_rsn').innerHTML=[['markdown','แยกไปติดป้ายลดราคา','#b45309'],['destroy','แยกไปทำลาย','#b91c1c']]
+      .map(([k,lbl,c])=>'<button type="button" class="rmr2" data-r="'+k+'" style="flex:1;padding:11px 8px;border-radius:11px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;'
+        +'border:1.5px solid '+(reason===k?c:'var(--line2)')+';background:'+(reason===k?c:'#fff')+';color:'+(reason===k?'#fff':'var(--txt)')+'">'+lbl+'</button>').join('');
+    document.getElementById('rm_guide').innerHTML = reason ? guideShots('evidence') : '';
+    panel.querySelectorAll('.rmr2').forEach(b=>b.onclick=()=>{ reason=b.dataset.r; paintRsn(); paint(); });
+  };
   const paint=()=>{
     document.getElementById('rm_cnt').textContent='ถ่ายแล้ว '+shots.length+' รูป · ต้องมีอย่างน้อย 1 รูป';
     document.getElementById('rm_thumbs').innerHTML=shots.map((u,i)=>
       '<span style="position:relative;flex:none"><img src="'+u+'" style="height:74px;border-radius:8px">'
       +'<button type="button" data-rmdel="'+i+'" style="position:absolute;top:-6px;right:-6px;background:#dc2626;color:#fff;border:0;border-radius:50%;width:20px;height:20px;font-size:12px;line-height:1;cursor:pointer">×</button></span>').join('')
       ||'<div style="font-size:12.5px;color:var(--muted)">ยังไม่มีรูป</div>';
-    document.getElementById('rm_save').disabled=!shots.length;
-    document.getElementById('rm_save').style.opacity=shots.length?'1':'.5';
+    const ready = !!reason && !!shots.length;
+    document.getElementById('rm_save').disabled=!ready;
+    document.getElementById('rm_save').style.opacity=ready?'1':'.5';
+    document.getElementById('rm_more').disabled=!reason;
+    document.getElementById('rm_more').style.opacity=reason?'1':'.5';
     panel.querySelectorAll('[data-rmdel]').forEach(b=>b.onclick=()=>{ shots.splice(Number(b.dataset.rmdel),1); paint(); });
   };
-  const close=()=>{ panel.style.display='none'; inp.onchange=null; };
+  const close=()=>{ panel.style.display='none'; inp.onchange=null; reason=''; };
   inp.onchange=async()=>{
     const f=(inp.files||[])[0]; inp.value='';
     if(f){
       const u=await resizeFile(f);
       if(u) shots.push(u); else toast('err','อ่านรูปไม่ได้ ลองถ่ายใหม่อีกครั้ง');
     }
-    panel.style.display='flex'; paint();
+    panel.style.display='flex'; paintRsn(); paint();
   };
-  document.getElementById('rm_more').onclick=()=>{ inp.click(); };      // คลิกจริงจากผู้ใช้ → กล้องเปิดได้
+  document.getElementById('rm_more').onclick=()=>{
+    if(!reason){ toast('err','เลือกก่อนว่าเก็บออกไปทำอะไร'); return; }
+    inp.click();                                                        // คลิกจริงจากผู้ใช้ → กล้องเปิดได้
+  };
   document.getElementById('rm_cancel').onclick=close;
   document.getElementById('rm_save').onclick=async()=>{
+    if(!reason){ toast('err','เลือกก่อนว่าเก็บออกไปทำอะไร'); return; }
     if(!shots.length){ toast('err','ต้องมีรูปหลักฐานอย่างน้อย 1 รูป'); return; }
     const b=document.getElementById('rm_save'); b.disabled=true; b.textContent='กำลังบันทึก…';
     try{
-      await window.HR.qaUpdateItemStatus({ item_id, empId:EMP.emp_id, status:'removed', photos:shots });
-      close(); toast('ok','บันทึกเก็บออกแล้ว ('+shots.length+' รูป)');
+      await window.HR.qaUpdateItemStatus({ item_id, empId:EMP.emp_id, status:'removed', photos:shots, removed_reason:reason });
+      const _lbl = reason==='markdown' ? 'ลดราคา' : 'ทำลาย';
+      close(); toast('ok','บันทึกเก็บออก — '+_lbl+' ('+shots.length+' รูป)');
       itApplyLocal(item_id,'removed',shots);   // ★ ไม่โหลดใหม่ทั้งหน้า → ไม่เด้งกลับขึ้นบน
     }catch(e){ toast('err',(e.message||'ไม่สำเร็จ')); }
     b.disabled=false; b.textContent='บันทึกเก็บออก';
   };
-  toast('ok','ถ่ายรูปหลักฐานก่อนเก็บออก');
-  inp.click();
+  // ★ 25 ธ.ค. 69 — เดิมเด้งกล้องขึ้นมาเลย ตอนนี้ต้องเลือกเหตุผลก่อน
+  //   จึงเปิดแผ่นให้เห็นปุ่ม 2 ปุ่มและตัวอย่างรูป แล้วค่อยกดถ่ายเอง
+  panel.style.display='flex'; paintRsn(); paint();
 }
 $('it_back').onclick=()=>{ show('step_folders'); loadFolders(); };
 
@@ -669,7 +696,7 @@ $('mkFolder').onclick=async()=>{
 $('addItemBtn').onclick=()=>openAdd();
 $('add_back').onclick=()=>{ show(QA_VIEW==='board'?'step_board':'step_items'); };
 function openAdd(){
-  ADD_PHOTOS=[];
+  ADD_PHOTOS=[]; LIB_IMG=null; RM_REASON='';
   $('ai_barcode').value=''; $('ai_name').value=''; $('ai_size').value=''; $('ai_qty').value='1'; $('ai_expiry').value=''; $('ai_zone').value='';
   $('ai_found').textContent='';
   $('ai_dup').style.display='none'; $('ai_dup').innerHTML='';
@@ -693,11 +720,49 @@ $('ai_photo').addEventListener('change',async()=>{
   f.value=''; renderAddThumbs();
 });
 
+// ===== ★ 25 ธ.ค. 69 — ตัวอย่างการถ่ายรูป =====
+//   วาดเป็น SVG เอง ไม่ใช้ภาพถ่ายจากที่อื่น — ไม่ติดลิขสิทธิ์ใคร โหลดเร็ว ใช้ออฟไลน์ได้
+//   เหตุผลที่ต้องมี: รูปที่พนักงานถ่ายอยู่ตอนนี้ไม่ได้มาตรฐาน บางรูปไกลเกิน บางรูปเอียง
+const _gBox=(inner,ok)=>'<svg viewBox="0 0 100 100" style="width:100%;height:auto;display:block;background:'
+  +(ok?'#f0f9f4':'#fdf2f2')+';border-radius:9px"><rect x="3" y="3" width="94" height="94" rx="7" fill="none" stroke="'
+  +(ok?'#1f7a4d':'#c0504a')+'" stroke-width="2" stroke-dasharray="'+(ok?'0':'5 4')+'"/>'+inner+'</svg>';
+const _pack=(x,y,w,h,r)=>'<g transform="rotate('+(r||0)+' '+(x+w/2)+' '+(y+h/2)+')">'
+  +'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="2.5" fill="#c9d3cc" stroke="#7d8a82" stroke-width="1.4"/>'
+  +'<rect x="'+(x+w*0.14)+'" y="'+(y+h*0.26)+'" width="'+(w*0.72)+'" height="'+(h*0.2)+'" rx="1.2" fill="#8d9a92"/>'
+  +'<rect x="'+(x+w*0.14)+'" y="'+(y+h*0.56)+'" width="'+(w*0.45)+'" height="'+(h*0.12)+'" rx="1.2" fill="#aab5ae"/></g>';
+function guideShots(kind){
+  // kind: 'product' = รูปประจำสินค้า · 'evidence' = รูปหลักฐานตอนเก็บออก
+  const cell=(svg,cap,ok)=>'<div style="flex:1;min-width:84px">'+svg
+    +'<div style="font-size:10.5px;line-height:1.45;margin-top:4px;color:'+(ok?'var(--green-d)':'#a13b35')+'">'
+    +(ok?'✓ ':'✗ ')+cap+'</div></div>';
+  let cells;
+  if(kind==='evidence'){
+    cells=[
+      cell(_gBox('<rect x="18" y="40" width="64" height="40" rx="4" fill="#d7ded9" stroke="#7d8a82" stroke-width="1.6"/>'
+        +_pack(26,30,16,24)+_pack(45,28,16,26)+_pack(63,31,15,23)
+        +'<path d="M18 52 h64" stroke="#7d8a82" stroke-width="1.2"/>',1),
+        'แยกของกองไว้ เห็นครบทุกชิ้น นับจำนวนได้',1),
+      cell(_gBox(_pack(40,40,20,28)+'<text x="50" y="86" font-size="9" fill="#a13b35" text-anchor="middle">1 ชิ้น</text>',0),
+        'ถ่ายทีละชิ้น ดูไม่ออกว่าเก็บครบไหม',0),
+    ];
+  }else{
+    cells=[
+      cell(_gBox(_pack(32,18,36,64),1), 'ของชิ้นเดียว เต็มกรอบ ฉลากหันเข้ากล้อง',1),
+      cell(_gBox(_pack(43,40,14,22),0), 'ถ่ายไกลเกิน อ่านฉลากไม่ออก',0),
+      cell(_gBox(_pack(30,22,38,58,22),0), 'เอียง / พื้นหลังรก',0),
+    ];
+  }
+  return '<div style="background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:9px 10px">'
+    +'<div style="font-size:11.5px;font-weight:700;color:var(--txt);margin-bottom:6px">ถ่ายแบบนี้</div>'
+    +'<div style="display:flex;gap:8px">'+cells.join('')+'</div></div>';
+}
+
 // เติมชื่อ/ขนาดอัตโนมัติจากบาร์โค้ด
 async function lookupBarcode(bc){
-  bc=(bc||'').trim(); if(!bc){ $('ai_found').textContent=''; return; }
+  bc=(bc||'').trim(); if(!bc){ $('ai_found').textContent=''; LIB_IMG=null; paintPhotoBlock(); return; }
   try{
     const p=await window.HR.qaLookupProduct(bc);
+    LIB_IMG = (p && p.image_url) ? p.image_url : null; paintPhotoBlock();
     if(p){ if(!$('ai_name').value) $('ai_name').value=p.name||''; if(!$('ai_size').value&&p.size) $('ai_size').value=p.size; $('ai_found').innerHTML='<span style="color:var(--green-d)">✓ จำได้: '+esc(p.name||'')+(p.size?(' · '+esc(p.size)):'')+' (แก้ไขได้)</span>'; }
     else $('ai_found').innerHTML='<span style="color:var(--muted)">สินค้าใหม่ — พิมพ์ชื่อ/ขนาด ระบบจะจำไว้ให้ครั้งต่อไป</span>';
   }catch(e){}
@@ -932,20 +997,66 @@ async function qaDupLive(){
 }
 ['ai_expiry','ai_barcode','ai_name','ai_size'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('change',()=>{ clearTimeout(_qaDupT); _qaDupT=setTimeout(qaDupLive,250); }); });
 
+// ===== ★ 25 ธ.ค. 69 — วาดบล็อกรูป/เหตุผล ตามว่ากำลังทำอะไรอยู่ =====
+//   บันทึกปกติ + บาร์โค้ดมีรูปในคลังแล้ว  → ไม่ต้องถ่าย โชว์รูปเดิมให้ดูว่าใช่ตัวนี้ไหม
+//   บันทึกปกติ + บาร์โค้ดใหม่             → ถ่าย 1 รูป เก็บเข้าคลัง (มีตัวอย่างรูปสินค้า)
+//   เก็บออก                                → ถ่ายรูปหลักฐานเสมอ + ต้องเลือกว่าลดราคาหรือทำลาย
+function paintPhotoBlock(){
+  const removing = SHELF_MODE==='removed';
+  const lib=$('ai_lib'), gd=$('ai_guide'), lb=$('ai_phlabel'), rs=$('ai_rsn');
+  if(!lib||!gd||!lb||!rs) return;
+
+  // --- เหตุผลตอนเก็บออก ---
+  if(removing){
+    rs.style.display='';
+    rs.innerHTML='<label>เก็บออกไปทำอะไรต่อ *</label>'
+      +'<div style="display:flex;gap:8px">'
+      +[['markdown','แยกไปติดป้ายลดราคา','#b45309'],['destroy','แยกไปทำลาย','#b91c1c']].map(([k,lbl,c])=>
+        '<button type="button" class="rmr" data-r="'+k+'" style="flex:1;padding:11px 8px;border-radius:11px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;'
+        +'border:1.5px solid '+(RM_REASON===k?c:'var(--line2)')+';background:'+(RM_REASON===k?c:'#fff')+';color:'+(RM_REASON===k?'#fff':'var(--txt)')+'">'+lbl+'</button>').join('')
+      +'</div>';
+    rs.querySelectorAll('.rmr').forEach(b=>b.onclick=()=>{ RM_REASON=b.dataset.r; paintPhotoBlock(); });
+  } else { rs.style.display='none'; rs.innerHTML=''; RM_REASON=''; }
+
+  // --- รูป ---
+  if(removing){
+    lb.textContent='รูปหลักฐานตอนเก็บออก * (อย่างน้อย 1 รูป)';
+    lib.style.display='none'; lib.innerHTML='';
+    gd.innerHTML=guideShots('evidence');
+  } else if(LIB_IMG){
+    lb.textContent='รูปสินค้า — มีในคลังแล้ว ไม่ต้องถ่ายซ้ำ';
+    lib.style.display='';
+    lib.innerHTML='<div style="display:flex;gap:10px;align-items:center;background:var(--green-soft,#e8f3ec);border:1px solid #bfe3cd;border-radius:11px;padding:8px 10px">'
+      +'<img src="'+esc(LIB_IMG)+'" alt="รูปประจำสินค้า" style="width:58px;height:58px;object-fit:cover;border-radius:9px;background:#fff;flex:none">'
+      +'<div style="flex:1;min-width:0;font-size:12px;line-height:1.6;color:var(--green-d)">'
+        +'<b>มีรูปอยู่แล้ว</b> ไม่ต้องถ่ายซ้ำ<br>'
+        +'<span style="color:var(--muted)">ถ้าไม่ใช่ตัวนี้ หรือรูปไม่ชัด กดถ่ายใหม่ทับได้</span></div></div>';
+    gd.innerHTML='';
+  } else {
+    lb.textContent='รูปสินค้า * (สินค้าใหม่ — ถ่าย 1 รูปเก็บเข้าคลัง ครั้งหน้าไม่ต้องถ่ายอีก)';
+    lib.style.display='none'; lib.innerHTML='';
+    gd.innerHTML=guideShots('product');
+  }
+}
+
 // ===== บันทึกสินค้า =====
 $('ai_save').onclick=async()=>{
   const name=$('ai_name').value.trim(); const expiry=$('ai_expiry').value;
   if(!name){ toast('err','กรอกชื่อสินค้า'); return; }
   if(!expiry){ toast('err','เลือกวันหมดอายุ'); return; }
   const st=SHELF_MODE==='removed'?'removed':'on_shelf';
+  if(st==='removed'&&!RM_REASON){ toast('err','เลือกก่อนว่าเก็บออกไปทำอะไร — ลดราคา หรือ ทำลาย'); return; }
   if(st==='removed'&&!ADD_PHOTOS.length){ toast('err','การเก็บออกต้องถ่ายรูปหลักฐานก่อน'); return; }
+  // สินค้าใหม่ที่ยังไม่มีรูปในคลัง ต้องถ่าย 1 รูป (ฝั่งเซิร์ฟเวอร์กันซ้ำอีกชั้น)
+  if(st!=='removed' && $('ai_barcode').value.trim() && !LIB_IMG && !ADD_PHOTOS.length){
+    toast('err','สินค้าตัวนี้ยังไม่มีรูปในคลัง — ถ่าย 1 รูปเก็บไว้'); return; }
   const label=SHELF_MODE==='removed'?'บันทึกเก็บออก':(SHELF_MODE==='watch'?'บันทึกเฝ้าระวัง':'บันทึกสินค้า');
   const btn=$('ai_save'); btn.disabled=true; btn.innerHTML='<span class="spin"></span> กำลังบันทึก…';
   try{
     // ★ 3 ธ.ค. 69 — มาจากหน้าแรก ยังไม่ได้เลือกใบ → ระบบหาใบของ "สาขาฉัน + เดือนที่หมดอายุ" ให้เอง
     let _fid = CUR_FOLDER && CUR_FOLDER.id;
     if(!_fid){ const _f=await window.HR.qaFolderFor(EMP.emp_id, expiry); _fid=_f.id; }
-    const payload={ folder_id:_fid, empId:EMP.emp_id, barcode:$('ai_barcode').value, name, size:$('ai_size').value, qty:$('ai_qty').value, expiry_date:expiry, zone:$('ai_zone').value, photos:ADD_PHOTOS, status:st };
+    const payload={ folder_id:_fid, empId:EMP.emp_id, barcode:$('ai_barcode').value, name, size:$('ai_size').value, qty:$('ai_qty').value, expiry_date:expiry, zone:$('ai_zone').value, photos:ADD_PHOTOS, status:st, removed_reason:RM_REASON||null };
     try{ await window.HR.qaAddItem(payload); }
     catch(e){
       if(e && e.code==='QA_DUP'){
