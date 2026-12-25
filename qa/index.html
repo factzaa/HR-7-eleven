@@ -51,6 +51,19 @@
   .scanhint{color:#fff;margin:14px;text-align:center;font-size:14px;}
   .scanframe{position:relative;width:94%;max-width:440px;}
   .scanframe::after{content:'';position:absolute;left:8%;right:8%;top:50%;height:2px;background:rgba(245,130,31,.9);box-shadow:0 0 8px rgba(245,130,31,.8);}
+
+/* ★ 25 ธ.ค. 69 — จอล้างพื้นหลังรูปประจำสินค้า */
+.pfstat{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.pfst{flex:1;min-width:92px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 11px}
+.pfst b{display:block;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.25}
+.pfst span{font-size:11.5px;color:var(--muted)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ph2{background:#f1f3f1;border:1px solid var(--line);border-radius:11px;aspect-ratio:1;display:grid;place-items:center;overflow:hidden}
+.ph2 img{width:100%;height:100%;object-fit:contain;display:block}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--green);transition:width .25s}
+.warn{background:#fff8ed;border:1px solid #f5dca8;color:#7a4b00;border-radius:11px;padding:10px 12px;font-size:12.5px;line-height:1.7;margin-bottom:12px}
+@media(max-width:430px){ .pair{grid-template-columns:1fr} }
 </style>
 <style id="ui-refresh">
 .ei{width:1em;height:1em;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.15em;display:inline-block}
@@ -146,6 +159,34 @@
     </div>
 
     <!-- step_add -->
+    <div id="step_photofix" class="hide">
+
+    <div class="pfstat" id="pf_stat"></div>
+    <div class="warn">
+      ใบไหนตัดออกมาแล้วโดนตัวสินค้า หรือแยกไม่ออก ให้กด <b>เก็บรูปเดิม</b> ระบบจะจำไว้ว่าตรวจแล้ว ไม่เอามาถามซ้ำ
+    </div>
+
+    <div class="card" id="pf_work">
+      <div class="name" id="pf_pname">—</div>
+      <div class="bc" id="pf_pbc"></div>
+      <div class="bar"><i id="pf_pbar" style="width:0%"></i></div>
+      <div class="note" id="pf_pstat">กด "เริ่มล้าง" เพื่อเริ่ม</div>
+      <div class="pair" style="margin-top:10px">
+        <div><div class="ph2"><img id="pf_imgA" alt="รูปเดิม"></div><div class="cap">รูปเดิม</div></div>
+        <div><div class="ph2"><img id="pf_imgB" alt="รูปที่ล้างแล้ว"></div><div class="cap">ล้างพื้นหลังแล้ว</div></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn btn-pri" id="pf_useNew" style="flex:1" disabled>ใช้รูปใหม่</button>
+        <button class="btn btn-warn" id="pf_keepOld" style="flex:1" disabled>เก็บรูปเดิม</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="pf_start" style="flex:1">เริ่มล้าง</button>
+        <button class="btn" id="pf_stop" style="flex:1" disabled>หยุด</button>
+      </div>
+    </div>
+
+    <p class="note">รูปหลักฐานตอนเก็บออกไม่ถูกแตะเลย — หน้านี้แก้เฉพาะรูปประจำสินค้าที่ใช้ให้พนักงานจำของได้</p>
+    </div>
     <div id="step_add" class="hide">
       <div class="who"><div><div class="nm">เพิ่มสินค้า</div><div class="sub" id="add_sub"></div></div><span class="ch" id="add_back">‹ ยกเลิก</span></div>
       <div class="card">
@@ -206,7 +247,7 @@
 const $=id=>document.getElementById(id);
 function toast(t,m){const e=$('toast');e.textContent=m;e.className='toast show '+(t||'ok');setTimeout(()=>e.className='toast',3000);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function show(id){['step_id','step_board','step_folders','step_items','step_add'].forEach(s=>$(s).classList.add('hide'));$(id).classList.remove('hide');}
+function show(id){['step_id','step_board','step_folders','step_items','step_add','step_photofix'].forEach(s=>$(s).classList.add('hide'));$(id).classList.remove('hide');}
 function loadScript(src){ return new Promise((res,rej)=>{ if(document.querySelector('script[data-lib="'+src+'"]')){ res(); return; } const s=document.createElement('script'); s.src=src; s.dataset.lib=src; s.onload=res; s.onerror=()=>rej(new Error('load fail')); document.head.appendChild(s); }); }
 
 let EMP=null, BRANCHES={}, CUR_FOLDER=null, ADD_PHOTOS=[];
@@ -215,6 +256,8 @@ let LIB_IMG=null, RM_REASON='';
 // บริบทเมื่อเปิดมาจากงานดูแลเชลฟ์: mode = removed(เก็บออก) / watch(เฝ้าระวัง)
 const QP=new URLSearchParams(location.search);
 const SHELF_MODE=QP.get('mode')||'', SHELF_NAME=QP.get('shelf')||'', SHELF_BACK=QP.get('back')||'';
+// ★ 25 ธ.ค. 69 — ?fix=1 = เข้าโหมดล้างพื้นหลังรูปประจำสินค้า (งานบำรุง ไม่ใช่งานหน้าร้าน)
+const FIX_MODE=QP.get('fix')==='1';
 const OPEN_FID=QP.get('folder')||'';   // เปิดโฟลเดอร์นี้อัตโนมัติ (จาก deep-link แจ้งเตือน)
 let _qaAutoOpened=false;
 function curMonthStr(){ try{ return window.HR.bangkokDate().slice(0,7); }catch(e){ return new Date().toISOString().slice(0,7); } }
@@ -360,7 +403,8 @@ $('goBtn').onclick=async()=>{
     $('f_sub').textContent='รหัส '+emp.emp_id+' · '+branchName(emp.branch_id);
     $('b_nm').textContent=emp.nickname||emp.name;
     $('b_sub').textContent='รหัส '+emp.emp_id+' · '+branchName(emp.branch_id);
-    show('step_board'); loadBoard();
+    if(FIX_MODE){ show('step_photofix'); pfCount(); }
+    else { show('step_board'); loadBoard(); }
     if(window.refreshNotifyBtn) window.refreshNotifyBtn();
   }catch(e){ toast('err','เกิดข้อผิดพลาด'); }
   $('goBtn').textContent='เริ่ม';
@@ -1072,6 +1116,119 @@ $('ai_save').onclick=async()=>{
   }catch(e){ toast('err',(e.message||'ไม่สำเร็จ')); btn.disabled=false; btn.textContent=label; return; }
   btn.disabled=false; btn.textContent=label;
 };
+
+// ===== ★ ล้างพื้นหลังรูปประจำสินค้า (เข้าด้วย ?fix=1) =====
+let PFQ=[], PFI=-1, PFRUN=false, PFCUR=null, PFNEW=null, PFBR=null;
+// ---------- ตัวตัดพื้นหลัง ----------
+//   โหลดจาก CDN เดียวกับที่หน้าอื่นใช้อยู่แล้ว · โหลดครั้งเดียวต่อการเปิดหน้า
+//   นี่ไม่ใช่ AI วาดรูปใหม่ — มันคืน "หน้ากาก" บอกว่าพิกเซลไหนคือตัวสินค้า
+//   แล้วเราเอาพิกเซลเดิมนั้นมาวางบนพื้นขาว ตัวสินค้าจึงเหมือนเดิมทุกจุด
+async function pfLoadBR(){
+  if(PFBR) return PFBR;
+  PFBR = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.8/+esm');
+  return PFBR;
+}
+// วางบนพื้นขาว + ตัดกรอบให้พอดีตัวสินค้า + จัตุรัสขนาดเท่ากันทุกใบ
+function pfWhiteSquare(img, size){
+  const S=size||700;
+  const t=document.createElement('canvas'); t.width=img.width; t.height=img.height;
+  const tx=t.getContext('2d'); tx.drawImage(img,0,0);
+  // หากรอบของตัวสินค้าจากช่องความโปร่งใส แล้วตัดส่วนที่ว่างทิ้ง
+  let x0=img.width, y0=img.height, x1=0, y1=0, found=false;
+  try{
+    const d=tx.getImageData(0,0,img.width,img.height).data;
+    for(let y=0;y<img.height;y++) for(let x=0;x<img.width;x++){
+      if(d[(y*img.width+x)*4+3]>24){ found=true;
+        if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+    }
+  }catch(e){}
+  if(!found){ x0=0;y0=0;x1=img.width-1;y1=img.height-1; }
+  const w=Math.max(1,x1-x0+1), h=Math.max(1,y1-y0+1);
+  const o=document.createElement('canvas'); o.width=S; o.height=S;
+  const g=o.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,S,S);
+  const sc=Math.min(S*0.86/w, S*0.86/h);
+  g.drawImage(t, x0,y0,w,h, (S-w*sc)/2, (S-h*sc)/2, w*sc, h*sc);
+  return o.toDataURL('image/jpeg',0.9);
+}
+async function pfCleanOne(url){
+  const br=await pfLoadBR();
+  // ดึงรูปผ่าน fetch เพื่อเลี่ยงปัญหา canvas ปนเปื้อนจากโดเมนอื่น
+  const blob=await (await fetch(url,{mode:'cors',cache:'no-store'})).blob();
+  const out=await br.removeBackground(blob,{ output:{ format:'image/png' } });
+  const u=URL.createObjectURL(out);
+  const img=new Image();
+  await new Promise((res,rej)=>{ img.onload=res; img.onerror=()=>rej(new Error('อ่านผลลัพธ์ไม่ได้')); img.src=u; });
+  const d=pfWhiteSquare(img,700);
+  URL.revokeObjectURL(u);
+  return d;
+}
+
+// ---------- หน้าจอ ----------
+function pfStat(c){
+  $('pf_stat').innerHTML=''
+    +'<div class="pfst"><b>'+c.total+'</b><span>สินค้ามีรูป</span></div>'
+    +'<div class="pfst"><b style="color:var(--amber)">'+c.todo+'</b><span>รอล้าง</span></div>'
+    +'<div class="pfst"><b style="color:var(--green)">'+c.cleaned+'</b><span>ล้างแล้ว</span></div>'
+    +'<div class="pfst"><b>'+c.kept+'</b><span>เก็บรูปเดิม</span></div>';
+}
+function pfBusy(b){
+  PFRUN=b;
+  $('pf_start').disabled=b; $('pf_stop').disabled=!b;
+  $('pf_start').innerHTML=b?'<span class="spin"></span> กำลังล้าง…':'เริ่มล้าง';
+}
+function pfPair(a,bimg){
+  $('pf_imgA').src=a||''; $('pf_imgB').src=bimg||'';
+  $('pf_useNew').disabled=!bimg; $('pf_keepOld').disabled=!a;
+}
+async function pfNext(){
+  if(!PFRUN) return;
+  PFI++;
+  if(PFI>=PFQ.length){
+    pfBusy(false); $('pf_pstat').textContent='ล้างครบทุกใบในรอบนี้แล้ว — กด "เริ่มล้าง" อีกครั้งเพื่อดึงรอบถัดไป';
+    pfPair(null,null); PFCUR=null; return;
+  }
+  PFCUR=PFQ[PFI]; PFNEW=null;
+  $('pf_pname').textContent=PFCUR.name||'—';
+  $('pf_pbc').textContent='บาร์โค้ด '+(PFCUR.barcode||'');
+  $('pf_pbar').style.width=Math.round(PFI/PFQ.length*100)+'%';
+  $('pf_pstat').textContent='ใบที่ '+(PFI+1)+' จาก '+PFQ.length+' · กำลังแยกพื้นหลัง…';
+  pfPair(PFCUR.image_url,null);
+  try{
+    PFNEW=await pfCleanOne(PFCUR.image_url);
+    if(!PFRUN) return;
+    $('pf_pstat').textContent='ใบที่ '+(PFI+1)+' จาก '+PFQ.length+' · ดูแล้วกดเลือก';
+    pfPair(PFCUR.image_url,PFNEW);
+  }catch(e){
+    $('pf_pstat').textContent='ใบนี้ล้างไม่สำเร็จ ('+(e.message||'')+') — กด "เก็บรูปเดิม" เพื่อข้ามไป';
+    pfPair(PFCUR.image_url,null);
+  }
+}
+$('pf_useNew').onclick=async()=>{
+  if(!PFCUR||!PFNEW) return;
+  $('pf_useNew').disabled=true; $('pf_keepOld').disabled=true;
+  try{ await window.HR.qaApplyCleanImage({ barcode:PFCUR.barcode, photo:PFNEW, empId:EMP.emp_id }); }
+  catch(e){ $('pf_pstat').textContent='บันทึกไม่สำเร็จ: '+(e.message||''); $('pf_useNew').disabled=false; $('pf_keepOld').disabled=false; return; }
+  pfCount(); pfNext();
+};
+$('pf_keepOld').onclick=async()=>{
+  if(!PFCUR) return;
+  $('pf_useNew').disabled=true; $('pf_keepOld').disabled=true;
+  try{ await window.HR.qaKeepOldImage({ barcode:PFCUR.barcode, empId:EMP.emp_id }); }
+  catch(e){ $('pf_pstat').textContent='บันทึกไม่สำเร็จ: '+(e.message||''); $('pf_keepOld').disabled=false; return; }
+  pfCount(); pfNext();
+};
+$('pf_stop').onclick=()=>{ pfBusy(false); $('pf_pstat').textContent='หยุดไว้ — กด "เริ่มล้าง" เพื่อทำต่อ'; };
+$('pf_start').onclick=async()=>{
+  pfBusy(true);
+  $('pf_pstat').textContent='กำลังดึงรายการ…';
+  try{
+    const r=await window.HR.qaCleanQueue({ limit:60 });
+    PFQ=r.rows||[]; PFI=-1;
+    if(!PFQ.length){ pfBusy(false); $('pf_pstat').textContent='ไม่เหลือรูปที่ต้องล้างแล้ว'; pfPair(null,null); return; }
+    pfNext();
+  }catch(e){ pfBusy(false); $('pf_pstat').textContent=e.message||'ดึงรายการไม่สำเร็จ'; }
+};
+async function pfCount(){ try{ pfStat(await window.HR.qaCleanCount()); }catch(e){} }
 
 // ===== lightbox =====
 function lightbox(src){ const o=document.createElement('div'); o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:120;display:flex;align-items:center;justify-content:center;cursor:zoom-out'; o.innerHTML='<img src="'+src+'" style="max-width:92%;max-height:90%;border-radius:8px">'; o.onclick=()=>o.remove(); document.body.appendChild(o); }
