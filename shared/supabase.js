@@ -4950,6 +4950,70 @@
     const { data } = await sb.from('qa_products').select('name,size').eq('barcode', bc).maybeSingle();
     return data||null;
   }
+  // ---------- ล้างพื้นหลังรูปประจำสินค้า (25 ธ.ค. 69) ----------
+  //   ตัวตัดพื้นหลังรันในเบราว์เซอร์ ไม่ได้อยู่ตรงนี้ — ฝั่งนี้แค่เก็บผล
+  //   image_orig เก็บรูปก่อนล้างเสมอ กดย้อนกลับได้
+  //   รูปหลักฐานใน qa_items.photos ไม่ถูกแตะเด็ดขาด คนละหน้าที่กัน
+  async function qaCleanQueue({ limit }){
+    const n = Math.min(Math.max(parseInt(limit)||60, 1), 300);
+    const { data, error } = await sb.from('qa_products')
+      .select('barcode,name,size,image_url,image_orig,image_at,image_by,image_clean_at,image_clean_st')
+      .not('image_url','is',null).is('image_clean_at', null).order('barcode').limit(n);
+    if(error){
+      if(/image_clean_at|image_orig|column .* does not exist|schema cache/i.test(String(error.message||'')))
+        throw new Error('ยังไม่ได้ติดตั้ง — ต้องรัน supabase/qa_product_image_clean.sql ก่อน');
+      throw error;
+    }
+    return { ok:true, rows:data||[] };
+  }
+  async function qaCleanCount(){
+    const one = async (f)=>{ try{ const r=await f(); return (r.data||[]).length; }catch(e){ return null; } };
+    const { data: all }  = await sb.from('qa_products').select('barcode').not('image_url','is',null);
+    const { data: todo } = await sb.from('qa_products').select('barcode').not('image_url','is',null).is('image_clean_at', null);
+    const { data: done } = await sb.from('qa_products').select('barcode').eq('image_clean_st','cleaned');
+    const { data: kept } = await sb.from('qa_products').select('barcode').eq('image_clean_st','kept');
+    return { ok:true, total:(all||[]).length, todo:(todo||[]).length, cleaned:(done||[]).length, kept:(kept||[]).length };
+  }
+  // ยืนยันใช้รูปที่ล้างแล้ว — รูปเดิมย้ายไปอยู่ image_orig
+  async function qaApplyCleanImage({ barcode, photo, empId }){
+    const bc=String(barcode||'').trim();
+    if(!bc) throw new Error('ไม่มีบาร์โค้ด');
+    if(!photo) throw new Error('ไม่มีรูปที่ล้างแล้ว');
+    let nm=''; try{ const e=await lookupEmployee(empId); if(e) nm=e.nickname||e.name||empId; }catch(_e){}
+    const { data: cur } = await sb.from('qa_products').select('image_url,image_orig').eq('barcode', bc).maybeSingle();
+    const url=await uploadPhoto('employee-docs','qaclean/'+bc+'_'+Date.now()+'.jpg', photo);
+    const upd={ image_url:url, image_clean_at:new Date().toISOString(),
+                image_clean_by:nm||empId||null, image_clean_st:'cleaned' };
+    // เก็บรูปก่อนล้างไว้ครั้งแรกครั้งเดียว ล้างซ้ำรอบหลังยังย้อนกลับไปต้นฉบับได้
+    if(cur && !cur.image_orig && cur.image_url) upd.image_orig=cur.image_url;
+    const { error }=await sb.from('qa_products').update(upd).eq('barcode', bc);
+    if(error) throw error;
+    return { ok:true, image_url:url };
+  }
+  // ดูแล้วเลือกเก็บรูปเดิม — จำไว้ว่าตรวจแล้ว จะได้ไม่เอามาถามซ้ำ
+  async function qaKeepOldImage({ barcode, empId }){
+    const bc=String(barcode||'').trim();
+    if(!bc) throw new Error('ไม่มีบาร์โค้ด');
+    let nm=''; try{ const e=await lookupEmployee(empId); if(e) nm=e.nickname||e.name||empId; }catch(_e){}
+    const { error }=await sb.from('qa_products')
+      .update({ image_clean_at:new Date().toISOString(), image_clean_by:nm||empId||null, image_clean_st:'kept' })
+      .eq('barcode', bc);
+    if(error) throw error;
+    return { ok:true };
+  }
+  // ย้อนกลับไปรูปก่อนล้าง
+  async function qaRevertCleanImage({ barcode }){
+    const bc=String(barcode||'').trim();
+    if(!bc) throw new Error('ไม่มีบาร์โค้ด');
+    const { data: cur } = await sb.from('qa_products').select('image_orig').eq('barcode', bc).maybeSingle();
+    if(!cur || !cur.image_orig) throw new Error('ไม่มีรูปเดิมให้ย้อนกลับ');
+    const { error }=await sb.from('qa_products')
+      .update({ image_url:cur.image_orig, image_orig:null, image_clean_at:new Date().toISOString(), image_clean_st:'kept' })
+      .eq('barcode', bc);
+    if(error) throw error;
+    return { ok:true, image_url:cur.image_orig };
+  }
+
   // ตั้ง/เปลี่ยนรูปประจำสินค้า — ใช้ตอนรูปเดิมไม่ชัด
   //   รูปนี้ไม่ใช่หลักฐาน จึงเปลี่ยนทับได้ ต่างจาก qa_items.photos ที่ห้ามแตะ
   async function qaSetProductImage({ barcode, photo, empId }){
@@ -7222,7 +7286,7 @@
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     pendingCheckouts, releaseCheckout,   // ★ 11 ธ.ค. 69 — ตรวจแล้วปล่อยออกงานรายคน
-    handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaSetProductImage, QA_REMOVE_REASON, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
+    handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaSetProductImage, QA_REMOVE_REASON, qaCleanQueue, qaCleanCount, qaApplyCleanImage, qaKeepOldImage, qaRevertCleanImage, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
     getScaChecklist, saveScaTick, clearScaTicks, getScaProgress,
     getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, ojtTeachBoard, ojtTeachGet, ojtTeachMark, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
     getAdvanceQuota, submitAdvance, myAdvances, cancelAdvance, getAdvanceWindow,
