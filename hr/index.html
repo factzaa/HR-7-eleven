@@ -2545,11 +2545,10 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
 <div id="view_qa" class="container" style="display:none">
   <div class="shsub" id="qasub">
     <button class="shsub-b on" type="button" data-qapan="near"><svg class="ei" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/></svg> สินค้าใกล้หมดอายุ <span id="qasub_cnt" class="shsub-badge" style="display:none">0</span></button>
-    <button class="shsub-b" type="button" data-qapan="folders"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> โฟลเดอร์ทั้งหมด</button>
-    <button class="shsub-b" type="button" data-qapan="new"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18M12 14v4M10 16h4"/></svg> สร้างโฟลเดอร์ใหม่</button>
     <!-- ★ 16 พ.ย. 69 — ปฏิทินสินค้าใกล้หมดอายุ (เปิดหน้าพิมพ์ติดบอร์ด QSSI) -->
     <a class="shsub-b" id="qa_cal_link" href="../qa/calendar.html" target="_blank" rel="noopener" style="text-decoration:none"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg> ปฏิทินหมดอายุ (พิมพ์ติดบอร์ด)</a>
     <!-- ★ 25 ธ.ค. 69 — หน้าล้างพื้นหลังรูปประจำสินค้า (เปิดบนคอมจะเร็วกว่ามือถือมาก) -->
+    <a class="shsub-b" id="qa_lib_link" href="../qa/?lib=1" target="_blank" rel="noopener" style="text-decoration:none"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></svg> คลังสินค้า</a>
     <a class="shsub-b" id="qa_fix_link" href="../qa/?fix=1" target="_blank" rel="noopener" style="text-decoration:none"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/></svg> ล้างพื้นหลังรูป</a>
   </div>
 
@@ -2591,6 +2590,7 @@ body.es-measure .es-doc .es-doc-head{padding-bottom:6px;margin-bottom:8px}
       <option value="removed">เก็บออกแล้ว</option>
     </select>
     <select id="qaall_branch" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"><option value="">ทุกสาขา</option></select>
+    <select id="qaall_month" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px"><option value="">ทุกเดือนที่หมดอายุ</option></select>
     <input id="qaall_search" type="text" placeholder="ค้นหาชื่อ/รหัสสินค้า" style="padding:7px 10px;border:1.5px solid var(--line2);border-radius:9px;font:inherit;font-size:14px">
     <button class="btn btn-sec btn-sm" id="qaall_refresh">รีเฟรช</button>
   </div>
@@ -22985,6 +22985,7 @@ function loadQaTab(){
     if($('qaall_status')) $('qaall_status').addEventListener('change', loadQaAll);
     if($('qaall_branch')) $('qaall_branch').addEventListener('change', renderQaAll);
     if($('qaall_search')) $('qaall_search').addEventListener('input', renderQaAll);
+    if($('qaall_month')) $('qaall_month').addEventListener('change', renderQaAll);
     $('qa_emplist').dataset.wired='1';
   }
   renderQaEmpList();
@@ -24595,6 +24596,20 @@ function renderLineFeed(){
   });
 }
 let QAALL=[];
+// ★ 25 ธ.ค. 69 — เลิกใช้โฟลเดอร์: เดือนมาจากวันหมดอายุของตัวสินค้าเอง ไม่ต้องให้ใครสร้างใบ
+const _TH_MON=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function qaMonthKey(d){ const m=String(d||'').slice(0,7); return /^\d{4}-\d{2}$/.test(m)?m:''; }
+function qaMonthLabel(d){
+  const m=qaMonthKey(d); if(!m) return '—';
+  return _TH_MON[parseInt(m.slice(5,7),10)-1]+' '+((parseInt(m.slice(0,4),10)+543)%100);
+}
+function qaFillMonths(){
+  const sel=$('qaall_month'); if(!sel) return;
+  const cur=sel.value;
+  const ms=[...new Set((QAALL||[]).map(it=>qaMonthKey(it.expiry_date)).filter(Boolean))].sort();
+  sel.innerHTML='<option value="">ทุกเดือนที่หมดอายุ</option>'+ms.map(m=>'<option value="'+m+'">'+qaMonthLabel(m+'-01')+'</option>').join('');
+  if(ms.includes(cur)) sel.value=cur;
+}
 async function loadQaAll(){
   const body=$('qaall_body'); if(!body) return;
   body.innerHTML='<div class="empty">กำลังโหลด…</div>';
@@ -24602,7 +24617,7 @@ async function loadQaAll(){
   //   การ์ดสรุปรายสาขาจะได้นับจากของที่ยังอยู่บนเชลฟ์เสมอ ไม่เพี้ยนตามตัวกรองที่เลือกอยู่
   const r=await post({ action:'hr_qa_all_items', password:pwd });
   if(!r||!r.ok){ body.innerHTML='<div class="empty">'+esc((r&&r.error)||'โหลดไม่สำเร็จ')+'</div>'; return; }
-  QAALL=r.rows||[]; renderQaAll();
+  QAALL=r.rows||[]; qaFillMonths(); renderQaAll();
 }
 function qaAllRowHtml(it){
   const dl=it.expiry_date?qaDaysLeft(it.expiry_date):null;
@@ -24615,11 +24630,11 @@ function qaAllRowHtml(it){
   const sub=[it.barcode?('รหัส '+esc(it.barcode)):'', it.size?('ขนาด '+esc(it.size)):'', '×'+(it.qty||1), it.zone?('โซน '+esc(it.zone)):''].filter(Boolean).join(' · ');
   const dlTxt=dl!=null?(dl<0?('หมดแล้ว '+(-dl)+' วัน'):(dl===0?'หมดอายุวันนี้':('เหลือ '+dl+' วัน'))):'';
   const stBtns=canEdit?(it.status==='on_shelf'?'<button class="btn btn-sec btn-sm" data-qaastatus="'+it.id+'|sold">✓ ขาย</button><button class="btn btn-sec btn-sm" data-qaastatus="'+it.id+'|removed"><svg class="ei" viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg> เก็บ</button>':'<button class="btn btn-sec btn-sm" data-qaastatus="'+it.id+'|on_shelf">↩ คืน</button>'):'';
-  const actions=canEdit?('<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">'+stBtns+'<button class="btn btn-sec btn-sm" data-qaaopen="'+it.folder_id+'" title="เปิดโฟลเดอร์"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button><button class="btn btn-sec btn-sm" data-qaadel="'+it.id+'" title="ลบ"><svg class="ei" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg></button></div>'):'<span style="font-size:11px;color:var(--muted)"><svg class="ei" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> สาขาอื่น</span>';
+  const actions=canEdit?('<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">'+stBtns+'<button class="btn btn-sec btn-sm" data-qaaopen="'+it.folder_id+'" title="ดูรายการของเดือนนี้"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button><button class="btn btn-sec btn-sm" data-qaadel="'+it.id+'" title="ลบ"><svg class="ei" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg></button></div>'):'<span style="font-size:11px;color:var(--muted)"><svg class="ei" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> สาขาอื่น</span>';
   return '<tr>'
     +'<td>'+thumb+'</td>'
     +'<td><div style="font-weight:600">'+esc(it.name)+'</div>'+(sub?('<div style="font-size:11.5px;color:var(--muted)">'+esc(sub)+'</div>'):'')+'</td>'
-    +'<td style="font-size:11.5px;color:var(--muted);white-space:nowrap">'+esc(it.folder_title||'—')+(it.folder_month?('<br>'+esc(it.folder_month)):'')+'</td>'
+    +'<td style="font-size:11.5px;color:var(--muted);white-space:nowrap">'+esc(qaMonthLabel(it.expiry_date))+'</td>'
     +'<td style="white-space:nowrap"><div style="color:'+col+';font-weight:600"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg> '+qaFmtDate(it.expiry_date)+'</div>'+(dlTxt?('<div style="font-size:11.5px;color:'+col+'">'+dlTxt+'</div>'):'')+'</td>'
     +'<td style="text-align:center"><span class="pill" style="background:'+stCol+'22;color:'+stCol+';font-weight:600;white-space:nowrap">'+stTxt+'</span>'+(((it.status==='sold'||it.status==='removed')&&it.action_name)?('<div style="font-size:10.5px;color:var(--muted);margin-top:2px">โดย '+esc(it.action_name)+'</div>'):'')+'</td>'
     +'<td style="font-size:11.5px;color:var(--muted);white-space:nowrap">'+esc(it.branch_name||'')+'</td>'
@@ -24667,6 +24682,7 @@ function renderQaAll(){
   if(stf) rows=rows.filter(it=>String(it.status)===String(stf));
   if(brf) rows=rows.filter(it=>String(it.branch_id)===String(brf));
   if(qq) rows=rows.filter(it=>((it.name||'')+' '+(it.barcode||'')).toLowerCase().includes(qq));
+  const mf=(($('qaall_month')||{}).value||''); if(mf) rows=rows.filter(it=>qaMonthKey(it.expiry_date)===mf);
   rows=rows.slice().sort((a,b)=>{ const da=a.expiry_date||'9999-12-31',db=b.expiry_date||'9999-12-31'; return da<db?-1:da>db?1:0; });
   const qab=$('qasub_cnt');
   const cardsHtml=qaBranchCards();
@@ -24676,7 +24692,7 @@ function renderQaAll(){
   const near=rows.filter(it=>{ const dl=it.expiry_date?qaDaysLeft(it.expiry_date):null; return dl!=null&&dl<=7; }).length;
   if(qab){ if(near){ qab.style.display=''; qab.textContent=near; } else qab.style.display='none'; }
   let h=cardsHtml+'<div style="font-size:12.5px;color:var(--muted);margin:0 2px 8px">รวม <b>'+rows.length+'</b> รายการ'+(near?(' · <b style="color:#dc2626">ใกล้หมด/หมดแล้ว (≤7 วัน) '+near+' รายการ</b>'):'')+'</div>';
-  h+='<div class="tablewrap"><table style="font-size:13px"><thead><tr><th style="width:52px"></th><th>สินค้า</th><th>โฟลเดอร์</th><th>หมดอายุ</th><th style="text-align:center">สถานะ</th><th>สาขา</th><th></th></tr></thead><tbody>'
+  h+='<div class="tablewrap"><table style="font-size:13px"><thead><tr><th style="width:52px"></th><th>สินค้า</th><th>เดือนหมดอายุ</th><th>หมดอายุ</th><th style="text-align:center">สถานะ</th><th>สาขา</th><th></th></tr></thead><tbody>'
     + rows.map(qaAllRowHtml).join('')
     + '</tbody></table></div>';
   body.innerHTML=h;
