@@ -24892,6 +24892,12 @@ async function qaViewItems(folderId){
     catch(e){ toast('err', e.message||'ไม่สำเร็จ'); }
   });
 }
+// โชว์ช่องเหตุผลเฉพาะตอนเลือกสถานะ "เก็บออก"
+function qaWireRsn(){
+  const st=$('qai_status'), f=$('qai_rsn_f'); if(!st||!f) return;
+  const sync=()=>{ f.style.display = st.value==='removed' ? '' : 'none'; };
+  st.onchange=sync; sync();
+}
 function qaFileToB64(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(file); }); }
 function qaToggleAddForm(editItem){
   const box=$('qa_addform');
@@ -24916,6 +24922,10 @@ function qaToggleAddForm(editItem){
     +'<div class="field"><label>วันหมดอายุ *</label><input id="qai_expiry" type="date"></div>'
     +'<div class="field"><label>โซน</label><input id="qai_zone" type="text"></div>'
     +'<div class="field"><label>สถานะ</label><select id="qai_status">'+stOpt(ed.status||'on_shelf')+'</select></div>'
+    // ★ 25 ธ.ค. 69 — เก็บออกต้องบอกว่าเอาไปลดราคาหรือทำลาย (กติกาเดียวกับหน้าพนักงาน)
+    +'<div class="field" id="qai_rsn_f" style="display:none"><label>เก็บออกไปทำอะไร</label>'
+      +'<select id="qai_rsn"><option value="">— เลือก —</option>'
+      +'<option value="markdown">แยกไปติดป้ายลดราคา</option><option value="destroy">แยกไปทำลาย</option></select></div>'
     +(QA_EDIT?'':'<div class="field span2"><label>รูป (จำเป็นเมื่อเก็บออก)</label><input id="qai_photos" type="file" accept="image/*" multiple></div>')
     +'</div>'
     +(QA_EDIT?'<div style="font-size:12px;color:var(--muted);margin-top:6px">แก้ไขได้เฉพาะรายละเอียด · รูปเดิมคงไว้ (ลบรายการเพื่อถ่ายใหม่)</div>':'')
@@ -24934,12 +24944,15 @@ function qaToggleAddForm(editItem){
   };
   $('qai_cancel').onclick=()=>{ box.innerHTML=''; box.dataset.open=''; QA_EDIT=null; };
   $('qai_save').onclick=qaSubmitItem;
+  qaWireRsn();
   if(QA_EDIT) box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 async function qaSubmitItem(){
   const name=$('qai_name').value.trim(); if(!name){ toast('err','กรอกชื่อสินค้า'); return; }
   const expiry=$('qai_expiry').value; if(!expiry){ toast('err','เลือกวันหมดอายุ'); return; }
   const status=$('qai_status').value;
+  const rsn=($('qai_rsn')||{}).value||'';
+  if(status==='removed' && !rsn){ toast('err','เลือกก่อนว่าเก็บออกไปทำอะไร — ลดราคา หรือ ทำลาย'); btn.disabled=false; btn.textContent=old; return; }
   const btn=$('qai_save'); btn.disabled=true; const old=btn.textContent; btn.innerHTML='<span class="spin"></span>';
   // ----- โหมดแก้ไข -----
   if(QA_EDIT){
@@ -24957,7 +24970,7 @@ async function qaSubmitItem(){
   if(status==='removed' && !files.length){ toast('err','การเก็บออกต้องแนบรูปอย่างน้อย 1 รูป'); btn.disabled=false; btn.textContent=old; return; }
   try{
     const photos=[]; for(const f of files){ photos.push(await qaFileToB64(f)); }
-    const payload={ folder_id:QA_CUR.folderId, empId, barcode:$('qai_barcode').value.trim(), name, size:$('qai_size').value.trim(), qty:$('qai_qty').value, expiry_date:expiry, zone:$('qai_zone').value.trim(), photos, status };
+    const payload={ folder_id:QA_CUR.folderId, empId, barcode:$('qai_barcode').value.trim(), name, size:$('qai_size').value.trim(), qty:$('qai_qty').value, expiry_date:expiry, zone:$('qai_zone').value.trim(), photos, status, removed_reason:rsn||null };
     try{ await window.HR.qaAddItem(payload); }
     catch(e){
       if(e && e.code==='QA_DUP'){
