@@ -178,6 +178,40 @@ function pickPhoto(file){
     r.readAsDataURL(file);
   });
 }
+// ---------- ★ 25 ธ.ค. 69 — แผ่นเซ็นชื่อ ----------
+//   คนที่เดินมารับของเซ็นบนเครื่องสาขาเจ้าของตอนส่งมอบ
+//   เดิมส่งใบไปให้สาขาปลายทางกดรับทราบ แต่เขาไม่ได้เข้าระบบมาตรวจ ใบเลยค้าง
+let SIGN=null;              // dataURL ของลายเซ็น · null = ยังไม่เซ็น
+function signBox(id){
+  return '<div style="border:1.5px dashed var(--line2);border-radius:11px;background:#fff;overflow:hidden">'
+    +'<canvas id="'+id+'" style="display:block;width:100%;height:150px;touch-action:none"></canvas></div>'
+    +'<div style="display:flex;gap:8px;align-items:center;margin-top:6px">'
+    +'<button type="button" id="'+id+'_c" class="btn" style="flex:none;padding:6px 13px;font-size:13px">ล้าง</button>'
+    +'<span class="note" id="'+id+'_s" style="margin:0">ให้คนที่มารับของเซ็นในกรอบ</span></div>';
+}
+function wireSign(id){
+  const cv=$(id); if(!cv) return;
+  SIGN=null;
+  const fit=()=>{ const r=cv.getBoundingClientRect(), dpr=Math.min(3,window.devicePixelRatio||1);
+    cv.width=Math.round(r.width*dpr); cv.height=Math.round(r.height*dpr);
+    const x=cv.getContext('2d'); x.scale(dpr,dpr);
+    x.lineWidth=2.2; x.lineCap='round'; x.lineJoin='round'; x.strokeStyle='#111827'; return x; };
+  let ctx=fit();
+  let drawing=false, dirty=false, last=null;
+  const pos=e=>{ const r=cv.getBoundingClientRect(); const t=e.touches?e.touches[0]:e;
+    return { x:t.clientX-r.left, y:t.clientY-r.top }; };
+  const start=e=>{ e.preventDefault(); drawing=true; last=pos(e); };
+  const move=e=>{ if(!drawing) return; e.preventDefault();
+    const p=pos(e); ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke(); last=p;
+    if(!dirty){ dirty=true; $(id+'_s').textContent='เซ็นแล้ว — ถ้าไม่ชัดกดล้างแล้วเซ็นใหม่ได้'; } };
+  const end=()=>{ if(!drawing) return; drawing=false;
+    if(dirty) SIGN=cv.toDataURL('image/png'); };
+  ['mousedown','touchstart'].forEach(k=>cv.addEventListener(k,start,{passive:false}));
+  ['mousemove','touchmove'].forEach(k=>cv.addEventListener(k,move,{passive:false}));
+  ['mouseup','mouseleave','touchend','touchcancel'].forEach(k=>cv.addEventListener(k,end));
+  $(id+'_c').onclick=()=>{ ctx=fit(); SIGN=null; dirty=false; $(id+'_s').textContent='ให้คนที่มารับของเซ็นในกรอบ'; };
+}
+
 function photoBox(id){
   return '<div class="shoot" onclick="document.getElementById(\''+id+'\').click()">📷 ถ่ายรูป / เลือกจากเครื่อง'
     +'<div class="note" style="margin-top:3px">ระบบปั๊มวันเวลา สาขา และชื่อผู้ถ่ายลงบนรูปให้อัตโนมัติ</div></div>'
@@ -289,7 +323,7 @@ function render(){
 document.querySelectorAll('.tb').forEach(t=>t.onclick=()=>{TAB=t.dataset.t;render();});
 
 function openSheet(html){ $('sheet').innerHTML=html; $('ovl').classList.add('on'); }
-function closeSheet(){ $('ovl').classList.remove('on'); PHOTOS=[]; }
+function closeSheet(){ $('ovl').classList.remove('on'); PHOTOS=[]; SIGN=null; }
 $('ovl').onclick=e=>{ if(e.target===$('ovl')) closeSheet(); };
 
 // ---------- เปิดใบให้ยืม ----------
@@ -310,23 +344,25 @@ $('bNew').onclick=()=>{
       +'<div style="margin-top:6px"><label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--txt)">'
       +'<input type="checkbox" id="fOut" style="width:auto"> ไม่ใช่พนักงานสาขานั้น (ไรเดอร์/คนนอก)</label></div></div>'
     +'<div class="fld"><label>รูปของตอนส่งมอบ (บังคับอย่างน้อย 1 รูป)</label>'+photoBox('fPh')+'</div>'
+    +'<div class="fld"><label>ลายเซ็นคนที่มารับของ (บังคับ)</label>'+signBox('fSign')+'</div>'
     +'<div class="fld"><label>หมายเหตุ (ไม่บังคับ)</label><textarea id="fNote" rows="2"></textarea></div>'
     +'<button class="btn btn-pri" id="fSave">เปิดใบให้ยืม</button>'
-    +'<div class="note">ใบจะไปขึ้นที่สาขาปลายทางให้กดรับทราบ · ก่อนเขากดรับทราบ เรายกเลิกใบเองได้</div>');
-  wirePhoto('fPh');
+    +'<div class="note">เซ็นแล้วใบจะเป็น "ค้างคืน" ทันที ไม่ต้องรอสาขาปลายทางกดอะไร · ก่อนเขากดรับทราบ เรายกเลิกใบเองได้</div>');
+  wirePhoto('fPh'); wireSign('fSign');
   let kind='goods';
   $('fKind').querySelectorAll('.sg').forEach(s=>s.onclick=()=>{
     $('fKind').querySelectorAll('.sg').forEach(y=>y.classList.remove('on')); s.classList.add('on'); kind=s.dataset.k;});
   $('fSave').onclick=async()=>{
+    if(!SIGN){ toast('ให้คนที่มารับของเซ็นชื่อก่อน','err'); return; }
     $('fSave').disabled=true; $('fSave').textContent='กำลังบันทึก…';
     const r=await post({action:'hr_loan_open',data:{
       borrower_branch:$('fTo').value, kind, item_name:$('fItem').value.trim(),
       qty:Number($('fQty').value||0), unit:$('fUnit').value, due_date:$('fDue').value||null,
       taken_by_name:$('fTaken').value.trim(), taken_outsider:$('fOut').checked,
-      note:$('fNote').value.trim(), lend_photos:PHOTOS }});
+      note:$('fNote').value.trim(), lend_photos:PHOTOS, sign_png:SIGN }});
     $('fSave').disabled=false; $('fSave').textContent='เปิดใบให้ยืม';
     if(!r||!r.ok){ toast((r&&r.error)||'บันทึกไม่สำเร็จ','err'); return; }
-    closeSheet(); toast('เปิดใบแล้ว '+r.loan_no); reload();
+    SIGN=null; closeSheet(); toast('ส่งมอบแล้ว '+r.loan_no); reload();
   };
 };
 
@@ -343,6 +379,7 @@ async function act(a,id){
       +'<div class="tl">'+r.timeline.map(e=>'<div class="ev"><div class="h">'+esc(e.step)+'</div>'
         +'<div class="m">'+beDate(String(e.at).slice(0,10))+' '+new Date(e.at).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น. · '+esc(e.by||'')+(e.branch?(' ('+esc(e.branch)+')'):'')+'</div>'
         +(e.extra?'<div class="m">'+esc(e.extra)+'</div>':'')
+        +(e.sign?'<div class="m" style="margin-top:4px">ลายเซ็นผู้รับ<br><img src="'+esc(e.sign)+'" style="max-width:180px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:3px"></div>':'')
         +photosHTML(e.photos)+cctvHTML(e.cctv)+'</div>').join('')+'</div>');
     return;
   }
