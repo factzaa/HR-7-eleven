@@ -4936,10 +4936,32 @@
     return { id:f.id, title:f.title, created:true };
   }
 
+  // เหตุผลที่เก็บออกได้ — คุมไว้ 2 ทางเท่านั้น ไม่ให้พิมพ์อิสระ จะได้นับสถิติได้
+  const QA_REMOVE_REASON = { markdown:'แยกไปติดป้ายลดราคา', destroy:'แยกไปทำลาย' };
   async function qaLookupProduct(barcode){
     if(!barcode) return null;
-    const { data } = await sb.from('qa_products').select('name,size').eq('barcode', String(barcode).trim()).maybeSingle();
+    const bc=String(barcode).trim();
+    // ★ 25 ธ.ค. 69 — ดึงรูปประจำสินค้ามาด้วย ถ้ามีแล้วหน้าจอจะไม่ขอให้ถ่ายซ้ำ
+    //   คอลัมน์ image_* เพิ่งเพิ่ม ถ้ายังไม่ได้รัน SQL ให้ถอยไปอ่านแบบเดิม ไม่พัง
+    try{
+      const { data, error } = await sb.from('qa_products').select('name,size,image_url,image_at,image_by').eq('barcode', bc).maybeSingle();
+      if(!error) return data||null;
+    }catch(e){}
+    const { data } = await sb.from('qa_products').select('name,size').eq('barcode', bc).maybeSingle();
     return data||null;
+  }
+  // ตั้ง/เปลี่ยนรูปประจำสินค้า — ใช้ตอนรูปเดิมไม่ชัด
+  //   รูปนี้ไม่ใช่หลักฐาน จึงเปลี่ยนทับได้ ต่างจาก qa_items.photos ที่ห้ามแตะ
+  async function qaSetProductImage({ barcode, photo, empId }){
+    const bc=String(barcode||'').trim();
+    if(!bc) throw new Error('ไม่มีบาร์โค้ด');
+    if(!photo) throw new Error('ยังไม่ได้เลือกรูป');
+    let nm=''; try{ const e=await lookupEmployee(empId); if(e) nm=e.nickname||e.name||empId; }catch(_e){}
+    const url=await uploadPhoto('employee-docs','qaprod/'+bc+'_'+Date.now()+'.jpg', photo);
+    const { error }=await sb.from('qa_products')
+      .update({ image_url:url, image_at:new Date().toISOString(), image_by:nm||empId||null }).eq('barcode', bc);
+    if(error) throw error;
+    return { ok:true, image_url:url };
   }
   // ★ 21 ก.ย. 69 — หาสินค้าที่บันทึกไว้แล้ว "ตัวเดียวกัน + วันหมดอายุเดียวกัน" ในสาขาเดียวกัน
   //   ตัวเดียวกัน = บาร์โค้ดตรงกัน (ถ้ามีทั้งคู่) · ไม่มีบาร์โค้ด = ชื่อ (+ขนาด) ตรงกันแบบไม่สนตัวพิมพ์/ช่องว่าง
@@ -4957,12 +4979,17 @@
       return !sz || !r.size || _qaNorm(r.size)===sz;
     });
   }
-  async function qaAddItem({ folder_id, empId, barcode, name, size, qty, expiry_date, zone, photos, status, allow_dup }){
+  async function qaAddItem({ folder_id, empId, barcode, name, size, qty, expiry_date, zone, photos, status, allow_dup, removed_reason }){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     if(!name||!String(name).trim()) throw new Error('กรอกชื่อสินค้า');
     if(!expiry_date) throw new Error('เลือกวันหมดอายุ');
     const st=['on_shelf','sold','removed'].includes(status)?status:'on_shelf';
     if(st==='removed'&&!(photos&&photos.length)) throw new Error('การเก็บออกต้องแนบรูปหลักฐานอย่างน้อย 1 รูป');
+    // ★ 25 ธ.ค. 69 — เก็บออกต้องบอกว่าเอาไปทำอะไรต่อ ลดราคา หรือ ทำลาย
+    //   จบที่ขั้นนี้ ไม่ตามต่อว่าของลดราคาขายได้ไหม (ตามที่ตกลงไว้)
+    const _rsn = st==='removed' ? String(removed_reason||'').trim() : '';
+    if(st==='removed' && !QA_REMOVE_REASON[_rsn])
+      throw new Error('เลือกก่อนว่าเก็บออกไปทำอะไร — ลดราคา หรือ ทำลาย');
     // ★ 3 ธ.ค. 69 — ใบที่ผูกสาขาไว้แล้ว รับได้เฉพาะคนสาขาเดียวกัน (ต้นเหตุที่ของเคยปนกัน)
     if(await _qaHasBranch()){
       try{
@@ -4976,15 +5003,28 @@
       let dups=[]; try{ dups=await qaFindDuplicate({ branch_id:emp.branch_id, barcode, name, size, expiry_date }); }catch(_e){ dups=[]; }
       if(dups.length){ const err=new Error('สินค้านี้ (วันหมดอายุเดียวกัน) บันทึกไปแล้ว'); err.code='QA_DUP'; err.dups=dups; throw err; }
     }
+    const bc=(barcode||'').trim()||null;
+    // ★ 25 ธ.ค. 69 — บาร์โค้ดที่มีรูปในคลังแล้ว ไม่ต้องถ่ายซ้ำ
+    //   บาร์โค้ดใหม่ต้องถ่าย 1 รูป เพื่อเก็บเข้าคลังให้ครั้งหน้าไม่ต้องถ่ายอีก
+    //   (ตอนเก็บออกยังบังคับรูปหลักฐานเสมอ ไม่เกี่ยวกับคลังรูป)
+    let prod=null; if(bc){ try{ prod=await qaLookupProduct(bc); }catch(_e){} }
+    const hasLib = !!(prod && prod.image_url);
+    if(st!=='removed' && bc && !hasLib && !(photos&&photos.filter(Boolean).length))
+      throw new Error('สินค้าตัวนี้ยังไม่มีรูปในคลัง — ถ่าย 1 รูปเก็บไว้ ครั้งหน้าไม่ต้องถ่ายอีก');
     const urls=[];
     for(const p of (photos||[])){ if(p) urls.push(await uploadPhoto('employee-docs','qa/'+(emp.branch_id||'x')+'_'+folder_id+'_'+Date.now()+'_'+urls.length+'.jpg', p)); }
-    const bc=(barcode||'').trim()||null;
-    const row={ folder_id, barcode:bc, name:String(name).trim(), size:(size||'').trim()||null, qty: parseInt(qty)>0?parseInt(qty):1, expiry_date, zone:(zone||'').trim()||null, photos:urls, status:st, branch_id:emp.branch_id||null, emp_id:emp.emp_id, emp_name:emp.nickname||emp.name };
+    const row={ folder_id, barcode:bc, name:String(name).trim(), size:(size||'').trim()||null, qty: parseInt(qty)>0?parseInt(qty):1, expiry_date, zone:(zone||'').trim()||null, photos:urls, removed_reason:_rsn||null, status:st, branch_id:emp.branch_id||null, emp_id:emp.emp_id, emp_name:emp.nickname||emp.name };
     const { error }=await sb.from('qa_items').insert(row); if(error) throw error;
-    if(bc){ try{ await sb.from('qa_products').upsert({ barcode:bc, name:row.name, size:row.size, updated_at:new Date().toISOString() }, { onConflict:'barcode' }); }catch(e){} }
-    return { ok:true };
+    if(bc){
+      const up={ barcode:bc, name:row.name, size:row.size, updated_at:new Date().toISOString() };
+      // บาร์โค้ดใหม่ + เพิ่งถ่ายรูปมา → รูปแรกกลายเป็นรูปประจำสินค้า
+      if(!hasLib && urls.length){ up.image_url=urls[0]; up.image_at=new Date().toISOString(); up.image_by=emp.nickname||emp.name||empId||null; }
+      try{ await sb.from('qa_products').upsert(up, { onConflict:'barcode' }); }
+      catch(e){ try{ await sb.from('qa_products').upsert({ barcode:bc, name:row.name, size:row.size, updated_at:new Date().toISOString() }, { onConflict:'barcode' }); }catch(_e){} }
+    }
+    return { ok:true, used_library_photo: hasLib && !urls.length };
   }
-  async function qaUpdateItemStatus({ item_id, empId, status, by_name, photos }){
+  async function qaUpdateItemStatus({ item_id, empId, status, by_name, photos, removed_reason }){
     if(!['on_shelf','sold','removed'].includes(status)) throw new Error('สถานะไม่ถูกต้อง');
     const upd={ status, updated_at:new Date().toISOString() };
     if(status==='on_shelf'){ upd.action_name=null; upd.action_emp=null; upd.action_at=null; }   // คืนขึ้นเชลฟ์ = ล้างผู้ดำเนินการ
@@ -4997,6 +5037,9 @@
       if(status==='removed'){
         const list=(photos||[]).filter(Boolean);
         if(!list.length) throw new Error('การเก็บออกต้องแนบรูปหลักฐานอย่างน้อย 1 รูป');
+        const rsn=String(removed_reason||'').trim();
+        if(!QA_REMOVE_REASON[rsn]) throw new Error('เลือกก่อนว่าเก็บออกไปทำอะไร — ลดราคา หรือ ทำลาย');
+        upd.removed_reason=rsn;
         let cur=null; try{ const r=await sb.from('qa_items').select('photos,branch_id,folder_id').eq('id', item_id).maybeSingle(); cur=r.data||null; }catch(_e){}
         const urls=[];
         for(const p of list){ if(p) urls.push(await uploadPhoto('employee-docs','qa/'+((cur&&cur.branch_id)||'x')+'_'+((cur&&cur.folder_id)||0)+'_'+Date.now()+'_'+urls.length+'.jpg', p)); }
@@ -7179,7 +7222,7 @@
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     pendingCheckouts, releaseCheckout,   // ★ 11 ธ.ค. 69 — ตรวจแล้วปล่อยออกงานรายคน
-    handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
+    handoverBoard, handoverAdd, handoverDrop, handoverReview, handoverAck, handoverAssign, handoverCancel, getQaFolders, getQaItems, qaMyBoard, qaFolderFor, qaLookupProduct, qaSetProductImage, QA_REMOVE_REASON, qaFindDuplicate, qaAddItem, qaUpdateItemStatus, qaCreateFolder, getQssiChecklist, submitQssiCheck, undoQssiCheck, addQssiPhotos, saveQssiDraft,
     getScaChecklist, saveScaTick, clearScaTicks, getScaProgress,
     getScaBranchesHr, getScaChecklistHr, saveScaTickHr, clearScaTicksHr, getMyShelves, submitShelfCheck, ojtMine, ojtAck, ojtTeachBoard, ojtTeachGet, ojtTeachMark, getMyExams, getExamPaper, submitExam, applyExamDiscipline, extendShift, requestDualShift, requestCheckoutCorrection, getCheckoutState, getPositions, getBranchesPublic, submitApplication,
     getAdvanceQuota, submitAdvance, myAdvances, cancelAdvance, getAdvanceWindow,
