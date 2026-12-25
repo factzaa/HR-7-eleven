@@ -53,9 +53,21 @@
   .scanframe::after{content:'';position:absolute;left:8%;right:8%;top:50%;height:2px;background:rgba(245,130,31,.9);box-shadow:0 0 8px rgba(245,130,31,.8);}
 
 /* ★ 25 ธ.ค. 69 — จอล้างพื้นหลังรูปประจำสินค้า */
-.pfstat{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.pfst{flex:1;min-width:92px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 11px}
-.pfst b{display:block;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.25}
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:0 0 4px}
+.libc{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.libc .im{aspect-ratio:1;background:#f1f3f1;display:grid;place-items:center;overflow:hidden;cursor:zoom-in}
+.libc .im img{width:100%;height:100%;object-fit:contain;display:block}
+.libc .im span{font-size:11.5px;color:var(--muted)}
+.libc .tx{padding:8px 9px;flex:1}
+.libc .tx b{display:block;font-size:12.5px;font-weight:600;line-height:1.4}
+.libc .tx i{display:block;font-style:normal;font-size:11px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.libc .bt{display:flex;gap:1px;border-top:1px solid var(--line)}
+.libc .bt button{flex:1;border:0;background:#fff;padding:8px 2px;font:inherit;font-size:11.5px;color:var(--green-d);cursor:pointer}
+.libc .bt button:disabled{color:#b9c2bc;cursor:default}
+.libtab.on{background:var(--green);color:#fff;border-color:var(--green)}
+.pfstat{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.pfst{background:#fff;border:1px solid var(--line);border-radius:11px;padding:7px 8px;min-width:0}
+.pfst b{display:block;font-size:18px;font-variant-numeric:tabular-nums;line-height:1.25}
 .pfst span{font-size:11.5px;color:var(--muted)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ph2{background:#f1f3f1;border:1px solid var(--line);border-radius:11px;aspect-ratio:1;display:grid;place-items:center;overflow:hidden}
@@ -63,7 +75,6 @@
 .bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 4px}
 .bar i{display:block;height:100%;background:var(--green);transition:width .25s}
 .warn{background:#fff8ed;border:1px solid #f5dca8;color:#7a4b00;border-radius:11px;padding:10px 12px;font-size:12.5px;line-height:1.7;margin-bottom:12px}
-@media(max-width:430px){ .pair{grid-template-columns:1fr} }
 </style>
 <style id="ui-refresh">
 .ei{width:1em;height:1em;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.15em;display:inline-block}
@@ -101,6 +112,8 @@
     <div id="step_board" class="hide">
       <div class="who"><div><div class="nm" id="b_nm">—</div><div class="sub" id="b_sub"></div></div><span class="ch" id="b_change">เปลี่ยนรหัส</span></div>
       <div id="b_over" style="display:none"></div>
+      <button class="btn btn-sec" id="bNotify" style="margin-bottom:12px;display:none"><svg class="ei" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 14 18 8z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg> เปิดแจ้งเตือนงานบนมือถือนี้</button>
+
       <button class="btn btn-pri" id="b_add" style="margin-bottom:12px">＋ สแกนเพิ่มสินค้า</button>
       <div id="b_strips"></div>
       <div class="card" style="padding:11px 12px;margin-bottom:10px">
@@ -109,23 +122,11 @@
       </div>
       <div id="b_body"></div>
       <div style="display:flex;gap:8px;margin-top:12px">
-        <button class="btn btn-sec btn-sm" id="b_folders" style="flex:1">ดูแบบโฟลเดอร์</button>
+        <a class="btn btn-sec btn-sm" href="?lib=1" style="flex:1;text-decoration:none;display:flex;align-items:center;justify-content:center">คลังสินค้า</a>
         <a class="btn btn-sec btn-sm" href="calendar.html" style="flex:1;text-decoration:none;display:flex;align-items:center;justify-content:center">ปฏิทินหมดอายุ</a>
       </div>
     </div>
 
-    <!-- step_folders -->
-    <div id="step_folders" class="hide">
-      <div class="who"><div><div class="nm" id="f_nm">—</div><div class="sub" id="f_sub"></div></div><span class="ch" id="changeBtn">เปลี่ยนรหัส</span></div>
-      <button class="btn btn-sec" id="bNotify" style="margin-bottom:12px;display:none"><svg class="ei" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 14 18 8z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg> เปิดแจ้งเตือนงานบนมือถือนี้</button>
-      <!-- ★ 16 พ.ย. 69 — ปฏิทินสินค้าใกล้หมดอายุ (พิมพ์ติดบอร์ดหลังร้านให้ QSSI ตรวจ) -->
-      <a class="btn btn-sec" href="calendar.html" style="display:flex;margin-bottom:12px;text-decoration:none">📅 ปฏิทินหมดอายุ — พิมพ์ติดบอร์ด</a>
-      <h3 class="sec">โฟลเดอร์ที่ได้รับมอบหมาย</h3>
-      <button class="btn btn-sec btn-sm" id="mkFolder" style="margin-bottom:10px;width:auto">＋ สร้างโฟลเดอร์เดือนนี้</button>
-      <div id="folders_body"><div class="card muted">กำลังโหลด…</div></div>
-    </div>
-
-    <!-- step_items -->
     <div id="step_items" class="hide">
       <div class="who"><div><div class="nm" id="it_title">—</div><div class="sub" id="it_sub"></div></div><span class="ch" id="it_back">‹ โฟลเดอร์</span></div>
       <button class="btn btn-pri" id="addItemBtn" style="margin-bottom:12px">＋ เพิ่มสินค้า</button>
@@ -159,11 +160,25 @@
     </div>
 
     <!-- step_add -->
+    <div id="step_lib" class="hide">
+      <div class="who"><div><div class="nm">คลังสินค้า</div><div class="sub" id="lib_sub">รูปประจำสินค้าที่ใช้ให้จำของได้</div></div><span class="ch" id="lib_back">‹ กลับ</span></div>
+      <div class="card" style="padding:12px">
+        <input id="lib_q" type="search" placeholder="ค้นหาชื่อสินค้า / บาร์โค้ด" style="width:100%;padding:10px 12px;border:1.5px solid var(--line2);border-radius:10px;font:inherit;font-size:15px">
+        <div id="lib_tabs" style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">
+          <button class="btn btn-sec btn-sm libtab on" data-only="">ทั้งหมด</button>
+          <button class="btn btn-sec btn-sm libtab" data-only="cleaned">ล้างพื้นหลังแล้ว</button>
+          <button class="btn btn-sec btn-sm libtab" data-only="noimg">ยังไม่มีรูป</button>
+        </div>
+      </div>
+      <div id="lib_body"><div class="card muted">กำลังโหลด…</div></div>
+      <div style="padding:0 0 20px"><button class="btn btn-sec" id="lib_more" style="display:none;width:100%">ดูเพิ่ม</button></div>
+    </div>
     <div id="step_photofix" class="hide">
 
     <div class="pfstat" id="pf_stat"></div>
     <div class="warn">
-      ใบไหนตัดออกมาแล้วโดนตัวสินค้า หรือแยกไม่ออก ให้กด <b>เก็บรูปเดิม</b> ระบบจะจำไว้ว่าตรวจแล้ว ไม่เอามาถามซ้ำ
+      กด <b>เริ่มล้าง</b> แล้วปล่อยทิ้งไว้ได้เลย ระบบทำเองจนครบ ไม่ต้องกดยืนยัน · เปิดค้างไว้ อย่าปิดแท็บ<br>
+      รูปก่อนล้างเก็บไว้ทุกใบ ใบไหนออกมาไม่สวยไป <b>ถ่ายแก้ที่หน้าคลังสินค้า</b> หรือกดย้อนกลับเป็นรูปเดิมได้
     </div>
 
     <div class="card" id="pf_work">
@@ -176,12 +191,12 @@
         <div><div class="ph2"><img id="pf_imgB" alt="รูปที่ล้างแล้ว"></div><div class="cap">ล้างพื้นหลังแล้ว</div></div>
       </div>
       <div class="row" style="margin-top:12px">
-        <button class="btn btn-pri" id="pf_useNew" style="flex:1" disabled>ใช้รูปใหม่</button>
-        <button class="btn btn-warn" id="pf_keepOld" style="flex:1" disabled>เก็บรูปเดิม</button>
+        <button class="btn btn-pri" id="pf_start" style="flex:1">เริ่มล้าง</button>
+        <button class="btn btn-warn" id="pf_stop" style="flex:1" disabled>หยุด</button>
       </div>
       <div class="row" style="margin-top:8px">
-        <button class="btn" id="pf_start" style="flex:1">เริ่มล้าง</button>
-        <button class="btn" id="pf_stop" style="flex:1" disabled>หยุด</button>
+        <button class="btn" id="pf_keepOld" style="flex:1">ข้ามใบนี้ เก็บรูปเดิมไว้</button>
+        <a class="btn btn-sec" href="?lib=1" style="flex:1;text-align:center;text-decoration:none;line-height:1.9">คลังสินค้า</a>
       </div>
     </div>
 
@@ -247,10 +262,10 @@
 const $=id=>document.getElementById(id);
 function toast(t,m){const e=$('toast');e.textContent=m;e.className='toast show '+(t||'ok');setTimeout(()=>e.className='toast',3000);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function show(id){['step_id','step_board','step_folders','step_items','step_add','step_photofix'].forEach(s=>$(s).classList.add('hide'));$(id).classList.remove('hide');}
+function show(id){['step_id','step_board','step_items','step_add','step_photofix','step_lib'].forEach(s=>$(s).classList.add('hide'));$(id).classList.remove('hide');}
 function loadScript(src){ return new Promise((res,rej)=>{ if(document.querySelector('script[data-lib="'+src+'"]')){ res(); return; } const s=document.createElement('script'); s.src=src; s.dataset.lib=src; s.onload=res; s.onerror=()=>rej(new Error('load fail')); document.head.appendChild(s); }); }
 
-let EMP=null, BRANCHES={}, CUR_FOLDER=null, ADD_PHOTOS=[];
+let EMP=null, BRANCHES={}, ADD_PHOTOS=[];
 // ★ 25 ธ.ค. 69 — รูปประจำสินค้าของบาร์โค้ดที่สแกนอยู่ (null = ยังไม่มีในคลัง ต้องถ่าย)
 let LIB_IMG=null, RM_REASON='';
 // บริบทเมื่อเปิดมาจากงานดูแลเชลฟ์: mode = removed(เก็บออก) / watch(เฝ้าระวัง)
@@ -258,8 +273,8 @@ const QP=new URLSearchParams(location.search);
 const SHELF_MODE=QP.get('mode')||'', SHELF_NAME=QP.get('shelf')||'', SHELF_BACK=QP.get('back')||'';
 // ★ 25 ธ.ค. 69 — ?fix=1 = เข้าโหมดล้างพื้นหลังรูปประจำสินค้า (งานบำรุง ไม่ใช่งานหน้าร้าน)
 const FIX_MODE=QP.get('fix')==='1';
-const OPEN_FID=QP.get('folder')||'';   // เปิดโฟลเดอร์นี้อัตโนมัติ (จาก deep-link แจ้งเตือน)
-let _qaAutoOpened=false;
+// ★ 25 ธ.ค. 69 — ?lib=1 = คลังสินค้า (ดู/ถ่ายแก้รูปประจำสินค้า)
+const LIB_MODE=QP.get('lib')==='1';
 function curMonthStr(){ try{ return window.HR.bangkokDate().slice(0,7); }catch(e){ return new Date().toISOString().slice(0,7); } }
 async function loadBranches(){ try{ const c=await window.HR.loadConfig(); (c.branches||[]).forEach(b=>BRANCHES[b.branch_id]=b.name); }catch(e){} }
 function branchName(id){ return BRANCHES[id]||id||'(ไม่มีสาขาประจำ)'; }
@@ -399,42 +414,20 @@ $('goBtn').onclick=async()=>{
     if(emp.active===false){ toast('err','รหัสนี้ถูกปิดใช้งาน'); $('goBtn').textContent='เริ่ม'; return; }
     EMP=emp;
     try{ HRSession.setEmp(emp.emp_id); }catch(_e){}   // จำรหัสข้ามหน้า
-    $('f_nm').textContent=emp.nickname||emp.name;
-    $('f_sub').textContent='รหัส '+emp.emp_id+' · '+branchName(emp.branch_id);
     $('b_nm').textContent=emp.nickname||emp.name;
     $('b_sub').textContent='รหัส '+emp.emp_id+' · '+branchName(emp.branch_id);
     if(FIX_MODE){ show('step_photofix'); pfCount(); }
+    else if(LIB_MODE){ show('step_lib'); libLoad(true); }
     else { show('step_board'); loadBoard(); }
     if(window.refreshNotifyBtn) window.refreshNotifyBtn();
   }catch(e){ toast('err','เกิดข้อผิดพลาด'); }
   $('goBtn').textContent='เริ่ม';
 };
-$('changeBtn').onclick=()=>{ EMP=null; $('empId').value=''; try{HRSession.clearEmp();}catch(_e){} show('step_id'); };
 // ★ 3 ธ.ค. 69 — ปุ่มบนหน้าแรกแบบใหม่
 $('b_change').onclick=()=>{ EMP=null; $('empId').value=''; try{HRSession.clearEmp();}catch(_e){} show('step_id'); };
-$('b_folders').onclick=()=>{ show('step_folders'); loadFolders(); };
-$('b_add').onclick=()=>{ CUR_FOLDER=null; QA_VIEW='board'; openAdd(); };
+$('b_add').onclick=()=>{ QA_VIEW='board'; openAdd(); };
 (function(){ const q=$('b_q'); if(!q) return; let t=null;
   q.oninput=()=>{ clearTimeout(t); t=setTimeout(()=>renderBoard(true),140); }; })();
-
-// ===== รายการโฟลเดอร์ =====
-async function loadFolders(){
-  $('folders_body').innerHTML='<div class="card muted">กำลังโหลด…</div>';
-  let r; try{ r=await window.HR.getQaFolders(EMP.emp_id); }catch(e){ $('folders_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
-  if(!r.rows.length){ $('folders_body').innerHTML='<div class="card muted">ยังไม่มีโฟลเดอร์ที่มอบหมายให้คุณ</div>'; return; }
-  $('folders_body').innerHTML=r.rows.map(f=>{
-    const s=f.stats||{total:0,on_shelf:0,expiring:0};
-    return '<div class="fcard" data-fid="'+f.id+'">'
-      +'<div style="font-weight:700;font-size:15px"><svg class="ei" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> '+esc(f.title)+(s.expiring>0?'<span class="badge">ใกล้หมดอายุ '+s.expiring+'</span>':'')+'</div>'
-      +(f.target_month?'<div class="muted" style="margin-top:2px">เดือนเป้าหมาย: '+esc(f.target_month)+'</div>':'')
-      +(f.note?'<div class="muted" style="margin-top:2px"><svg class="ei" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M14 3v5h5"/><path d="M20 14l-5 5-3 .6.6-3z"/></svg> '+esc(f.note)+'</div>':'')
-      +'<div class="muted" style="margin-top:4px">บันทึกแล้ว '+s.total+' รายการ · ยังอยู่บนเชลฟ์ '+s.on_shelf+'</div>'
-      +'</div>';
-  }).join('');
-  document.querySelectorAll('[data-fid]').forEach(el=>el.onclick=()=>openFolder(r.rows.find(x=>String(x.id)===el.dataset.fid)));
-  // เปิดโฟลเดอร์อัตโนมัติจาก deep-link (?folder=) ครั้งเดียว
-  if(OPEN_FID && !_qaAutoOpened){ const t=r.rows.find(x=>String(x.id)===String(OPEN_FID)); if(t){ _qaAutoOpened=true; openFolder(t); } }
-}
 
 // ===== รายการสินค้าในโฟลเดอร์ =====
 function daysLeft(dstr){ const d=new Date(dstr+'T00:00:00'); const n=new Date(); n.setHours(0,0,0,0); return Math.round((d-n)/86400000); }
@@ -599,34 +592,6 @@ async function loadBoard(){
   renderBoard(false);
 }
 
-async function openFolder(f){
-  if(!f) return; CUR_FOLDER=f; QA_VIEW='folder';
-  show('step_items'); $('it_title').textContent=''+f.title; $('it_sub').textContent=f.target_month||'';
-  $('items_body').innerHTML='<div class="card muted">กำลังโหลด…</div>';
-  // ★ 3 ธ.ค. 69 — ส่งสาขาของตัวเองไปด้วย เห็นเฉพาะสินค้าของสาขาตัวเองเท่านั้น
-  let r; try{ r=await window.HR.getQaItems(f.id, (EMP&&EMP.branch_id)||''); }catch(e){ $('items_body').innerHTML='<div class="card muted">'+esc(e.message||'')+'</div>'; return; }
-  IT_ROWS=r.rows||[];
-  renderItems(false);
-}
-// ---- แถบค้นหา ----
-(function wireItemSearch(){
-  const q=$('it_q'); if(!q) return;
-  let t=null;
-  q.oninput=()=>{ clearTimeout(t); t=setTimeout(()=>renderItems(true),140); };
-  ['it_from','it_to'].forEach(id=>{ const el=$(id); if(el) el.onchange=()=>renderItems(true); });
-  const clr=$('it_clear');
-  if(clr) clr.onclick=()=>{ q.value=''; $('it_from').value=''; $('it_to').value=''; IT_FILTER='';
-    document.querySelectorAll('#it_chips .qchip').forEach(c=>c.classList.toggle('on', c.dataset.f===''));
-    renderItems(false); };
-  document.querySelectorAll('#it_chips .qchip').forEach(c=>c.onclick=()=>{
-    IT_FILTER = (IT_FILTER===c.dataset.f) ? '' : c.dataset.f;
-    document.querySelectorAll('#it_chips .qchip').forEach(x=>x.classList.toggle('on', x.dataset.f===IT_FILTER));
-    renderItems(false);
-  });
-  const sc=$('it_scan');
-  if(sc) sc.onclick=()=>{ SCAN_TARGET='search'; openScanner(); };
-})();
-
 // ★ เก็บออกต้องมีรูปหลักฐาน — เปิดกล้อง/เลือกรูปก่อน แล้วค่อยบันทึก (ยกเลิกได้ ไม่มีอะไรเปลี่ยน)
 // ★ 20 ก.ย. 69 — แก้ "กล้องไม่เปิด" ตอนกดเก็บออกในเมนู QA
 //   ต้นเหตุ 2 อย่างที่ทับกันอยู่ในช่องรับไฟล์ตัวนี้ (เป็นที่เดียวในระบบที่สร้างด้วย JS):
@@ -723,18 +688,7 @@ function rmPhotoFlow(item_id){
   //   จึงเปิดแผ่นให้เห็นปุ่ม 2 ปุ่มและตัวอย่างรูป แล้วค่อยกดถ่ายเอง
   panel.style.display='flex'; paintRsn(); paint();
 }
-$('it_back').onclick=()=>{ show('step_folders'); loadFolders(); };
-
-// ===== สร้างโฟลเดอร์เอง (พนักงานที่ได้รับมอบหมายเชลฟ์) =====
-$('mkFolder').onclick=async()=>{
-  if(!EMP){ toast('err','กรอกรหัสพนักงานก่อน'); return; }
-  const m=curMonthStr();
-  const title=prompt('ชื่อโฟลเดอร์ QA','QA เชลฟ์ '+m); if(title===null) return;
-  const btn=$('mkFolder'); btn.disabled=true; const old=btn.textContent; btn.innerHTML='<span class="spin"></span>';
-  try{ await window.HR.qaCreateFolder({ empId:EMP.emp_id, title:(title||'').trim()||('QA เชลฟ์ '+m), target_month:m }); toast('ok','สร้างโฟลเดอร์แล้ว'); loadFolders(); }
-  catch(e){ toast('err',(e.message||'ไม่สำเร็จ')); }
-  btn.disabled=false; btn.textContent=old;
-};
+$('it_back').onclick=()=>{ show('step_board'); loadBoard(); };
 
 // ===== เพิ่มสินค้า =====
 $('addItemBtn').onclick=()=>openAdd();
@@ -749,8 +703,7 @@ function openAdd(){
   const sub=$('add_sub'); const btn=$('ai_save');
   if(SHELF_MODE==='removed'){ sub.innerHTML='<span style="color:var(--red);font-weight:700">โหมด: เก็บออก</span> · ต้องถ่ายรูปหลักฐาน + จำนวน'; btn.textContent='บันทึกเก็บออก'; }
   else if(SHELF_MODE==='watch'){ sub.innerHTML='<span style="color:#a06515;font-weight:700">โหมด: เฝ้าระวัง</span> · สินค้าใกล้หมดอายุ ~4 เดือน'; btn.textContent='บันทึกเฝ้าระวัง'; }
-  else if(CUR_FOLDER){ sub.textContent=CUR_FOLDER.title; btn.textContent='บันทึกสินค้า'; }
-  else { sub.textContent='ระบบจะจัดเข้าใบของเดือนที่หมดอายุให้เอง ไม่ต้องเลือกโฟลเดอร์'; btn.textContent='บันทึกสินค้า'; }
+  else { sub.textContent='สแกน · ใส่วันหมดอายุ · บันทึก — ระบบแยกเดือนและสาขาให้เอง'; btn.textContent='บันทึกสินค้า'; }
   renderAddThumbs();
   show('step_add');
 }
@@ -1098,7 +1051,7 @@ $('ai_save').onclick=async()=>{
   const btn=$('ai_save'); btn.disabled=true; btn.innerHTML='<span class="spin"></span> กำลังบันทึก…';
   try{
     // ★ 3 ธ.ค. 69 — มาจากหน้าแรก ยังไม่ได้เลือกใบ → ระบบหาใบของ "สาขาฉัน + เดือนที่หมดอายุ" ให้เอง
-    let _fid = CUR_FOLDER && CUR_FOLDER.id;
+    let _fid = null;
     if(!_fid){ const _f=await window.HR.qaFolderFor(EMP.emp_id, expiry); _fid=_f.id; }
     const payload={ folder_id:_fid, empId:EMP.emp_id, barcode:$('ai_barcode').value, name, size:$('ai_size').value, qty:$('ai_qty').value, expiry_date:expiry, zone:$('ai_zone').value, photos:ADD_PHOTOS, status:st, removed_reason:RM_REASON||null };
     try{ await window.HR.qaAddItem(payload); }
@@ -1111,8 +1064,7 @@ $('ai_save').onclick=async()=>{
       } else throw e;
     }
     toast('ok',st==='removed'?'บันทึกเก็บออกแล้ว':'บันทึกสินค้าแล้ว');
-    if(CUR_FOLDER) openFolder(CUR_FOLDER);   // มีรายการใหม่จริง จึงต้องดึงใหม่
-    else { show('step_board'); loadBoard(); }
+    show('step_board'); loadBoard();
   }catch(e){ toast('err',(e.message||'ไม่สำเร็จ')); btn.disabled=false; btn.textContent=label; return; }
   btn.disabled=false; btn.textContent=label;
 };
@@ -1173,53 +1125,74 @@ function pfStat(c){
 }
 function pfBusy(b){
   PFRUN=b;
+  if(!b && PFWAKE){ try{ PFWAKE.release(); }catch(_e){} PFWAKE=null; }
   $('pf_start').disabled=b; $('pf_stop').disabled=!b;
   $('pf_start').innerHTML=b?'<span class="spin"></span> กำลังล้าง…':'เริ่มล้าง';
+  $('pf_keepOld').disabled=!b;
 }
 function pfPair(a,bimg){
   $('pf_imgA').src=a||''; $('pf_imgB').src=bimg||'';
-  $('pf_useNew').disabled=!bimg; $('pf_keepOld').disabled=!a;
+  $('pf_keepOld').disabled=!a;
+}
+// ★ 25 ธ.ค. 69 (รอบ 2) — รันเองรวดเดียว ไม่ต้องยืนยันทีละใบ
+//   รูปเดิมยังเก็บไว้ใน image_orig ทุกใบ ใบไหนออกมาไม่สวยไปถ่ายแก้ที่หน้าคลังสินค้าได้
+let PFOK=0, PFBAD=0, PFT0=0, PFMS=[], PFWAKE=null;
+function pfETA(){
+  if(!PFMS.length) return '';
+  const avg=PFMS.reduce((a,b)=>a+b,0)/PFMS.length;
+  const left=Math.round(avg*(PFQ.length-PFI-1)/1000);
+  if(left<=0) return '';
+  const m=Math.floor(left/60), ss=left%60;
+  return ' · เหลืออีกราว '+(m?m+' นาที ':'')+(m?'':ss+' วินาที');
 }
 async function pfNext(){
   if(!PFRUN) return;
   PFI++;
   if(PFI>=PFQ.length){
-    pfBusy(false); $('pf_pstat').textContent='ล้างครบทุกใบในรอบนี้แล้ว — กด "เริ่มล้าง" อีกครั้งเพื่อดึงรอบถัดไป';
-    pfPair(null,null); PFCUR=null; return;
+    // รอบละ 60 ใบ — ดึงรอบถัดไปเองจนกว่าจะหมด
+    let r=null; try{ r=await window.HR.qaCleanQueue({ limit:60 }); }catch(e){}
+    const rows=(r&&r.rows)||[];
+    if(rows.length && PFRUN){ PFQ=rows; PFI=-1; return pfNext(); }
+    pfBusy(false);
+    $('pf_pstat').textContent='ล้างครบทุกใบแล้ว · สำเร็จ '+PFOK+' ใบ'+(PFBAD?' · ล้างไม่ได้ '+PFBAD+' ใบ':'');
+    pfPair(null,null); PFCUR=null; pfCount(); return;
   }
   PFCUR=PFQ[PFI]; PFNEW=null;
+  const t0=Date.now();
   $('pf_pname').textContent=PFCUR.name||'—';
   $('pf_pbc').textContent='บาร์โค้ด '+(PFCUR.barcode||'');
   $('pf_pbar').style.width=Math.round(PFI/PFQ.length*100)+'%';
-  $('pf_pstat').textContent='ใบที่ '+(PFI+1)+' จาก '+PFQ.length+' · กำลังแยกพื้นหลัง…';
+  $('pf_pstat').textContent='ใบที่ '+(PFI+1)+' จาก '+PFQ.length+' · กำลังแยกพื้นหลัง…'+pfETA();
   pfPair(PFCUR.image_url,null);
   try{
-    PFNEW=await pfCleanOne(PFCUR.image_url);
+    const img=await pfCleanOne(PFCUR.image_url);
     if(!PFRUN) return;
-    $('pf_pstat').textContent='ใบที่ '+(PFI+1)+' จาก '+PFQ.length+' · ดูแล้วกดเลือก';
-    pfPair(PFCUR.image_url,PFNEW);
+    pfPair(PFCUR.image_url,img);
+    await window.HR.qaApplyCleanImage({ barcode:PFCUR.barcode, photo:img, empId:EMP.emp_id });
+    PFOK++;
   }catch(e){
-    $('pf_pstat').textContent='ใบนี้ล้างไม่สำเร็จ ('+(e.message||'')+') — กด "เก็บรูปเดิม" เพื่อข้ามไป';
-    pfPair(PFCUR.image_url,null);
+    PFBAD++;
+    // ล้างไม่ได้ก็ข้ามไป แต่ทำเครื่องหมายว่าตรวจแล้ว จะได้ไม่วนมาติดใบเดิมซ้ำ
+    try{ await window.HR.qaKeepOldImage({ barcode:PFCUR.barcode, empId:EMP.emp_id }); }catch(_e){}
   }
+  PFMS.push(Date.now()-t0); if(PFMS.length>8) PFMS.shift();
+  if((PFOK+PFBAD)%10===0) pfCount();
+  if(PFRUN) pfNext();
 }
-$('pf_useNew').onclick=async()=>{
-  if(!PFCUR||!PFNEW) return;
-  $('pf_useNew').disabled=true; $('pf_keepOld').disabled=true;
-  try{ await window.HR.qaApplyCleanImage({ barcode:PFCUR.barcode, photo:PFNEW, empId:EMP.emp_id }); }
-  catch(e){ $('pf_pstat').textContent='บันทึกไม่สำเร็จ: '+(e.message||''); $('pf_useNew').disabled=false; $('pf_keepOld').disabled=false; return; }
-  pfCount(); pfNext();
-};
 $('pf_keepOld').onclick=async()=>{
+  // ข้ามใบนี้ด้วยมือ (เช่นเห็นว่าตัดออกมาไม่ดี) แล้วไปต่อเอง
   if(!PFCUR) return;
-  $('pf_useNew').disabled=true; $('pf_keepOld').disabled=true;
-  try{ await window.HR.qaKeepOldImage({ barcode:PFCUR.barcode, empId:EMP.emp_id }); }
-  catch(e){ $('pf_pstat').textContent='บันทึกไม่สำเร็จ: '+(e.message||''); $('pf_keepOld').disabled=false; return; }
-  pfCount(); pfNext();
+  try{ await window.HR.qaKeepOldImage({ barcode:PFCUR.barcode, empId:EMP.emp_id }); }catch(e){}
+  pfCount();
 };
-$('pf_stop').onclick=()=>{ pfBusy(false); $('pf_pstat').textContent='หยุดไว้ — กด "เริ่มล้าง" เพื่อทำต่อ'; };
+$('pf_stop').onclick=()=>{
+  pfBusy(false);
+  $('pf_pstat').textContent='หยุดไว้ · สำเร็จแล้ว '+PFOK+' ใบ — กด "เริ่มล้าง" เพื่อทำต่อจากที่ค้าง';
+};
 $('pf_start').onclick=async()=>{
-  pfBusy(true);
+  pfBusy(true); PFOK=0; PFBAD=0; PFMS=[]; PFT0=Date.now();
+  // กันจอดับระหว่างรันยาว ๆ (ถ้าเบราว์เซอร์รองรับ)
+  try{ if(navigator.wakeLock) PFWAKE=await navigator.wakeLock.request('screen'); }catch(_e){}
   $('pf_pstat').textContent='กำลังดึงรายการ…';
   try{
     const r=await window.HR.qaCleanQueue({ limit:60 });
@@ -1229,6 +1202,83 @@ $('pf_start').onclick=async()=>{
   }catch(e){ pfBusy(false); $('pf_pstat').textContent=e.message||'ดึงรายการไม่สำเร็จ'; }
 };
 async function pfCount(){ try{ pfStat(await window.HR.qaCleanCount()); }catch(e){} }
+
+// ===== ★ 25 ธ.ค. 69 — คลังสินค้า: ดูและถ่ายแก้รูปประจำสินค้า (เข้าด้วย ?lib=1) =====
+//   หน้านี้คือทางแก้เวลาตัวตัดพื้นหลังทำพลาด — ถ่ายใหม่ทับ หรือย้อนกลับไปรูปก่อนล้าง
+let LIBQ='', LIBONLY='', LIBOFF=0, LIBROWS=[], LIBBUSY=false;
+const _libT=(r)=>{
+  if(!r.image_url) return ['ยังไม่มีรูป','#9aa4a0'];
+  if(r.image_clean_st==='cleaned') return ['ล้างพื้นหลังแล้ว','var(--green-d)'];
+  if(r.image_clean_st==='reshot')  return ['ถ่ายใหม่แล้ว','var(--green-d)'];
+  if(r.image_clean_st==='kept')    return ['ใช้รูปเดิม','#8a6d1f'];
+  return ['รอล้าง','#8a6d1f'];
+};
+function libCard(r){
+  const [tx,col]=_libT(r);
+  const im=r.image_url
+    ? '<img src="'+esc(r.image_url)+'" loading="lazy" alt="">'
+    : '<span>ยังไม่มีรูป</span>';
+  return '<div class="libc" data-bc="'+esc(r.barcode)+'">'
+    +'<div class="im" data-zoom="'+esc(r.image_url||'')+'">'+im+'</div>'
+    +'<div class="tx"><b>'+esc(r.name||'—')+'</b>'
+      +'<i>'+esc(r.size||'')+(r.size?' · ':'')+esc(r.barcode)+'</i>'
+      +'<i style="color:'+col+'">'+tx+'</i></div>'
+    +'<div class="bt">'
+      +'<button data-shoot="'+esc(r.barcode)+'">ถ่ายใหม่</button>'
+      +'<button data-revert="'+esc(r.barcode)+'"'+(r.image_orig?'':' disabled')+'>รูปก่อนล้าง</button>'
+    +'</div></div>';
+}
+function libPaint(){
+  if(!LIBROWS.length){ $('lib_body').innerHTML='<div class="card muted">ไม่พบสินค้าที่ค้นหา</div>'; return; }
+  $('lib_body').innerHTML='<div class="libgrid">'+LIBROWS.map(libCard).join('')+'</div>';
+  $('lib_body').querySelectorAll('[data-zoom]').forEach(el=>{ const u=el.dataset.zoom; if(u) el.onclick=()=>lightbox(u); });
+  $('lib_body').querySelectorAll('[data-shoot]').forEach(b=>b.onclick=()=>libShoot(b.dataset.shoot));
+  $('lib_body').querySelectorAll('[data-revert]').forEach(b=>b.onclick=()=>libRevert(b.dataset.revert));
+}
+async function libLoad(reset){
+  if(LIBBUSY) return; LIBBUSY=true;
+  if(reset){ LIBOFF=0; LIBROWS=[]; $('lib_body').innerHTML='<div class="card muted">กำลังโหลด…</div>'; }
+  try{
+    const r=await window.HR.qaProductList({ q:LIBQ, only:LIBONLY, limit:60, offset:LIBOFF });
+    LIBROWS=LIBROWS.concat(r.rows||[]); LIBOFF+=(r.rows||[]).length;
+    $('lib_more').style.display=r.more?'block':'none';
+    libPaint();
+  }catch(e){ $('lib_body').innerHTML='<div class="card muted">'+esc(e.message||'โหลดไม่สำเร็จ')+'</div>'; }
+  LIBBUSY=false;
+}
+// ถ่ายรูปใหม่ทับ — ใช้ช่องรับไฟล์เดียวกันกับตอนเก็บออก (เปิดกล้องได้แน่นอน)
+function libShoot(bc){
+  const inp=_rmInput();
+  inp.onchange=async()=>{
+    if(!inp.files||!inp.files.length) return;
+    const photo=await resizeFile(inp.files[0]); inp.value='';
+    toast('ok','กำลังบันทึก…');
+    try{
+      const r=await window.HR.qaSetProductImage({ barcode:bc, photo, empId:EMP.emp_id });
+      const row=LIBROWS.find(x=>x.barcode===bc);
+      if(row){ row.image_url=r.image_url; row.image_clean_st='reshot'; row.image_clean_at=new Date().toISOString(); libPaint(); }
+      toast('ok','เปลี่ยนรูปแล้ว');
+    }catch(e){ toast('err', e.message||'บันทึกไม่สำเร็จ'); }
+  };
+  inp.click();
+}
+async function libRevert(bc){
+  if(!confirm('ย้อนกลับไปใช้รูปก่อนล้างพื้นหลัง?')) return;
+  try{
+    const r=await window.HR.qaRevertCleanImage({ barcode:bc });
+    const row=LIBROWS.find(x=>x.barcode===bc);
+    if(row){ row.image_url=r.image_url; row.image_orig=null; row.image_clean_st='kept'; libPaint(); }
+    toast('ok','ย้อนกลับแล้ว');
+  }catch(e){ toast('err', e.message||'ย้อนกลับไม่สำเร็จ'); }
+}
+let _libTm=null;
+$('lib_q').addEventListener('input',()=>{ clearTimeout(_libTm); _libTm=setTimeout(()=>{ LIBQ=$('lib_q').value.trim(); libLoad(true); },350); });
+$('lib_tabs').querySelectorAll('.libtab').forEach(b=>b.onclick=()=>{
+  $('lib_tabs').querySelectorAll('.libtab').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); LIBONLY=b.dataset.only||''; libLoad(true);
+});
+$('lib_more').onclick=()=>libLoad(false);
+$('lib_back').onclick=()=>{ if(FIX_MODE){ show('step_photofix'); pfCount(); } else { show('step_board'); loadBoard(); } };
 
 // ===== lightbox =====
 function lightbox(src){ const o=document.createElement('div'); o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:120;display:flex;align-items:center;justify-content:center;cursor:zoom-out'; o.innerHTML='<img src="'+src+'" style="max-width:92%;max-height:90%;border-radius:8px">'; o.onclick=()=>o.remove(); document.body.appendChild(o); }
