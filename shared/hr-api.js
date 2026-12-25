@@ -18560,6 +18560,7 @@
       lent_by_name: c.lent_by_name || '',
       taken_by_name: c.taken_by_name || '', taken_by: c.taken_by || '', taken_outsider: !!c.taken_outsider,
       lend_photos: c.lend_photos || [],
+      sign_url: c.sign_url || null, sign_at: c.sign_at || null,
       ack_at: c.ack_at, ack_by_name: c.ack_by_name || '', ack_note: c.ack_note || '',
       ret_at: c.ret_at, ret_time: _loanHHMM(c.ret_at), ret_by_name: c.ret_by_name || '',
       ret_qty: c.ret_qty == null ? null : Number(c.ret_qty), returner_name: c.returner_name || '',
@@ -18604,7 +18605,12 @@
     };
   }
 
-  // ---------- ขั้น 1 · เจ้าของเปิดใบให้ยืม ----------
+  // ---------- ขั้น 1 · เจ้าของเปิดใบ + คนมารับเซ็นรับของตรงนั้น ----------
+  //   ★ 25 ธ.ค. 69 — เดิมใบไปค้างที่ pending_ack รอสาขาปลายทางกดรับทราบ
+  //   แต่สาขาปลายทางไม่ได้เข้าระบบมาตรวจ ใบจึงค้างตลอด
+  //   เปลี่ยนเป็นให้คนที่เดินมารับของเซ็นบนเครื่องสาขาเจ้าของตอนส่งมอบ
+  //   ขณะที่ยังยืนอยู่ตรงนั้น — ใบข้าม pending_ack ไปเป็น borrowed ทันที
+  //   ใบเก่าที่ค้างอยู่ที่ pending_ack ยังใช้ hrLoanAck แบบเดิมได้ ไม่ถูกแตะ
   async function hrLoanOpen(p) {
     const me = await _loanWho(p);
     if (!me.ok) return me;
@@ -18620,7 +18626,13 @@
     if (!taken) return { ok: false, error: 'ระบุชื่อคนที่มารับของ' };
     const photos = await _uploadMany('loan', d.lend_photos);
     if (!photos.length) return { ok: false, error: 'ต้องถ่ายรูปของตอนส่งมอบอย่างน้อย 1 รูป' };
+    // ลายเซ็นผู้มารับ — บังคับทุกใบ ไม่มีข้อยกเว้น
+    //   ไม่มีคนมาเซ็น = ยังส่งมอบไม่ได้ ต้องรอให้คนมารับก่อน
+    if (!d.sign_png) return { ok: false, error: 'ให้คนที่มารับของเซ็นชื่อก่อน จึงจะเปิดใบได้' };
+    const signs = await _uploadMany('loansign', [d.sign_png]);
+    if (!signs.length) return { ok: false, error: 'บันทึกลายเซ็นไม่สำเร็จ ลองเซ็นใหม่' };
     const kind = LOAN_KIND[d.kind] ? d.kind : 'goods';
+    const nowIso = d.lent_at || new Date().toISOString();
     let no = null;
     try { const r = await sb().rpc('next_loan_no'); no = r.data; } catch (e) { }
     if (!no) no = 'LN-' + (new Date().getFullYear() + 543) + '-' + String(Date.now()).slice(-6);
@@ -18629,15 +18641,23 @@
       kind, item_name: item, qty, unit: String(d.unit || '').trim() || null,
       unit_value: d.unit_value ? Number(d.unit_value) : null,
       due_date: d.due_date || null, note: String(d.note || '').trim() || null,
-      status: 'pending_ack',
-      lent_at: d.lent_at || new Date().toISOString(),
-      lent_by: me.emp_id, lent_by_name: me.name,
+      // เซ็นแล้ว = ส่งมอบเสร็จ ใบเป็น "ค้างคืน" เลย ไม่ต้องรอใครกดรับทราบ
+      status: 'borrowed',
+      lent_at: nowIso, lent_by: me.emp_id, lent_by_name: me.name,
       taken_by: String(d.taken_by || '').trim() || null, taken_by_name: taken,
       taken_outsider: !!d.taken_outsider, lend_photos: photos,
+      sign_url: signs[0], sign_at: nowIso,
+      // เติมช่องขั้นรับทราบด้วยข้อมูลการเซ็น เพื่อให้หน้าที่อ่านช่องเดิมยังทำงานได้
+      ack_at: nowIso, ack_by: String(d.taken_by || '').trim() || null,
+      ack_by_name: taken, ack_note: 'เซ็นรับของตอนส่งมอบ',
     };
     const { data, error } = await sb().from('branch_loans').insert(row).select('id,loan_no').single();
-    if (error) return { ok: false, error: error.message };
-    await logAct('เปิดใบให้ยืมข้ามสาขา', me.emp_id,
+    if (error) {
+      if (/sign_url|sign_at/.test(String(error.message || '')) && /does not exist|schema cache/i.test(String(error.message || '')))
+        return { ok: false, error: 'ยังไม่ได้ติดตั้งช่องลายเซ็น — ต้องรัน supabase/branch_loans_signature.sql ใน Supabase ก่อน' };
+      return { ok: false, error: error.message };
+    }
+    await logAct('เปิดใบให้ยืมข้ามสาขา (เซ็นรับแล้ว)', me.emp_id,
       no + ' · ' + item + ' ' + qty + (row.unit || '') + ' → สาขา ' + to + ' · ผู้มารับ ' + taken, me.name);
     return { ok: true, id: data.id, loan_no: data.loan_no };
   }
@@ -18743,7 +18763,18 @@
     const { data: c } = await sb().from('branch_loans').select('*').eq('id', d.id).maybeSingle();
     if (!c) return { ok: false, error: 'ไม่พบใบนี้' };
     if (String(c.owner_branch) !== me.branch_id) return { ok: false, error: 'ยกเลิกได้เฉพาะสาขาเจ้าของ' };
-    if (c.status !== 'pending_ack') return { ok: false, error: 'ผู้ยืมรับทราบแล้ว ยกเลิกเองไม่ได้ — ให้แจ้งคืนตามปกติ' };
+    // ★ 25 ธ.ค. 69 — ใบใหม่ข้าม pending_ack ไปเป็น borrowed ทันทีตั้งแต่เซ็น
+    //   ถ้าไม่เปิดช่องนี้ไว้ ใบที่เปิดผิดสาขา/ผิดรายการจะแก้ไม่ได้เลย
+    //   เปิดให้ยกเลิกได้เฉพาะตอนที่ยังไม่มีอะไรเกิดขึ้นต่อ และภายใน 60 นาทีแรก
+    //   พ้นจากนั้นถือว่าเป็นเอกสารที่เซ็นรับไปแล้ว ต้องให้สำนักงานจัดการ
+    const LOAN_UNDO_MIN = 60;
+    if (c.status !== 'pending_ack') {
+      const mins = (Date.now() - new Date(c.lent_at || c.created_at || 0).getTime()) / 60000;
+      if (c.status !== 'borrowed' || c.ret_at)
+        return { ok: false, error: 'ใบนี้มีการคืนแล้ว ยกเลิกเองไม่ได้ — ให้สำนักงานตัดจบ' };
+      if (!(mins >= 0 && mins <= LOAN_UNDO_MIN))
+        return { ok: false, error: 'เลย ' + LOAN_UNDO_MIN + ' นาทีหลังส่งมอบแล้ว ยกเลิกเองไม่ได้ — ให้สำนักงานตัดจบ' };
+    }
     const { error } = await sb().from('branch_loans')
       .update({ status: 'cancelled', closed_reason: 'ยกเลิกใบ — ' + reason + ' · โดย ' + me.name }).eq('id', c.id);
     if (error) return { ok: false, error: error.message };
@@ -18780,8 +18811,10 @@
     const tl = [];
     tl.push({ step: 'เปิดใบให้ยืม', at: c.lent_at, by: r.lent_by_name, branch: r.owner_name,
               extra: 'ผู้มารับของ · ' + r.taken_by_name + (r.taken_outsider ? ' (คนนอก)' : ''),
-              photos: r.lend_photos, cctv: r.cctv_lend });
-    if (c.ack_at) tl.push({ step: c.status === 'cancelled' && !c.ret_at ? 'ผู้ยืมแจ้งว่าไม่ได้รับของ' : 'สาขาผู้ยืมรับทราบ',
+              photos: r.lend_photos, cctv: r.cctv_lend, sign: c.sign_url || null });
+    // ★ 25 ธ.ค. 69 — ใบที่เซ็นรับตอนส่งมอบ ไม่ต้องมีขั้น "สาขาผู้ยืมรับทราบ" ซ้ำอีก
+    //   ช่อง ack_* ถูกเติมด้วยข้อมูลการเซ็นแล้ว ถ้าโชว์จะกลายเป็นสองขั้นที่เวลาเดียวกัน
+    if (c.ack_at && !c.sign_url) tl.push({ step: c.status === 'cancelled' && !c.ret_at ? 'ผู้ยืมแจ้งว่าไม่ได้รับของ' : 'สาขาผู้ยืมรับทราบ',
               at: c.ack_at, by: r.ack_by_name, branch: r.borrower_name, extra: r.ack_note, photos: [] });
     if (c.ret_at) tl.push({ step: 'แจ้งคืน ' + r.ret_qty + (r.unit || '') , at: c.ret_at, by: r.ret_by_name, branch: r.borrower_name,
               extra: 'ผู้นำของไปคืน · ' + r.returner_name, photos: r.ret_photos, cctv: r.cctv_ret });
