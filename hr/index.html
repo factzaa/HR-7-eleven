@@ -30792,8 +30792,13 @@ function lnTimeline(x){
     cc ? ('<span style="color:'+(cc.expired?'#b91c1c':'var(--muted)')+'">กล้อง '+esc(cc.branch)+' '+esc(cc.from)+'–'+esc(cc.to)
           +(cc.expired?(' · เลยอายุแล้ว '+cc.age_days+' วัน'):'')+'</span>') : '',
     x.note ? ('หมายเหตุ: '+esc(x.note)) : '',
+    // ★ 25 ธ.ค. 69 — ลายเซ็นคนที่มารับของ เซ็นตอนส่งมอบบนเครื่องสาขาเจ้าของ
+    x.sign_url ? ('ลายเซ็นผู้รับ<br><img src="'+esc(x.sign_url)+'" alt="ลายเซ็น '+esc(x.taken_by_name||'')+'" '
+      +'style="max-width:190px;margin-top:3px;border:1px solid var(--line);border-radius:8px;background:#fff">') : '',
   ]}));
-  steps.push(lnStep({ title:'สาขาที่ยืมรับทราบ', at:x.ack_at, color:'#1d4ed8', lines:[
+  // ใบที่เซ็นรับตอนส่งมอบแล้ว ไม่ต้องมีขั้น "สาขาที่ยืมรับทราบ" อีก — จบที่ลายเซ็น
+  // ใบเก่าที่เปิดก่อนเปลี่ยนระบบ ยังมีขั้นนี้ตามเดิม
+  if(!x.sign_url) steps.push(lnStep({ title:'สาขาที่ยืมรับทราบ', at:x.ack_at, color:'#1d4ed8', lines:[
     x.ack_by_name ? ('โดย '+esc(x.ack_by_name)) : '',
     x.ack_note ? ('หมายเหตุ: '+esc(x.ack_note)) : '',
   ]}));
