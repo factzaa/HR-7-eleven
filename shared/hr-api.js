@@ -7811,8 +7811,14 @@
       const steps = (sR.data || []).slice().sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));
       const debts = (dR.data || []).slice().sort((a, b) => String(a.kind).localeCompare(String(b.kind)));
       const docs  = (kR.data || []).slice().sort((a, b) => String(a.issued_at || '').localeCompare(String(b.issued_at || '')));
+      // ★ 27 ธ.ค. 69 — ส่งรายการ "รอบที่ยังไม่ได้จ่าย" มาด้วย เพื่อให้หน้าจอเลือกได้ว่าจะหักรอบไหน
+      let cycles = [];
+      if (me.role === 'hr' && c.last_work_date) {
+        const _cs = c.final_cycle ? c.final_cycle.split('..')[0] : _exitCycleOf(c.last_work_date).start;
+        try { cycles = await _exitUnpaidCycles(c.emp_id, _cs, 2); } catch (_e) { }
+      }
       return {
-        ok: true, role: me.role, actor: me.name,
+        ok: true, role: me.role, actor: me.name, cycles,
         can: { log: me.role === 'hr', mgr_ack: true, note: true, withdraw: me.role === 'hr', close: me.role === 'hr',
                // ---- เฟส 4 ----
                recall: me.role === 'hr' && c.kind === 'abandon', severance: me.role === 'hr' && c.kind !== 'resign' },
@@ -7966,6 +7972,57 @@
     } catch (_e) { return { base: null, src: 'อ่านรอบเงินเดือนไม่ได้' }; }
   }
 
+  // ------------------------------------------------------------
+  // ★ 27 ธ.ค. 69 — คนที่ออกหลังวันที่ 20 มี "เงินค้างจ่าย 2 รอบ" เสมอ
+  // ------------------------------------------------------------
+  //   เคสจริง EX-2569-002: ออก 27 ธ.ค. · เบิก 2,000 เมื่อ 10 ธ.ค.
+  //   ของเดิมมองรอบสุดท้ายจากวันทำงานวันสุดท้ายอย่างเดียว = 21 ธ.ค.–20 ม.ค.
+  //   ซึ่งมีงานแค่ 7 วัน (1,745 บาท) → ขึ้นว่าหักไม่พอ ขาด 255
+  //   แต่รอบ 21 พ.ย.–20 ธ.ค. ปิดแล้วยังไม่ถึงวันจ่าย (1 ม.ค.) เงินเต็มเดือนยังอยู่ครบ
+  //   และใบเบิกใบนั้นก็เป็นของรอบนั้นด้วย — หักตรงนั้นได้สบาย
+  //   → ฐานหักต้องเป็น "ทุกรอบที่ยังไม่จ่าย" ไม่ใช่รอบเดียว
+  //   finalized = จ่ายแล้ว · draft/ไม่มีรอบ = ยังไม่จ่าย
+  const _PAID_ST = ['finalized', 'paid', 'closed'];
+  //   ไล่รอบ 21–20 ถอยหลังจากรอบสุดท้าย maxBack รอบ แล้วคัดเฉพาะที่ยังไม่จ่าย
+  function _exitCycleBack(cycStart, n) {
+    const t = new Date(String(cycStart) + 'T00:00:00');
+    const st = new Date(t.getFullYear(), t.getMonth() - n, 21);
+    const en = new Date(st.getFullYear(), st.getMonth() + 1, 20);
+    return { start: iso(st), end: iso(en) };
+  }
+  //   คืนรายการรอบที่ยังไม่จ่าย เรียงจากเก่าไปใหม่ พร้อมยอดเงินของแต่ละรอบ
+  //   ★ ย้อนได้อย่างมาก 2 รอบ (รอบสุดท้าย + รอบก่อนหน้า) — นั่นคือสถานการณ์จริงที่เป็นไปได้
+  //     ถ้าย้อนมากกว่านี้ รอบเก่าที่ยังไม่เคยสร้างแถวใน payroll_runs จะถูกนับว่า "ยังไม่จ่าย"
+  //     ทั้งที่จ่ายไปนานแล้ว แล้วฐานหักจะพองเกินจริง — เคยหลุดตอนเขียนครั้งแรก เทสต์จับได้
+  //   ★ และตัดทุกรอบที่ <= รอบล่าสุดที่ปิดงวดแล้ว ไม่ว่าจะมีแถวรอบหรือไม่
+  async function _exitUnpaidCycles(empId, finalStart, maxBack) {
+    const out = [];
+    const back = Math.max(1, Math.min(Number(maxBack) || 2, 2));
+    let startDate = null;
+    try { const { data: e } = await sb().from('employees').select('start_date').eq('emp_id', String(empId)).maybeSingle(); startDate = e && e.start_date; } catch (_e) { }
+    // รอบล่าสุดที่ปิดงวด/จ่ายแล้ว — อะไรที่เก่ากว่าหรือเท่ากับนี้ ถือว่าจ่ายไปแล้วทั้งหมด
+    let paidUpTo = null;
+    try {
+      const { data: runs } = await sb().from('payroll_runs').select('period_start,status');
+      (runs || []).forEach(r => {
+        if (!_PAID_ST.includes(String(r.status || ''))) return;
+        if (!paidUpTo || String(r.period_start) > paidUpTo) paidUpTo = String(r.period_start);
+      });
+    } catch (_e) { }
+    for (let i = back - 1; i >= 0; i--) {
+      const c = _exitCycleBack(finalStart, i);
+      if (startDate && c.end < startDate) continue;         // ไม่ย้อนไปก่อนวันเริ่มงาน
+      if (paidUpTo && c.start <= paidUpTo) continue;        // จ่ายไปแล้ว ไม่มีเงินให้หัก
+      let st = null;
+      try { const { data: run } = await sb().from('payroll_runs').select('status').eq('period_start', c.start).maybeSingle(); st = run ? String(run.status || 'draft') : null; } catch (_e) { }
+      if (st && _PAID_ST.includes(st)) continue;
+      const pb = await _exitPayBase(empId, c.start);
+      out.push({ start: c.start, end: c.end, run_status: st || 'ยังไม่สร้างรอบ',
+                 pay_date: await _exitPayDate(c.end), base: pb.base, base_src: pb.src });
+    }
+    return out;
+  }
+
   // คิดว่าหักได้เท่าไร ขาดเท่าไร แล้วบันทึกลง exit_debts
   async function hrExitOwedCheck(d, auth) {
     d = d || {};
@@ -7978,12 +8035,39 @@
       if (['cancelled', 'withdrawn'].includes(c.status)) return { ok: false, error: 'เคสนี้ยกเลิก/ถอนไปแล้ว' };
       if (!c.last_work_date) return { ok: false, error: 'ใบนี้ยังไม่มีวันทำงานวันสุดท้าย' };
 
-      const cyc = c.final_cycle ? { start: c.final_cycle.split('..')[0] } : _exitCycleOf(c.last_work_date);
-      const auto = await _exitPayBase(c.emp_id, cyc.start);
+      const cyc = c.final_cycle ? { start: c.final_cycle.split('..')[0], end: c.final_cycle.split('..')[1] } : _exitCycleOf(c.last_work_date);
+
+      // ★ 27 ธ.ค. 69 — ฐานหัก = ทุกรอบที่ยังไม่จ่าย ไม่ใช่รอบสุดท้ายรอบเดียว
+      //   d.cycles = อาเรย์ period_start ที่ HR เลือกเอง (ว่าง = เอาทุกรอบที่ยังไม่จ่าย)
+      //   d.bases  = { period_start: ยอดที่กรอกเอง } ใช้ทับยอดอัตโนมัติรายรอบ
+      const unpaid = await _exitUnpaidCycles(c.emp_id, cyc.start, 2);
+      const pick = Array.isArray(d.cycles) && d.cycles.length ? d.cycles.map(String) : null;
+      const bases = (d.bases && typeof d.bases === 'object') ? d.bases : {};
+      const used = unpaid.filter(u => !pick || pick.includes(u.start)).map(u => {
+        const mb = (bases[u.start] != null && bases[u.start] !== '') ? Number(bases[u.start]) : null;
+        const amt = (mb != null && isFinite(mb) && mb >= 0) ? mb : u.base;
+        return Object.assign({}, u, { use: amt, manual: (mb != null && isFinite(mb) && mb >= 0) });
+      });
+
+      // d.base (ช่องเดิม) = ยอดรวมที่กรอกเองก้อนเดียว ยังใช้ได้เหมือนเดิม ไม่ทำของเก่าพัง
       const manual = (d.base != null && d.base !== '') ? Number(d.base) : null;
-      const base = (manual != null && isFinite(manual) && manual >= 0) ? manual : auto.base;
-      if (base == null) return { ok: false, need_base: true, base_src: auto.src,
-        error: 'ยังไม่รู้ยอดเงินงวดสุดท้าย — ' + auto.src + ' · กรอกยอดเองได้' };
+      let base, baseSrc;
+      if (manual != null && isFinite(manual) && manual >= 0) {
+        base = manual; baseSrc = 'กรอกเอง';
+      } else {
+        const known = used.filter(u => u.use != null);
+        if (!known.length) {
+          return { ok: false, need_base: true, cycles: unpaid,
+            base_src: (unpaid[0] && unpaid[0].base_src) || 'ยังไม่มีรอบเงินเดือน',
+            error: 'ยังไม่รู้ยอดเงินที่ยังไม่ได้จ่าย — กรอกยอดเองได้ (มี ' + unpaid.length + ' รอบที่ยังไม่จ่าย)' };
+        }
+        base = Math.round(known.reduce((t, u) => t + Number(u.use || 0), 0) * 100) / 100;
+        baseSrc = known.length > 1
+          ? ('รวม ' + known.length + ' รอบที่ยังไม่จ่าย (' + known.map(u => u.start).join(' + ') + ')')
+          : ('จากรอบ ' + known[0].start);
+      }
+      // วันจ่ายงวดสุดท้าย = วันจ่ายของรอบท้ายสุดที่ยังมีเงินค้าง
+      const lastUsed = used.filter(u => u.use != null).slice(-1)[0] || null;
 
       const { data: rows } = _exitThrow(await sb().from('exit_debts').select('*').eq('case_id', c.id));
       // ★ เรียงเองเสมอ — ไม่พึ่ง order ของฐานข้อมูล ลำดับมีผลกับการจัดสรรเงิน
@@ -7999,22 +8083,27 @@
         await sb().from('exit_debts').update({ deducted: Math.round(take * 100) / 100, shortfall: sh }).eq('id', r.id);
       }
       owed = Math.round(owed * 100) / 100; short = Math.round(short * 100) / 100;
-      await sb().from('exit_cases').update({
+      const _patch = {
         owed_total: owed, owed_short: short,
         status: (c.status === 'hr_logged') ? 'clearing' : c.status,
         updated_at: new Date().toISOString(),
-      }).eq('id', c.id);
+      };
+      // ★ วันจ่ายในเอกสารพ้นสภาพต้องตามรอบที่หักจริง ไม่งั้นใบพ้นสภาพบอกวันผิด
+      if (lastUsed && lastUsed.pay_date) _patch.final_pay_date = lastUsed.pay_date;
+      await sb().from('exit_cases').update(_patch).eq('id', c.id);
 
       const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
       await sb().from('exit_steps').insert({
         case_id: c.id, seq: (count || 0) + 1, stage: 'clear', actor: me.name, actor_role: 'hr',
-        note: 'ตรวจยอดหักกับงวดสุดท้าย · เงินงวดสุดท้ายก่อนหัก ' + base.toLocaleString()
-            + (manual != null ? ' (กรอกเอง)' : ' (' + auto.src + ')')
+        note: 'ตรวจยอดหักกับเงินที่ยังไม่ได้จ่าย · ยอดก่อนหัก ' + base.toLocaleString()
+            + ' (' + baseSrc + ')'
             + ' · ตั้งหักไว้ ' + owed.toLocaleString() + ' · หักได้ ' + (owed - short).toLocaleString()
-            + (short > 0 ? (' · ขาด ' + short.toLocaleString()) : ' · ครบ'),
+            + (short > 0 ? (' · ขาด ' + short.toLocaleString()) : ' · ครบ')
+            + (lastUsed ? (' · จ่ายงวดสุดท้าย ' + lastUsed.pay_date) : ''),
       });
       await logAct('ตรวจยอดหักงวดสุดท้าย ' + c.case_no, c.emp_id, 'ขาด ' + short, me.name);
-      return { ok: true, base, base_src: manual != null ? 'กรอกเอง' : auto.src,
+      return { ok: true, base, base_src: baseSrc, cycles: unpaid, cycles_used: used.map(u => u.start),
+               final_pay_date: lastUsed ? lastUsed.pay_date : (c.final_pay_date || null),
                owed_total: owed, deducted: Math.round((owed - short) * 100) / 100, shortfall: short,
                covered: short <= 0 };
     } catch (e) { if (_exitMissing(e)) return EXIT_NOT_INSTALLED; throw e; }
