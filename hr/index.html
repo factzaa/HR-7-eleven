@@ -8848,7 +8848,6 @@ async function openExitCase(id){
     +rows.map(x=>'<tr><td style="color:var(--muted);padding:4px 8px 4px 0">'+esc(x[0])+'</td><td style="font-weight:700;text-align:right">'+esc(x[1])+'</td></tr>').join("")
     +'</table>'
     +exRecallBlock(c, can)
-    +exSevBlock(c, can)
     +exOwedBlock(c, r.debts||[], can)
     +exDocsBlock(c, r.docs||[], r.steps||[], can)
     +exSsoBlock(c, can)
@@ -8897,17 +8896,13 @@ function renderExSources(){
       : (S.can_open?('<button class="minibtn" style="background:#b91c1c;color:#fff;border-color:#b91c1c" onclick="exOpen4(\'abandon\',\''+x.emp_id+'\')">ตั้งเรื่องเรียกกลับ</button>'):'—'))
     +'</div></div>').join('');
 
+  // ★ 27 ธ.ค. 69 — เอาเรื่องค่าชดเชย/ครบ 120 วัน ออกจากการ์ดหน้าพ้นสภาพทุกใบตามที่สั่ง
+  //   ข้อมูลยังคำนวณและเก็บอยู่ในฐานข้อมูลเหมือนเดิม แค่ไม่แสดงผล
   if(pb.length) $('ex_prob').innerHTML = pb.map(x=>{
-    const due=x.severance_due;
     return '<div class="shift-row"><div style="flex:1;min-width:0">'
-    +'<div style="font-weight:700">'+esc(x.name||x.emp_id)+(x.nickname?' ('+esc(x.nickname)+')':'')
-      +(due?' <span class="pill" style="background:#fee2e2;color:#b91c1c;font-weight:700">ครบ 120 วันแล้ว</span>':'')+'</div>'
+    +'<div style="font-weight:700">'+esc(x.name||x.emp_id)+(x.nickname?' ('+esc(x.nickname)+')':'')+'</div>'
     +'<div style="font-size:12.5px;color:var(--muted)">'+esc(x.emp_id)+' · เริ่มงาน '+exBD(x.hire_date)
-      +' · <b>ครบ 120 วัน '+exBD(x.severance_date)+'</b>'
       +(x.last_day?(' · วันทำงานวันสุดท้ายตามผลตัดสิน '+exBD(x.last_day)):' · ยังไม่ระบุวันทำงานวันสุดท้าย')+'</div>'
-    +'<div style="font-size:12.5px;color:'+(due?'#b91c1c':'var(--muted)')+'">'
-      +(due?('ประมาณการค่าชดเชย '+x.severance_days+' วันของค่าจ้าง — '+esc(x.severance_tier))
-           :esc(x.severance_tier||''))+'</div>'
     +(x.reason?('<div style="font-size:12.5px;color:var(--muted)">เหตุผล: '+esc(x.reason)+'</div>'):'')
     +'</div><div style="text-align:right">'
     +(x.live_case
@@ -8918,13 +8913,11 @@ function renderExSources(){
   if(ds.length) $('ex_dis').innerHTML = ds.map(x=>
     '<div class="shift-row"><div style="flex:1;min-width:0">'
     +'<div style="font-weight:700">'+esc(x.name||x.emp_id)+(x.nickname?' ('+esc(x.nickname)+')':'')
-      +(x.severance_due?' <span class="pill" style="background:#fee2e2;color:#b91c1c;font-weight:700">เข้าเกณฑ์ค่าชดเชย</span>':'')+'</div>'
+      +'</div>'
     +'<div style="font-size:12.5px;color:var(--muted)">'+esc(x.emp_id)+' · '+esc(x.branch_name||x.branch_id||'')
       +' · เคสพิจารณา '+esc(x.term_case_no||'')+' ปิดเมื่อ '+exBD(String(x.closed_at||'').slice(0,10))+'</div>'
     +'<div style="font-size:12.5px;color:var(--muted)">อายุงาน '+(x.service_years!=null?(x.service_years+' ปี'):'—')
-      +' · เริ่มงาน '+exBD(x.hire_date)+' · ครบ 120 วัน '+exBD(x.severance_date)+'</div>'
-    +'<div style="font-size:12.5px;color:'+(x.severance_due?'#b91c1c':'var(--muted)')+'">'
-      +(x.severance_due?('ประมาณการค่าชดเชย '+x.severance_days+' วันของค่าจ้าง — '+esc(x.severance_tier)):esc(x.severance_tier||''))+'</div>'
+      +' · เริ่มงาน '+exBD(x.hire_date)+'</div>'
     +(x.decision_note?('<div style="font-size:12.5px;color:var(--muted)">มติ: '+esc(x.decision_note)+'</div>'):'')
     +'</div><div style="text-align:right">'
     +(x.live_case
@@ -8950,7 +8943,7 @@ async function exOpen4(kind, empId){
     const dflt = kind==='probation_fail' ? (x.last_day||'') : '';
     const ld=prompt('เปิดใบพ้นสภาพ — '+(x.name||empId)
       +'\n\nวันทำงานวันสุดท้าย (YYYY-MM-DD)'
-      +'\nครบ 120 วันวันที่ '+(x.severance_date||'—')+' — ถ้าวันสุดท้ายอยู่หลังวันนี้ เข้าเกณฑ์ต้องจ่ายค่าชดเชย', dflt);
+, dflt);
     if(ld===null) return;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(ld).trim())){ toast('err','รูปแบบวันที่ต้องเป็น YYYY-MM-DD'); return; }
     const nd=prompt('วันที่แจ้ง / วันที่ออกหนังสือบอกกล่าว (YYYY-MM-DD)',
@@ -8968,8 +8961,7 @@ async function exOpen4(kind, empId){
   const r=await post({ action:'hr_exit_open', ...authBody(), data });
   if(!r.ok){ toast('err', r.error||'เปิดใบไม่สำเร็จ'); return; }
   toast('ok','เปิดใบพ้นสภาพแล้ว ('+r.case_no+')');
-  if((r.warn||[]).length) alert('ข้อควรระวังของใบนี้\n\n· '+r.warn.join('\n· ')
-    +'\n\nตัวเลขค่าชดเชยเป็นประมาณการ ต้องให้ทนายยืนยันก่อนจ่ายจริง');
+  if((r.warn||[]).length) alert('ข้อควรระวังของใบนี้\n\n· '+r.warn.join('\n· '));
   loadExit();
   if(r.id) setTimeout(()=>openExitCase(r.id), 80);
 }
@@ -9038,44 +9030,9 @@ async function exRecallRes(caseId, result){
   closeModal(); loadExit();
 }
 
-// ---- สาย B/D: ประมาณการค่าชดเชย + ธง ม.119 ----
-function exSevBlock(c, can){
-  if(c.kind==='resign') return '';
-  // ★ สาย C ตอนรอผลหนังสือเรียกกลับ ยังไม่มีวันพ้นสภาพ — โชว์ตัวเลขค่าชดเชยตอนนี้จะอ่านเหมือนถูกเลิกจ้างแล้ว
-  if(!c.last_work_date) return '';
-  const calc=c.severance_calc||{};
-  const set=Number(c.severance_days||0);
-  const y=c.s119==='yes';
-  return '<div style="margin-top:14px;padding:10px 12px;border-radius:10px;border:1.5px solid #ddd6fe;background:#f5f3ff;color:#4c1d95">'
-    +'<div style="font-weight:700;font-size:13px">ค่าชดเชยตาม ม.118 — ประมาณการ</div>'
-    +'<div style="font-size:12.5px;margin-top:4px">เริ่มงาน '+exBD(c.hire_date)
-      +' · <b>ครบ 120 วัน '+exBD(c.severance_date)+'</b>'
-      +(calc.service_days!=null?(' · อายุงาน '+calc.service_days+' วัน'+(calc.service_years?(' ('+calc.service_years+' ปี)'):'')):'')+'</div>'
-    +'<div style="font-size:12.5px;margin-top:2px">ขั้นที่คำนวณได้ตอนนี้: <b>'+esc(calc.tier||'—')+'</b>'
-      +(calc.days>0?(' → '+calc.days+' วันของค่าจ้าง'):' → ไม่เข้าเกณฑ์')+'</div>'
-    +'<div style="font-size:12.5px;margin-top:2px">ที่บันทึกไว้ในใบ: <b>'+(y?'เข้าข่ายข้อยกเว้น ม.119 — ไม่จ่าย':(set>0?(set+' วันของค่าจ้าง'):'ยังไม่ได้บันทึก'))+'</b>'
-      +(c.severance_note?('<br><span style="opacity:.85">'+esc(c.severance_note)+'</span>'):'')+'</div>'
-    +(can.severance?('<button class="minibtn" style="margin-top:8px" onclick="exSev(\''+c.id+'\')">บันทึก/แก้ไขประมาณการ</button>'):'')
-    +'<div style="font-size:11px;margin-top:6px;opacity:.8">ตัวเลขนี้ไม่ไปโผล่ในสลิปหรือรอบเงินเดือน — ใช้ประกอบการตัดสินใจเท่านั้น และต้องให้ทนายยืนยันก่อนจ่ายจริง</div></div>';
-}
-async function exSev(caseId){
-  const a=prompt('กรณีนี้เข้าข่ายข้อยกเว้นการจ่ายค่าชดเชยตาม ม.119 หรือไม่\n\n'
-    +'1) ไม่เข้าข่าย — ต้องจ่ายค่าชดเชยตามขั้น\n'
-    +'2) เข้าข่าย — ไม่ต้องจ่าย (ต้องระบุเหตุและหลักฐาน)\n'
-    +'3) ยังไม่สรุป\n\nพิมพ์เลข 1-3','1');
-  if(a===null) return;
-  const v={ '1':'no', '2':'yes', '3':'' }[String(a).trim()];
-  if(v===undefined){ toast('err','เลือกไม่ถูกต้อง'); return; }
-  const n=prompt(v==='yes'
-    ? 'ระบุเหตุและหลักฐานที่ถือว่าเข้าข่ายข้อยกเว้น (บังคับ)\n★ ภาระพิสูจน์อยู่ที่นายจ้าง — ถ้าพิสูจน์ไม่ได้ต้องจ่ายย้อนหลังพร้อมดอกเบี้ย'
-    : 'หมายเหตุประกอบ (ไม่บังคับ)');
-  if(n===null) return;
-  if(v==='yes' && !String(n).trim()){ toast('err','ต้องระบุเหตุและหลักฐาน'); return; }
-  const r=await post({ action:'hr_exit_severance', ...authBody(), data:{ case_id:caseId, s119:v, note:String(n||'').trim() } });
-  if(!r.ok){ toast('err', r.error||'บันทึกไม่สำเร็จ'); return; }
-  toast('ok','บันทึกแล้ว — ประมาณการ '+r.severance_days+' วันของค่าจ้าง');
-  closeModal(); openExitCase(caseId);
-}
+// ★ 27 ธ.ค. 69 — ถอดกล่องประมาณการค่าชดเชยและปุ่มบันทึก ม.119 ออกจากหน้าเคสตามที่สั่ง
+//   ฝั่ง API ยังมี hr_exit_severance อยู่ ถ้าวันหลังอยากเปิดกลับมาก็ต่อกลับได้
+
 const EX_FIXL={ pending:'ยังไม่ตกลง', cash:'จ่ายสดก่อนออก', transfer:'โอนภายในวันที่ตกลง',
                 promissory:'ทำหนังสือรับสภาพหนี้ผ่อนต่อ', waived:'ยกเว้นให้' };
 // ★ 22 ธ.ค. 69 (เฟส 2) — ส่วน "ยอดที่ตั้งหักไว้ กับเงินงวดสุดท้าย"
