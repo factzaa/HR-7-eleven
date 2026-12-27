@@ -8623,14 +8623,25 @@
         const last = String(d.last_work_date || '').slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(last)) return { ok: false, error: 'ต้องระบุวันทำงานวันสุดท้าย' };
         const nd = String(d.notice_date || today).slice(0, 10);
-        if (last < nd) return { ok: false, error: 'วันทำงานวันสุดท้ายต้องไม่อยู่ก่อนวันที่แจ้ง' };
+        // ★ 27 ธ.ค. 69 — สายเลิกจ้างใส่วันทำงานวันสุดท้ายย้อนหลังได้
+        // ------------------------------------------------------------
+        //   เคสจริง: คนขาดงานหายไป ทำงานวันสุดท้าย 22 ธ.ค. แล้วไม่มาอีกเลย
+        //   กว่าจะเปิดใบเลิกจ้างก็ 27 ธ.ค. — วันสุดท้ายอยู่ในอดีตโดยธรรมชาติ ไม่มีทางเลี่ยง
+        //   ของเดิมบล็อกไว้หมด ทางออกเดียวคือกรอกวันแจ้งย้อนหลังให้ตรงกัน = บันทึกเท็จในเอกสาร
+        //   สายทดลองงานไม่ผ่านยังบังคับเหมือนเดิม เพราะกฎหมายบังคับให้บอกกล่าวล่วงหน้า
+        const backdated = last < nd;
+        if (backdated && kind !== 'dismiss')
+          return { ok: false, error: 'วันทำงานวันสุดท้ายต้องไม่อยู่ก่อนวันที่แจ้ง' };
         const sev = _exitSeverance(hire, last);
         row.status = 'notice_sent';
         row.notice_date = nd;
         row.last_work_date = last;
         row.effective_date = last;
-        row.notice_days_given = _exitDiffD(nd, last);
-        row.notice_short = (row.notice_days_given || 0) < row.notice_days_req;
+        //   ย้อนหลัง = เลิกจ้างมีผลไปแล้ว ไม่ใช่การบอกกล่าวล่วงหน้า จึงไม่คิดจำนวนวันบอกกล่าว
+        //   และไม่ตีธง notice_short (เจ้าของร้านสั่งว่าไม่ต้องเตือนค่าสินจ้างแทนในเคสแบบนี้)
+        row.notice_days_given = backdated ? null : _exitDiffD(nd, last);
+        row.notice_short = backdated ? false : ((row.notice_days_given || 0) < row.notice_days_req);
+        if (backdated) row.unlock_note += ' · เลิกจ้างมีผลย้อนไปวันทำงานวันสุดท้าย ' + last;
         row.severance_days = sev.days;
         row.severance_note = sev.tier + ' (ประมาณการ — ต้องให้ทนายยืนยันก่อนจ่ายจริง)';
         if (kind === 'probation_fail' && d.probation_id) row.probation_id = String(d.probation_id);
