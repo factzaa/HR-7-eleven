@@ -7,6 +7,21 @@
 <title>สมัครงาน · 7-Eleven</title>
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Anuphan:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
+/* ★ 27 ธ.ค. 69 (รอบ 2) — ช่องกรอกก็เป็นแบบเดียวกับปุ่ม
+   หลายหน้าเขียน CSS เจาะจงแค่ input[type=text] กับ date/number ชนิดที่เหลือ
+   (password tel email search time month และช่องที่สร้างด้วย JS) จึงตกไปใช้หน้าตา
+   มาตรฐานของเบราว์เซอร์ — เช่นช่อง PIN หน้ายืม/คืน ขึ้นเป็นกล่องเหลี่ยมแคบ ๆ
+   ใส่ไว้ที่ความจำเพาะต่ำสุด กฎเดิมของแต่ละหน้ายังทับได้ทั้งหมด */
+input[type=text],input[type=password],input[type=tel],input[type=email],
+input[type=search],input[type=number],input[type=date],input[type=time],
+input[type=month],input[type=url],input[type=datetime-local],input:not([type]),
+select,textarea{
+  font:inherit; font-size:16px; color:var(--txt,#1f2937);
+  background:var(--card,#fff); border:1.5px solid var(--line2,#d6d9e0);
+  border-radius:10px; padding:10px 12px; box-sizing:border-box; }
+textarea{ line-height:1.6; }
+input:disabled,select:disabled,textarea:disabled{ opacity:.6; }
+
   :root{--green:#00703c;--green-d:#00582f;--orange:#f5821f;--red:#e11f26;--bg:#eef1ec;--line:#dbe2dc;--line2:#c7d0c9;--muted:#6b756d;--txt:#1b2a20;}
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
   body{font-family:'Kanit','Anuphan',sans-serif;background:var(--bg);color:var(--txt);min-height:100dvh;}
