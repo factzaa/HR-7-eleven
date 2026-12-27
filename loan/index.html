@@ -20,6 +20,21 @@ button:hover{ background:var(--bg2,#eef0f3); }
 button:active{ transform:scale(.97); }
 button:disabled{ opacity:.5; cursor:default; transform:none; }
 button:focus-visible{ outline:2px solid var(--green,#1b7a42); outline-offset:2px; }
+/* ★ 27 ธ.ค. 69 (รอบ 2) — ช่องกรอกก็เป็นแบบเดียวกับปุ่ม
+   หลายหน้าเขียน CSS เจาะจงแค่ input[type=text] กับ date/number ชนิดที่เหลือ
+   (password tel email search time month และช่องที่สร้างด้วย JS) จึงตกไปใช้หน้าตา
+   มาตรฐานของเบราว์เซอร์ — เช่นช่อง PIN หน้ายืม/คืน ขึ้นเป็นกล่องเหลี่ยมแคบ ๆ
+   ใส่ไว้ที่ความจำเพาะต่ำสุด กฎเดิมของแต่ละหน้ายังทับได้ทั้งหมด */
+input[type=text],input[type=password],input[type=tel],input[type=email],
+input[type=search],input[type=number],input[type=date],input[type=time],
+input[type=month],input[type=url],input[type=datetime-local],input:not([type]),
+select,textarea{
+  font:inherit; font-size:16px; color:var(--txt,#1f2937);
+  background:var(--card,#fff); border:1.5px solid var(--line2,#d6d9e0);
+  border-radius:10px; padding:10px 12px; box-sizing:border-box; }
+textarea{ line-height:1.6; }
+input:disabled,select:disabled,textarea:disabled{ opacity:.6; }
+
 
   :root{--green:#00703c;--green-d:#00582f;--green-soft:#e7f3ec;--orange:#f5821f;--red:#e11f26;
         --bg:#eef1ec;--line:#dbe2dc;--line2:#c6d0c8;--muted:#6b756d;--txt:#1b2a21;
@@ -35,7 +50,7 @@ button:focus-visible{ outline:2px solid var(--green,#1b7a42); outline-offset:2px
   .home{color:#fff;text-decoration:none;font-size:12.5px;background:rgba(255,255,255,.17);padding:6px 11px;border-radius:9px}
   .body{padding:15px;flex:1}
   label{display:block;font-size:12.5px;color:var(--muted);margin:0 0 5px 2px;font-weight:500}
-  input[type=text],input[type=number],input[type=date],textarea,select{width:100%;font:inherit;font-size:16px;
+  input[type=text],input[type=password],input[type=tel],input[type=email],input[type=search],input[type=time],input[type=month],input[type=url],input[type=number],input[type=date],textarea,select{width:100%;font:inherit;font-size:16px;
     border:1.5px solid var(--line);border-radius:11px;padding:11px 12px;background:#fff;color:var(--txt)}
   input:focus,textarea:focus,select:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
   textarea{resize:vertical;min-height:46px}
