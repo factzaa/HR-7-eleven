@@ -8943,6 +8943,8 @@ async function exOpen4(kind, empId){
     const dflt = kind==='probation_fail' ? (x.last_day||'') : '';
     const ld=prompt('เปิดใบพ้นสภาพ — '+(x.name||empId)
       +'\n\nวันทำงานวันสุดท้าย (YYYY-MM-DD)'
+      // ★ 27 ธ.ค. 69 — สายเลิกจ้างใส่วันที่ผ่านมาแล้วได้ (คนขาดงานหายไป วันสุดท้ายอยู่ในอดีตเสมอ)
+      +(kind==='dismiss' ? '\nใส่วันที่ผ่านมาแล้วได้ ถ้าพนักงานหายไปก่อนออกหนังสือ' : '')
 , dflt);
     if(ld===null) return;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(ld).trim())){ toast('err','รูปแบบวันที่ต้องเป็น YYYY-MM-DD'); return; }
