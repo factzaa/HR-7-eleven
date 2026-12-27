@@ -7,6 +7,20 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+/* ★ 27 ธ.ค. 69 — ฐานหน้าตาของปุ่มทั้งเว็บ
+   ปัญหาที่เจอ: ปุ่มจำนวนมากเขียนเป็น <button> เปล่า ๆ หรือใส่คลาสที่ไม่เคยมี CSS
+   (เช่น .minibtn .mkt .rd-sub .an_edit .shiftBtn .rmr ฯลฯ) เบราว์เซอร์จึงวาดเป็นปุ่ม
+   สี่เหลี่ยมมาตรฐานของระบบปฏิบัติการ ดูไม่เข้ากับหน้าอื่น
+   แก้ที่ tag button ตัวเดียว ความจำเพาะต่ำสุด — คลาสเดิมทุกตัวและ style ในแท็กยังทับได้เหมือนเดิม */
+button{ font:inherit; font-weight:600; color:var(--txt,#1f2937);
+  background:var(--card,#fff); border:1.5px solid var(--line2,#d6d9e0); border-radius:10px;
+  padding:7px 13px; line-height:1.35; cursor:pointer; vertical-align:middle;
+  transition:background .15s, border-color .15s, transform .08s; }
+button:hover{ background:var(--bg2,#eef0f3); }
+button:active{ transform:scale(.97); }
+button:disabled{ opacity:.5; cursor:default; transform:none; }
+button:focus-visible{ outline:2px solid var(--green,#1b7a42); outline-offset:2px; }
+
   :root{ --green:#2b3242; --green-d:#1e2430; --accent:#1e2430; --ok:#16a34a; --ok-d:#15803d; --line:#e7e9ee; --line2:#d6d9e0; --muted:#6b7280; --bg:#f6f7f9; --bg2:#eef0f3; --card:#ffffff; }
   *{box-sizing:border-box}
   body{margin:0;font-family:'Kanit','Anuphan',system-ui,sans-serif;background:var(--bg);color:var(--txt);font-size:15px}
