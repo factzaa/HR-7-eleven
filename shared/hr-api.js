@@ -8278,11 +8278,8 @@
            + ' และกำหนดให้วันที่ ' + _exitTHd(c.last_work_date) + ' เป็นวันทำงานวันสุดท้าย');
       L.push('เหตุผลในการเลิกจ้าง: ' + (c.reason_text || '-'));
       L.push('ระยะเวลาบอกกล่าวล่วงหน้า ' + (c.notice_days_given != null ? c.notice_days_given : '-') + ' วัน');
-      if (c.severance_date) L.push('วันครบ 120 วันนับจากวันเริ่มงาน: ' + _exitTHd(c.severance_date));
-      if (Number(c.severance_days || 0) > 0) {
-        L.push('ค่าชดเชยตามกฎหมาย (ประมาณการ): ' + c.severance_days + ' วันของค่าจ้าง'
-             + (c.severance_note ? (' — ' + c.severance_note) : ''));
-      }
+      // ★ 27 ธ.ค. 69 — เอาเรื่องค่าชดเชยออกจากหนังสือตามที่เจ้าของร้านสั่ง
+      //   คอลัมน์ severance_* ยังเก็บไว้ในฐานข้อมูลเหมือนเดิม แค่ไม่พิมพ์ลงเอกสาร
       L.push('เงินงวดสุดท้ายจ่ายตามรอบปกติ'
            + (c.final_pay_date ? (' ในวันที่ ' + _exitTHd(c.final_pay_date)) : ''));
       if (String(opt.note || '').trim()) L.push(String(opt.note).trim());
@@ -8322,14 +8319,7 @@
            + _exitTHd(c.effective_date || c.last_work_date) + ' เป็นต้นไป'
            + ' และกำหนดให้วันที่ ' + _exitTHd(c.last_work_date) + ' เป็นวันทำงานวันสุดท้าย');
       L.push('เหตุผลในการเลิกจ้าง (ระบุ ณ วันที่เลิกจ้าง): ' + (c.reason_text || '-'));
-      if (c.severance_date) L.push('วันครบ 120 วันนับจากวันเริ่มงาน: ' + _exitTHd(c.severance_date));
-      if (c.s119 === 'yes') {
-        L.push('ร้านถือว่ากรณีนี้เข้าข่ายข้อยกเว้นการจ่ายค่าชดเชยตามกฎหมาย'
-             + (c.severance_note ? (' — ' + c.severance_note) : ''));
-      } else if (Number(c.severance_days || 0) > 0) {
-        L.push('ค่าชดเชยตามกฎหมาย (ประมาณการ): ' + c.severance_days + ' วันของค่าจ้าง'
-             + (c.severance_note ? (' — ' + c.severance_note) : ''));
-      }
+      // ★ 27 ธ.ค. 69 — เอาเรื่องค่าชดเชยออกจากหนังสือตามที่เจ้าของร้านสั่ง (ดูหมายเหตุด้านบน)
       L.push('เงินงวดสุดท้ายจ่ายตามรอบปกติ'
            + (c.final_pay_date ? (' ในวันที่ ' + _exitTHd(c.final_pay_date)) : ''));
       if (String(opt.note || '').trim()) L.push(String(opt.note).trim());
@@ -8655,8 +8645,7 @@
 
       const warn = [];
       if (kind !== 'abandon') {
-        if (row.severance_days > 0) warn.push('ครบ 120 วันแล้ว — เข้าเกณฑ์ค่าชดเชย ' + row.severance_days + ' วันของค่าจ้าง (ประมาณการ)');
-        else if (sevDate) warn.push('ยังไม่ครบ 120 วัน (ครบวันที่ ' + sevDate + ')');
+        // ★ 27 ธ.ค. 69 — เลิกเตือนเรื่องค่าชดเชย/ครบ 120 วัน ตามที่เจ้าของร้านสั่ง
         if (row.notice_short) warn.push('บอกกล่าวล่วงหน้า ' + row.notice_days_given + ' วัน น้อยกว่ากติกา ' + row.notice_days_req + ' วัน — อาจต้องจ่ายค่าสินจ้างแทนการบอกกล่าว');
       }
       await sb().from('exit_steps').insert({
