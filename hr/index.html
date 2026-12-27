@@ -8831,7 +8831,11 @@ async function openExitCase(id){
   if(can.log && (c.status==="submitted"||c.status==="mgr_ack"||c.status==="notice_sent"))
     btn.push('<button class="minibtn primary" onclick="exStep(\''+c.id+'\',\'hr_log\')">'
       +(c.status==="notice_sent"?'บันทึกการพ้นสภาพ (ตั้งวันสิ้นสุดการทำงาน)':'ลงรับ (ตั้งวันสิ้นสุดการทำงาน)')+'</button>');
-  if(can.log && ["hr_logged","clearing"].includes(c.status)) btn.push('<button class="minibtn primary" onclick="exOwedCheck(\''+c.id+'\')">ตรวจยอดหักกับงวดสุดท้าย</button>');
+  // ★ 27 ธ.ค. 69 — ส่งรายการรอบที่ยังไม่จ่ายเข้าไปด้วย จะได้เลือกรอบที่จะหักเองได้
+  if(can.log && ["hr_logged","clearing"].includes(c.status)){
+    EXCYC=r.cycles||[];
+    btn.push('<button class="minibtn primary" onclick="exOwedCheck(\''+c.id+'\', EXCYC)">ตรวจยอดหัก · เลือกรอบได้</button>');
+  }
   if(can.log && ["hr_logged","clearing"].includes(c.status)) btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'close\')">ปิดเคส</button>');
   btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'note\')">บันทึกข้อความเพิ่ม</button>');
   if(can.withdraw && askedWithdraw && ["submitted","mgr_ack","hr_logged"].includes(c.status))
@@ -9113,19 +9117,85 @@ function exOwedBlock(c, debts, can){
     +'<th style="text-align:right;font-size:11.5px;color:var(--muted)">วิธีจัดการส่วนที่ขาด</th></tr></thead>'
     +'<tbody>'+rows+foot+'</tbody></table></div>'+msg;
 }
-async function exOwedCheck(id){
-  let r=await post({ action:'hr_exit_owed_check', ...authBody(), data:{ case_id:id } });
-  if(!r.ok && r.need_base){
-    const v=prompt('ระบบยังดึงยอดเงินงวดสุดท้ายเองไม่ได้\n('+(r.base_src||'')+')\n\nกรอกยอดที่พนักงานจะได้รับในงวดสุดท้าย "ก่อนหักเบิก/ผ่อน" (บาท)');
-    if(v===null) return;
-    const n=parseFloat(String(v).replace(/[^0-9.]/g,''));
-    if(!isFinite(n)||n<0){ toast('err','ยอดไม่ถูกต้อง'); return; }
-    r=await post({ action:'hr_exit_owed_check', ...authBody(), data:{ case_id:id, base:n } });
+// ★ 27 ธ.ค. 69 — เลือกได้ว่าจะหักจากรอบไหน
+//   คนที่ออกหลังวันที่ 20 มีเงินค้าง 2 รอบเสมอ (รอบที่ปิดแล้วยังไม่ถึงวันจ่าย + รอบเศษ)
+//   ของเดิมมองรอบเศษรอบเดียว เลยขึ้นว่าหักไม่พอทั้งที่เงินยังอยู่ครบในอีกรอบ
+let EXCYC=[];
+function exCycRow(u,i){
+  const amt = u.base!=null ? Number(u.base) : '';
+  const st  = u.base!=null ? '' : ' · <span style="color:#b45309">ยังไม่มียอด กรอกเอง</span>';
+  return '<label style="display:flex;gap:9px;align-items:flex-start;padding:9px 10px;border:1.5px solid var(--line2);border-radius:10px;margin-bottom:8px;cursor:pointer">'
+    +'<input type="checkbox" class="excyc" data-cs="'+esc(u.start)+'" checked style="margin-top:3px">'
+    +'<span style="flex:1;min-width:0">'
+      +'<b style="font-size:13.5px">'+esc(u.start)+' – '+esc(u.end)+'</b>'
+      +'<span style="display:block;font-size:11.5px;color:var(--muted);margin-top:1px">จ่าย '+esc(u.pay_date||'-')+' · สถานะรอบ '+esc(u.run_status)+st+'</span>'
+    +'</span>'
+    +'<input type="number" class="excycamt" data-cs="'+esc(u.start)+'" value="'+amt+'" placeholder="ยอดก่อนหัก" min="0" step="0.01" '
+      +'onclick="event.preventDefault();event.stopPropagation()" '
+      +'style="width:118px;padding:6px 8px;border:1.5px solid var(--line2);border-radius:8px;font:inherit;font-size:13px;text-align:right">'
+    +'</label>';
+}
+function exCycTotal(){
+  let t=0, n=0;
+  document.querySelectorAll('#exCycBox .excyc').forEach(cb=>{
+    if(!cb.checked) return;
+    const a=document.querySelector('#exCycBox .excycamt[data-cs="'+cb.dataset.cs+'"]');
+    const v=parseFloat(a&&a.value); if(isFinite(v)&&v>=0){ t+=v; n++; }
+  });
+  const el=document.getElementById('exCycSum');
+  if(el) el.innerHTML='รวมยอดที่ใช้หัก <b style="font-size:16px">'+t.toLocaleString(undefined,{maximumFractionDigits:2})+'</b> บาท จาก '+n+' รอบ';
+  return t;
+}
+function exOwedPick(id, cycles){
+  EXCYC=cycles||[];
+  if(!EXCYC.length){
+    openModal('ตรวจยอดหัก','<div style="font-size:13.5px;line-height:1.8">ไม่พบรอบเงินเดือนที่ยังไม่ได้จ่ายของพนักงานคนนี้ '
+      +'— แปลว่าจ่ายครบทุกรอบแล้ว ส่วนที่ค้างต้องตกลงเก็บเงินนอกระบบเงินเดือน</div>');
+    return;
   }
-  if(!r.ok){ toast('err', r.error||'ตรวจไม่สำเร็จ'); return; }
-  toast('ok', r.covered ? ('หักครบในงวดสุดท้าย ('+Number(r.owed_total).toLocaleString()+' บาท)')
+  openModal('เลือกรอบที่จะหัก',
+    '<div style="font-size:12.5px;color:var(--muted);line-height:1.75;margin-bottom:11px">'
+    +'ติ๊กรอบที่ยังไม่ได้จ่ายและจะเอามาหักหนี้ · แก้ยอดเองได้ถ้าตัวเลขยังไม่ตรง<br>'
+    +'<b>คนที่ออกหลังวันที่ 20 จะมีเงินค้าง 2 รอบเสมอ</b> — รอบที่ปิดแล้วแต่ยังไม่ถึงวันจ่าย กับรอบเศษของเดือนที่ออก'
+    +'</div>'
+    +'<div id="exCycBox">'+EXCYC.map(exCycRow).join('')+'</div>'
+    +'<div id="exCycSum" style="padding:10px 12px;background:var(--bg2);border-radius:10px;font-size:13px;margin-bottom:12px"></div>'
+    +'<div style="display:flex;gap:8px;justify-content:flex-end">'
+      +'<button class="btn btn-sec btn-sm" onclick="closeModal()">ยกเลิก</button>'
+      +'<button class="btn btn-pri btn-sm" id="exCycGo">ตรวจยอดหัก</button>'
+    +'</div>');
+  document.querySelectorAll('#exCycBox .excyc,#exCycBox .excycamt').forEach(el=>{
+    el.addEventListener('change', exCycTotal); el.addEventListener('input', exCycTotal);
+  });
+  exCycTotal();
+  document.getElementById('exCycGo').onclick=async()=>{
+    const cycles=[], bases={};
+    document.querySelectorAll('#exCycBox .excyc').forEach(cb=>{
+      if(!cb.checked) return;
+      cycles.push(cb.dataset.cs);
+      const a=document.querySelector('#exCycBox .excycamt[data-cs="'+cb.dataset.cs+'"]');
+      const v=parseFloat(a&&a.value); if(isFinite(v)&&v>=0) bases[cb.dataset.cs]=v;
+    });
+    if(!cycles.length){ toast('err','ติ๊กอย่างน้อย 1 รอบ'); return; }
+    if(!Object.keys(bases).length){ toast('err','กรอกยอดอย่างน้อย 1 รอบ'); return; }
+    const b=document.getElementById('exCycGo'); b.disabled=true; b.textContent='กำลังตรวจ…';
+    const r=await post({ action:'hr_exit_owed_check', ...authBody(), data:{ case_id:id, cycles, bases } });
+    if(!r.ok){ toast('err', r.error||'ตรวจไม่สำเร็จ'); b.disabled=false; b.textContent='ตรวจยอดหัก'; return; }
+    exOwedDone(id, r);
+  };
+}
+function exOwedDone(id, r){
+  toast('ok', r.covered ? ('หักครบ ('+Number(r.owed_total).toLocaleString()+' บาท)')
                         : ('หักได้ '+Number(r.deducted).toLocaleString()+' · ยังขาด '+Number(r.shortfall).toLocaleString()+' บาท'));
   closeModal(); openExitCase(id);
+}
+async function exOwedCheck(id, cycles){
+  // มีรายการรอบมาจากหน้าเคสแล้ว → ให้เลือกก่อนเสมอ ไม่เดาแทน
+  if(Array.isArray(cycles)) return exOwedPick(id, cycles);
+  let r=await post({ action:'hr_exit_owed_check', ...authBody(), data:{ case_id:id } });
+  if(!r.ok && r.need_base) return exOwedPick(id, r.cycles||[]);
+  if(!r.ok){ toast('err', r.error||'ตรวจไม่สำเร็จ'); return; }
+  exOwedDone(id, r);
 }
 async function exFix(debtId){
   const opts=['cash','transfer','promissory','waived'];
