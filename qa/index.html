@@ -21,6 +21,21 @@ button:hover{ background:var(--bg2,#eef0f3); }
 button:active{ transform:scale(.97); }
 button:disabled{ opacity:.5; cursor:default; transform:none; }
 button:focus-visible{ outline:2px solid var(--green,#1b7a42); outline-offset:2px; }
+/* ★ 27 ธ.ค. 69 (รอบ 2) — ช่องกรอกก็เป็นแบบเดียวกับปุ่ม
+   หลายหน้าเขียน CSS เจาะจงแค่ input[type=text] กับ date/number ชนิดที่เหลือ
+   (password tel email search time month และช่องที่สร้างด้วย JS) จึงตกไปใช้หน้าตา
+   มาตรฐานของเบราว์เซอร์ — เช่นช่อง PIN หน้ายืม/คืน ขึ้นเป็นกล่องเหลี่ยมแคบ ๆ
+   ใส่ไว้ที่ความจำเพาะต่ำสุด กฎเดิมของแต่ละหน้ายังทับได้ทั้งหมด */
+input[type=text],input[type=password],input[type=tel],input[type=email],
+input[type=search],input[type=number],input[type=date],input[type=time],
+input[type=month],input[type=url],input[type=datetime-local],input:not([type]),
+select,textarea{
+  font:inherit; font-size:16px; color:var(--txt,#1f2937);
+  background:var(--card,#fff); border:1.5px solid var(--line2,#d6d9e0);
+  border-radius:10px; padding:10px 12px; box-sizing:border-box; }
+textarea{ line-height:1.6; }
+input:disabled,select:disabled,textarea:disabled{ opacity:.6; }
+
 
   :root{--green:#00703c;--green-d:#00582f;--green-soft:#e7f3ec;--orange:#f5821f;--red:#e11f26;--bg:#eef1ec;--line:#dbe2dc;--muted:#6b756d;--txt:#1b2a20;}
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
@@ -32,7 +47,7 @@ button:focus-visible{ outline:2px solid var(--green,#1b7a42); outline-offset:2px
   .body{padding:18px;flex:1;}
   .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;}
   label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px 2px;font-weight:500;}
-  input[type=text],input[type=number],input[type=date],textarea,select{width:100%;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:11px;padding:12px 13px;background:#fff;color:var(--txt);}
+  input[type=text],input[type=password],input[type=tel],input[type=email],input[type=search],input[type=time],input[type=month],input[type=url],input[type=number],input[type=date],textarea,select{width:100%;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:11px;padding:12px 13px;background:#fff;color:var(--txt);}
   input:focus,textarea:focus,select:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft);}
   textarea{resize:vertical;min-height:48px;}
   .btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font:inherit;font-size:16px;font-weight:600;cursor:pointer;transition:transform .08s;}
@@ -53,7 +68,7 @@ button:focus-visible{ outline:2px solid var(--green,#1b7a42); outline-offset:2px
   /* ★ 24 ก.ย. 69 — แถบค้นหาในรายการสินค้า */
   .qchip{display:inline-block;font-size:13px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--txt);cursor:pointer;white-space:nowrap;}
   .qchip.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:600;}
-  .itbar input[type=text],.itbar input[type=date]{font-size:15px;padding:10px 12px;}
+  .itbar input[type=text],input[type=password],input[type=tel],input[type=email],input[type=search],input[type=time],input[type=month],input[type=url],.itbar input[type=date]{font-size:15px;padding:10px 12px;}
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:12px 18px;border-radius:11px;color:#fff;font-weight:500;font-size:14.5px;display:none;z-index:90;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.18);text-align:center;}
   .toast.ok{background:var(--green);} .toast.err{background:var(--red);} .toast.show{display:block;}
   .hide{display:none;} .spin{width:15px;height:15px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;display:inline-block;animation:sp .7s linear infinite;vertical-align:-2px;}
