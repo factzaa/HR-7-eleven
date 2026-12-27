@@ -20,6 +20,21 @@ button:hover{ background:var(--bg2,#eef0f3); }
 button:active{ transform:scale(.97); }
 button:disabled{ opacity:.5; cursor:default; transform:none; }
 button:focus-visible{ outline:2px solid var(--green,#1b7a42); outline-offset:2px; }
+/* ★ 27 ธ.ค. 69 (รอบ 2) — ช่องกรอกก็เป็นแบบเดียวกับปุ่ม
+   หลายหน้าเขียน CSS เจาะจงแค่ input[type=text] กับ date/number ชนิดที่เหลือ
+   (password tel email search time month และช่องที่สร้างด้วย JS) จึงตกไปใช้หน้าตา
+   มาตรฐานของเบราว์เซอร์ — เช่นช่อง PIN หน้ายืม/คืน ขึ้นเป็นกล่องเหลี่ยมแคบ ๆ
+   ใส่ไว้ที่ความจำเพาะต่ำสุด กฎเดิมของแต่ละหน้ายังทับได้ทั้งหมด */
+input[type=text],input[type=password],input[type=tel],input[type=email],
+input[type=search],input[type=number],input[type=date],input[type=time],
+input[type=month],input[type=url],input[type=datetime-local],input:not([type]),
+select,textarea{
+  font:inherit; font-size:16px; color:var(--txt,#1f2937);
+  background:var(--card,#fff); border:1.5px solid var(--line2,#d6d9e0);
+  border-radius:10px; padding:10px 12px; box-sizing:border-box; }
+textarea{ line-height:1.6; }
+input:disabled,select:disabled,textarea:disabled{ opacity:.6; }
+
 
 :root{
   --ink:#17324D; --ink-soft:#4B6175; --paper:#EEF3F5; --card:#FFFFFF; --line:#D5DFE5;
