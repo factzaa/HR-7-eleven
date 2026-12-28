@@ -1063,13 +1063,34 @@ async function openM1(){
   $('l_sub').textContent='กะ '+esc(info.shift_name||'-')+' · '+branchName(info.branch_id);
   if(info.isMe){ $('m1_gate').innerHTML=''; openLeaderPanel(); return; }
   const cur=info.currentLeader;
+  // ★ 28 ธ.ค. 69 — กะที่คร่อม 2 ผลัด (เช่น M10 10:00–20:00) เลือกเองได้ว่าจะคุมผลัดไหน
+  //   ของเดิมระบบยัดให้ตาม main_shift อย่างเดียว คนเข้า 10 โมงจึงไปลงเป็นหัวหน้าผลัดบ่าย
+  //   ทั้งที่อยู่ตั้งแต่เช้า ผลัดเช้าเลยค้างไม่มีใครรับ
+  const opts=(info.lead_options||[]).filter(function(o){ return o && o.shift_id; });
+  let pick=info.shift;
+  const hhmm=function(v){ return String(v||'').slice(0,5); };
+  const optHtml = opts.length>1 ? ('<div style="font-size:12.5px;font-weight:600;margin-bottom:6px">กะของคุณคร่อม '+opts.length+' ผลัด — เลือกว่าจะคุมผลัดไหน</div>'
+    +'<div id="l_opts" style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px">'
+    + opts.map(function(o){ return '<label style="display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1.5px solid var(--line2);border-radius:10px;cursor:pointer">'
+        +'<input type="radio" name="lopt" value="'+esc(o.shift_id)+'"'+(o.shift_id===pick?' checked':'')+' style="margin-top:3px;width:auto">'
+        +'<span style="flex:1;min-width:0"><b>ผลัด'+esc(o.name||o.shift_id)+'</b> <span class="muted">'+esc(hhmm(o.start_time))+'–'+esc(hhmm(o.end_time))+'</span>'
+          +'<span style="display:block;font-size:11.5px;color:var(--muted);margin-top:1px">อยู่ด้วยกัน '+(Math.round((o.overlap_min||0)/6)/10)+' ชม.'
+          +(o.taken?(' · <b style="color:#b45309">'+esc(o.taken.name||o.taken.emp_id)+' รับไปแล้ว</b>'):' · ยังไม่มีใครรับ')+'</span></span></label>'; }).join('')
+    +'</div>') : '';
   $('m1_gate').innerHTML='<div class="card">'
     +(cur?('<div style="margin-bottom:8px">หัวหน้าผลัดวันนี้คือ <b>'+esc(cur.name)+'</b></div><div class="muted" style="margin-bottom:12px">ถ้าจะรับช่วงคุมผลัดแทน กดยืนยันด้านล่าง (คนในผลัดเปลี่ยนกันได้)</div>')
-        :('<div style="margin-bottom:8px">กะนี้ยังไม่มีหัวหน้าผลัด</div><div class="muted" style="margin-bottom:12px">กดยืนยันเพื่อรับผิดชอบคุมผลัดทั้งหมดในกะนี้</div>'))
+        :('<div style="margin-bottom:8px">'+(opts.length>1?'เลือกผลัดที่จะคุม':'กะนี้ยังไม่มีหัวหน้าผลัด')+'</div>'
+          +(opts.length>1?'':'<div class="muted" style="margin-bottom:12px">กดยืนยันเพื่อรับผิดชอบคุมผลัดทั้งหมดในกะนี้</div>')))
+    + optHtml
     +'<button class="btn btn-pri" id="l_confirm">'+(cur?'รับช่วงคุมผลัดแทน':'ยืนยันรับผิดชอบคุมผลัด')+'</button></div>';
+  const _lbl=function(id){ const o=opts.find(function(x){ return x.shift_id===id; }); return o?('ผลัด'+(o.name||id)):('กะ '+id); };
+  if(opts.length>1) document.querySelectorAll('input[name=lopt]').forEach(function(r){ r.onchange=function(){ pick=r.value; }; });
   $('l_confirm').onclick=async()=>{
-    if(!confirm('ยืนยันรับผิดชอบเป็นหัวหน้าผลัดกะนี้?')) return;
-    try{ await window.HR.leaderConfirm(EMP.emp_id); toast('ok','รับเป็นหัวหน้าผลัดแล้ว'); $('m1_gate').innerHTML=''; openLeaderPanel(); }
+    const o=opts.find(function(x){ return x.shift_id===pick; });
+    if(o && o.taken && o.taken.emp_id!==EMP.emp_id){
+      if(!confirm(_lbl(pick)+' มี '+(o.taken.name||o.taken.emp_id)+' รับไปแล้ว\nจะรับช่วงต่อแทนใช่ไหม?')) return;
+    } else if(!confirm('ยืนยันรับผิดชอบเป็น'+(opts.length>1?('หัวหน้า'+_lbl(pick)):'หัวหน้าผลัดกะนี้')+'?')) return;
+    try{ await window.HR.leaderConfirm(EMP.emp_id, pick); toast('ok','รับเป็นหัวหน้าผลัดแล้ว'); $('m1_gate').innerHTML=''; openLeaderPanel(); }
     catch(e){ toast('err',(e.message||'ไม่สำเร็จ')); }
   };
 }
