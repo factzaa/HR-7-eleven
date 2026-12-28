@@ -505,7 +505,7 @@
     const emp = await lookupEmployee(empId); if (!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     const _ctx2 = await _shiftCtx(emp);
     const { workDate: today, branch } = _ctx2;
-    const shift = await _leadGroup(emp, _ctx2);      // ★ ผลัดที่เขาคุมจริง
+    const shift = _ctx2.group;                      // ★ ผลัดที่เขาคุมจริง (_shiftCtx แก้ให้แล้ว)
     if (!shift) return { has_shift:false };
     const [lead, submitted, defsRaw, asgR] = await Promise.all([
       _leadOf(branch, today, shift),
@@ -3415,7 +3415,7 @@
     const _ctx = await _shiftCtx(emp);               // รองรับกะข้ามคืน (ดึก) + สาขาที่ไปทำแทน
     const today = _ctx.workDate;
     const branch = _ctx.branch;                       // สาขาที่ทำงานจริงวันนี้ (อาจเป็นสาขาที่ไปแทน)
-    const group = shiftId || await _leadGroup(emp, _ctx);   // ★ ผลัดที่เขาคุมจริง (ถ้าเลือกย้ายผลัดไว้)
+    const group = shiftId || _ctx.group;             // ★ ผลัดที่เขาคุมจริง (_shiftCtx แก้ให้แล้ว)
     const [defsR, asgR, schR, hlpR, empsR, shR, brR] = await Promise.all([
       _taskDefsFor(branch, today, group),
       sb.from('task_assignments').select('*').eq('branch_id', branch || '').eq('work_date', today).eq('shift_id', group),
@@ -3745,14 +3745,32 @@
           if(Date.now() < endMs + 3*3600000) _useOpen = true;  // ยังไม่เลยเวลาเลิกกะ + ผ่อนผัน 3 ชม.
         }
       }
-      if(_useOpen) return { workDate: open.work_date, group: (sh&&sh.main_shift)||open.shift_id, branch: open.branch_id||emp.branch_id||'', rawShift: open.shift_id };
+      if(_useOpen) return await _applyLead(emp, { workDate: open.work_date, group: (sh&&sh.main_shift)||open.shift_id, branch: open.branch_id||emp.branch_id||'', rawShift: open.shift_id });
     }
     // อิงตารางเวรวันนี้ (รองรับไปทำแทนสาขาอื่น: ใช้สาขา+กะจากตารางเวร ไม่ใช่สาขาประจำ)
     const sc=await _schedOne(emp.emp_id, today);
     const raw=(sc&&sc.shift_id)||emp.default_shift||'';
     let group=raw;
     if(raw){ const sh=(await sb.from('shifts').select('main_shift').eq('shift_id',raw).maybeSingle()).data; group=(sh&&sh.main_shift)||raw; }
-    return { workDate: today, group, branch: (sc&&sc.branch_id)||emp.branch_id||'', rawShift: raw };
+    return await _applyLead(emp, { workDate: today, group, branch: (sc&&sc.branch_id)||emp.branch_id||'', rawShift: raw });
+  }
+  // ★ 28 ธ.ค. 69 (รอบ 4) — กะที่คร่อม 2 ผลัด: ถ้าลงชื่อคุมผลัดไหนไว้ ให้ "ทั้งระบบ" ยึดผลัดนั้น
+  //   ของเดิมแก้เฉพาะหน้ากระดานงาน ปุ่มอื่นยังถาม main_shift อยู่
+  //   เคสจริง: ทีม (กะ M10) เลือกคุมผลัดเช้า แต่กดปิดงานของ ผจก. ไม่ได้
+  //   เพราะตัวตรวจสิทธิ์ไปถามว่า "ใครคุมผลัดบ่าย" แล้วเจอว่าไม่มี
+  //   วางไว้ที่ _shiftCtx จุดเดียว ทุกฟังก์ชันที่เรียกจึงตามไปเองทั้งหมด
+  //   (การลงเวลาเข้า-ออกไม่ได้ใช้ _shiftCtx จึงไม่กระทบ)
+  async function _applyLead(emp, ctx){
+    try{
+      const opts = await leadOptions(ctx.rawShift||ctx.group);
+      if(!opts || opts.length<2) return ctx;      // กะอยู่ผลัดเดียว ไม่มีอะไรต้องแก้
+      const ids = opts.map(o=>String(o.shift_id));
+      const mine = ((await sb.from('shift_leads').select('shift_id')
+        .eq('work_date', ctx.workDate).eq('branch_id', ctx.branch||'')
+        .eq('emp_id', emp.emp_id).in('shift_id', ids)).data)||[];
+      if(mine.length) { ctx.group = mine[0].shift_id; ctx.lead_pick = true; }
+    }catch(e){}
+    return ctx;
   }
   // ★ 28 ธ.ค. 69 — กะที่คร่อม 2 ผลัด เลือกเองได้ว่าจะคุมผลัดไหน
   // ------------------------------------------------------------
@@ -3886,24 +3904,12 @@
   // ★ 28 ธ.ค. 69 (รอบ 3) — ทั้งหน้างานหัวหน้าผลัดต้องยึด "ผลัดที่เขาคุมจริง"
   //   ไม่ใช่ main_shift ของกะ ไม่งั้นเลือกคุมผลัดเช้าแล้ว แต่งาน/คนในผลัด/หัวข้อ
   //   ยังเป็นของผลัดบ่ายอยู่ทั้งหน้า (เคสจริง: ทีม กะ M10)
-  async function _leadGroup(emp, ctx){
-    const base = ctx.group;
-    try{
-      const opts = await leadOptions(ctx.rawShift||base);
-      if(!opts || opts.length<2) return base;
-      const ids = opts.map(o=>String(o.shift_id));
-      const mine = ((await sb.from('shift_leads').select('shift_id')
-        .eq('work_date', ctx.workDate).eq('branch_id', ctx.branch||'')
-        .eq('emp_id', emp.emp_id).in('shift_id', ids)).data)||[];
-      return mine.length ? mine[0].shift_id : base;
-    }catch(e){ return base; }
-  }
   async function leaderInfo(empId){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     if(emp.active===false) throw new Error('รหัสนี้ถูกปิดใช้งาน');
     const _ctx=await _shiftCtx(emp);
     const {workDate:today,branch,rawShift}=_ctx;
-    const shift=await _leadGroup(emp,_ctx);          // ★ ผลัดที่เขาคุมจริง
+    const shift=_ctx.group;                         // ★ ผลัดที่เขาคุมจริง (_shiftCtx แก้ให้แล้ว)
     const sh=(await sb.from('shifts').select('name').eq('shift_id',shift).maybeSingle()).data;
     const rsh=(await sb.from('shifts').select('name,start_time,end_time')
       .eq('shift_id',rawShift||shift).maybeSingle()).data||{};
