@@ -1063,8 +1063,9 @@ async function openM1(){
   // ★ 28 ธ.ค. 69 (รอบ 3) — เขียนให้ชัดว่ากะอะไร เวลาไหน และกำลังคุมผลัดไหน
   //   ของเดิมเขียนแค่ "กะ บ่าย" ซึ่งเป็นผลัดหลักของกะ คนกะ M10 เลยงงว่าทำไมขึ้นบ่าย
   const _hm=function(v){ return String(v||'').slice(0,5); };
-  const _tm=(info.raw_start&&info.raw_end)?(' '+_hm(info.raw_start)+'–'+_hm(info.raw_end)):'';
   const _rn=info.raw_shift_name||info.raw_shift||'';
+  // ชื่อกะบางตัวเป็นเวลาอยู่แล้ว (เช่น "10.00-20.00") ไม่ต้องต่อเวลาซ้ำ
+  const _tm=(info.raw_start&&info.raw_end&&!/\d/.test(_rn))?(' '+_hm(info.raw_start)+'–'+_hm(info.raw_end)):'';
   const _diff=String(info.raw_shift||'')!==String(info.shift||'');
   $('l_sub').textContent='กะ '+esc(_rn)+_tm
     +(_diff?(' · คุมผลัด'+esc(info.shift_name||'-')):'')
