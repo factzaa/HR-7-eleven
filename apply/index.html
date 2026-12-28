@@ -18,7 +18,16 @@ input[type=month],input[type=url],input[type=datetime-local],input:not([type]),
 select,textarea{
   font:inherit; font-size:16px; color:var(--txt,#1f2937);
   background:var(--card,#fff); border:1.5px solid var(--line2,#d6d9e0);
-  border-radius:10px; padding:10px 12px; box-sizing:border-box; }
+  border-radius:10px; padding:0 12px; box-sizing:border-box; }
+/* ★ 28 ธ.ค. 69 — ระยะห่างบน-ล่าง ใส่ให้เฉพาะช่องที่ไม่ได้กำหนดความสูงไว้เอง
+   ไม่งั้นช่องเล็กในตาราง (เช่น ตารางจัดกะ สูง 26px) จะถูกดันจนมองไม่เห็นตัวหนังสือ */
+input[type=text]:not([style*=height]),input[type=password]:not([style*=height]),
+input[type=tel]:not([style*=height]),input[type=email]:not([style*=height]),
+input[type=search]:not([style*=height]),input[type=number]:not([style*=height]),
+input[type=date]:not([style*=height]),input[type=time]:not([style*=height]),
+input[type=month]:not([style*=height]),input[type=url]:not([style*=height]),
+input[type=datetime-local]:not([style*=height]),input:not([type]):not([style*=height]),
+select:not([style*=height]),textarea:not([style*=height]){ padding-block:10px; }
 textarea{ line-height:1.6; }
 input:disabled,select:disabled,textarea:disabled{ opacity:.6; }
 
