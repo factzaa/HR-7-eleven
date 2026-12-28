@@ -503,7 +503,9 @@
   // ---- สถานะปุ่มส่งผลัด ----
   async function shiftSubmitState(empId){
     const emp = await lookupEmployee(empId); if (!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
-    const { workDate: today, group: shift, branch } = await _shiftCtx(emp);
+    const _ctx2 = await _shiftCtx(emp);
+    const { workDate: today, branch } = _ctx2;
+    const shift = await _leadGroup(emp, _ctx2);      // ★ ผลัดที่เขาคุมจริง
     if (!shift) return { has_shift:false };
     const [lead, submitted, defsRaw, asgR] = await Promise.all([
       _leadOf(branch, today, shift),
@@ -3413,7 +3415,7 @@
     const _ctx = await _shiftCtx(emp);               // รองรับกะข้ามคืน (ดึก) + สาขาที่ไปทำแทน
     const today = _ctx.workDate;
     const branch = _ctx.branch;                       // สาขาที่ทำงานจริงวันนี้ (อาจเป็นสาขาที่ไปแทน)
-    const group = shiftId || _ctx.group;             // ผลัดหลัก (เช้า/บ่าย/ดึก หรือ กะพิเศษ)
+    const group = shiftId || await _leadGroup(emp, _ctx);   // ★ ผลัดที่เขาคุมจริง (ถ้าเลือกย้ายผลัดไว้)
     const [defsR, asgR, schR, hlpR, empsR, shR, brR] = await Promise.all([
       _taskDefsFor(branch, today, group),
       sb.from('task_assignments').select('*').eq('branch_id', branch || '').eq('work_date', today).eq('shift_id', group),
@@ -3881,11 +3883,30 @@
   }
 
   // เมนู 1: หัวหน้าผลัด — ดูสถานะ / ยืนยัน (โอนสิทธิ์ได้)
+  // ★ 28 ธ.ค. 69 (รอบ 3) — ทั้งหน้างานหัวหน้าผลัดต้องยึด "ผลัดที่เขาคุมจริง"
+  //   ไม่ใช่ main_shift ของกะ ไม่งั้นเลือกคุมผลัดเช้าแล้ว แต่งาน/คนในผลัด/หัวข้อ
+  //   ยังเป็นของผลัดบ่ายอยู่ทั้งหน้า (เคสจริง: ทีม กะ M10)
+  async function _leadGroup(emp, ctx){
+    const base = ctx.group;
+    try{
+      const opts = await leadOptions(ctx.rawShift||base);
+      if(!opts || opts.length<2) return base;
+      const ids = opts.map(o=>String(o.shift_id));
+      const mine = ((await sb.from('shift_leads').select('shift_id')
+        .eq('work_date', ctx.workDate).eq('branch_id', ctx.branch||'')
+        .eq('emp_id', emp.emp_id).in('shift_id', ids)).data)||[];
+      return mine.length ? mine[0].shift_id : base;
+    }catch(e){ return base; }
+  }
   async function leaderInfo(empId){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     if(emp.active===false) throw new Error('รหัสนี้ถูกปิดใช้งาน');
-    const {workDate:today,group:shift,branch,rawShift}=await _shiftCtx(emp);
+    const _ctx=await _shiftCtx(emp);
+    const {workDate:today,branch,rawShift}=_ctx;
+    const shift=await _leadGroup(emp,_ctx);          // ★ ผลัดที่เขาคุมจริง
     const sh=(await sb.from('shifts').select('name').eq('shift_id',shift).maybeSingle()).data;
+    const rsh=(await sb.from('shifts').select('name,start_time,end_time')
+      .eq('shift_id',rawShift||shift).maybeSingle()).data||{};
     const brName=branch?((await sb.from('branches').select('name').eq('branch_id',branch).maybeSingle()).data||{}).name:'';
     const isCover = !!(branch && emp.branch_id && branch !== emp.branch_id);
     // ★ 28 ธ.ค. 69 — กะที่คร่อม 2 ผลัด: บอกหน้าจอว่าเลือกคุมผลัดไหนได้บ้าง
@@ -3904,6 +3925,8 @@
     const opts = options.map(o=>Object.assign({}, o, {
       taken: leadBy[o.shift_id]||null, is_mine: String(o.shift_id)===String(myLead) }));
     return { emp, shift, shift_name: sh?sh.name:shift, raw_shift: rawShift||shift,
+      raw_shift_name: rsh.name||rawShift||shift,
+      raw_start: rsh.start_time||'', raw_end: rsh.end_time||'',
       branch_id:branch||'', branch_name:brName||branch||'', is_cover:isCover,
       // ผลัดที่เลือกคุมได้ (มีมากกว่า 1 เฉพาะกะที่คร่อมจริง เช่น M10)
       lead_options: opts,
