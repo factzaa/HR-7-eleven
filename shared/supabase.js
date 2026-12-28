@@ -3743,15 +3743,76 @@
           if(Date.now() < endMs + 3*3600000) _useOpen = true;  // ยังไม่เลยเวลาเลิกกะ + ผ่อนผัน 3 ชม.
         }
       }
-      if(_useOpen) return { workDate: open.work_date, group: (sh&&sh.main_shift)||open.shift_id, branch: open.branch_id||emp.branch_id||'' };
+      if(_useOpen) return { workDate: open.work_date, group: (sh&&sh.main_shift)||open.shift_id, branch: open.branch_id||emp.branch_id||'', rawShift: open.shift_id };
     }
     // อิงตารางเวรวันนี้ (รองรับไปทำแทนสาขาอื่น: ใช้สาขา+กะจากตารางเวร ไม่ใช่สาขาประจำ)
     const sc=await _schedOne(emp.emp_id, today);
     const raw=(sc&&sc.shift_id)||emp.default_shift||'';
     let group=raw;
     if(raw){ const sh=(await sb.from('shifts').select('main_shift').eq('shift_id',raw).maybeSingle()).data; group=(sh&&sh.main_shift)||raw; }
-    return { workDate: today, group, branch: (sc&&sc.branch_id)||emp.branch_id||'' };
+    return { workDate: today, group, branch: (sc&&sc.branch_id)||emp.branch_id||'', rawShift: raw };
   }
+  // ★ 28 ธ.ค. 69 — กะที่คร่อม 2 ผลัด เลือกเองได้ว่าจะคุมผลัดไหน
+  // ------------------------------------------------------------
+  //   เคสจริง: M10 (10:00–20:00) ตั้ง main_shift ไว้เป็น A พอคนกะนี้กดรับคุมผลัด
+  //   ระบบลงให้เป็นหัวหน้าผลัดบ่าย ผลัดเช้าเลยค้างไม่มีใครรับ ทั้งที่เขาอยู่ตั้งแต่ 10 โมง
+  //   (M9 09:00–19:00 ตั้งเป็น M ด้วยซ้ำ — ต่างกันชั่วโมงเดียวแต่คนละผลัด ไม่สม่ำเสมอ)
+  //   แก้: ดูจากเวลาเข้า-ออกจริงว่ากะนั้นทับผลัดหลักตัวไหนบ้าง ถ้าทับเกิน 1 ให้เลือกเอง
+  //   กะที่อยู่ผลัดเดียวอยู่แล้วไม่มีอะไรเปลี่ยน ไม่ต้องเลือก
+  const _SHMIN = t => { const q=String(t||'').match(/(\d{1,2}):(\d{2})/); return q?(+q[1]*60 + +q[2]):null; };
+  //   คืนช่วงเวลาเป็นนาทีบนเส้น 0–2880 (กะข้ามคืนยืดไปวันถัดไป)
+  function _shSpan(st, en){
+    const a=_SHMIN(st), b=_SHMIN(en);
+    if(a==null||b==null) return null;
+    return [a, b<=a ? b+1440 : b];
+  }
+  function _ovl(x, y){
+    if(!x||!y) return 0;
+    let best=0;
+    for(const sh of [0,1440,-1440]){           // เทียบข้ามวันด้วย กะดึกจะได้ไม่หลุด
+      const o=Math.min(x[1], y[1]+sh)-Math.max(x[0], y[0]+sh);
+      if(o>best) best=o;
+    }
+    return best;
+  }
+  let _shAll=null;
+  async function _shiftsAll(){
+    if(_shAll) return _shAll;
+    const { data } = await sb.from('shifts').select('shift_id,name,start_time,end_time,main_shift,report_shift,active');
+    _shAll = data||[];
+    return _shAll;
+  }
+  //   ผลัดหลักที่กะนี้คร่อมอยู่ เรียงจากทับมากไปน้อย (ต้องทับอย่างน้อย 2 ชม. ถึงจะนับ)
+  const _LEAD_MIN_OVL = 120;
+  async function leadOptions(shiftId){
+    const all = await _shiftsAll();
+    const me  = all.find(x=>String(x.shift_id)===String(shiftId));
+    if(!me) return [];
+    const mine = _shSpan(me.start_time, me.end_time);
+    if(!mine) return [];
+    const mainOf = String(me.main_shift||me.shift_id);
+    // ★ กะที่เป็น "ผลัดหลัก" อยู่แล้ว (M / A / N) คุมได้แค่ผลัดตัวเอง ไม่ต้องเลือก
+    //   เทสต์จับได้ว่าถ้าใช้การทับเวลาอย่างเดียว กะเช้า 06:30–16:30 จะทับบ่าย 4 ชม.
+    //   แล้วระบบเสนอให้คนกะเช้าไปคุมผลัดบ่ายด้วย ซึ่งผิดความตั้งใจ
+    //   เฉพาะกะย่อย (M8/M9/M10/M16/D1/D2/N17) เท่านั้นที่เลือกได้ตามเวลาที่คร่อมจริง
+    if(String(me.main_shift||'')===String(me.shift_id)){
+      return [{ shift_id:me.shift_id, name:me.name||me.shift_id, overlap_min:(mine[1]-mine[0]),
+                start_time:me.start_time, end_time:me.end_time, is_default:true }];
+    }
+    // ผลัดหลัก = กะที่ main_shift ชี้มาที่ตัวเอง (M / A / N) · ไม่เอา MNG
+    const mains = all.filter(x=>x.active!==false && String(x.main_shift||'')===String(x.shift_id) && String(x.shift_id)!=='MNG');
+    const out=[];
+    for(const g of mains){
+      const sp=_shSpan(g.start_time, g.end_time);
+      const o=_ovl(mine, sp);
+      if(o>=_LEAD_MIN_OVL || String(g.shift_id)===mainOf)
+        out.push({ shift_id:g.shift_id, name:g.name||g.shift_id, overlap_min:o,
+                   start_time:g.start_time, end_time:g.end_time, is_default:String(g.shift_id)===mainOf });
+    }
+    out.sort((a,b)=> b.overlap_min-a.overlap_min || (a.start_time<b.start_time?-1:1));
+    return out;
+  }
+
   // ---- ค่าตั้งระบบ + กฎกันทำงานผิดเวลา/ข้ามกะ ----
   let _appSettings=null;
   async function _loadSettings(){ if(_appSettings) return _appSettings; try{ const {data}=await sb.from('app_settings').select('key,value'); _appSettings={}; (data||[]).forEach(r=>{_appSettings[r.key]=r.value;}); }catch(e){ _appSettings={}; } return _appSettings; }
@@ -3823,17 +3884,36 @@
   async function leaderInfo(empId){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
     if(emp.active===false) throw new Error('รหัสนี้ถูกปิดใช้งาน');
-    const {workDate:today,group:shift,branch}=await _shiftCtx(emp);
-    const lead=(await sb.from('shift_leads').select('emp_id,emp_name').eq('work_date',today).eq('branch_id',branch||'').eq('shift_id',shift).maybeSingle()).data;
+    const {workDate:today,group:shift,branch,rawShift}=await _shiftCtx(emp);
     const sh=(await sb.from('shifts').select('name').eq('shift_id',shift).maybeSingle()).data;
     const brName=branch?((await sb.from('branches').select('name').eq('branch_id',branch).maybeSingle()).data||{}).name:'';
     const isCover = !!(branch && emp.branch_id && branch !== emp.branch_id);
-    return { emp, shift, shift_name: sh?sh.name:shift, branch_id:branch||'', branch_name:brName||branch||'', is_cover:isCover,
-      currentLeader: lead?{ emp_id:lead.emp_id, name:lead.emp_name }:null, isMe: !!(lead&&lead.emp_id===emp.emp_id) };
+    // ★ 28 ธ.ค. 69 — กะที่คร่อม 2 ผลัด: บอกหน้าจอว่าเลือกคุมผลัดไหนได้บ้าง
+    //   และใครรับผลัดนั้นไปแล้วหรือยัง จะได้เห็นครบก่อนกด
+    let options=[];
+    try{ options = await leadOptions(rawShift||shift); }catch(e){ options=[]; }
+    const ids=[...new Set(options.map(o=>o.shift_id).concat([shift]))];
+    const leads=((await sb.from('shift_leads').select('shift_id,emp_id,emp_name')
+      .eq('work_date',today).eq('branch_id',branch||'').in('shift_id',ids)).data)||[];
+    const leadBy={}; leads.forEach(l=>{ leadBy[l.shift_id]={ emp_id:l.emp_id, name:l.emp_name }; });
+    const lead=leadBy[shift]||null;
+    return { emp, shift, shift_name: sh?sh.name:shift, raw_shift: rawShift||shift,
+      branch_id:branch||'', branch_name:brName||branch||'', is_cover:isCover,
+      // ผลัดที่เลือกคุมได้ (มีมากกว่า 1 เฉพาะกะที่คร่อมจริง เช่น M10)
+      lead_options: options.map(o=>Object.assign({}, o, { taken: leadBy[o.shift_id]||null })),
+      currentLeader: lead, isMe: !!(lead&&lead.emp_id===emp.emp_id) };
   }
-  async function leaderConfirm(empId){
+  async function leaderConfirm(empId, pickShift){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
-    const {workDate:today,group:shift,branch}=await _shiftCtx(emp);
+    const {workDate:today,group:_grp,branch,rawShift}=await _shiftCtx(emp);
+    let shift=_grp;
+    // ★ 28 ธ.ค. 69 — เลือกผลัดเองได้ ถ้ากะที่เข้าคร่อมผลัดนั้นจริง
+    if(pickShift && String(pickShift)!==String(_grp)){
+      const opts=await leadOptions(rawShift||_grp);
+      if(!opts.some(o=>String(o.shift_id)===String(pickShift)))
+        throw new Error('กะที่คุณเข้าไม่ได้คร่อมผลัดนี้ จึงรับคุมผลัดนี้ไม่ได้');
+      shift=String(pickShift);
+    }
     await sb.from('shift_leads').upsert({ work_date:today, branch_id:branch||null, shift_id:shift, emp_id:emp.emp_id, emp_name:emp.nickname||emp.name }, { onConflict:'work_date,branch_id,shift_id' });
     try{ await sb.from('activity_log').insert({ action:'คุมผลัด', emp_id:emp.emp_id, detail:'รับเป็นหัวหน้าผลัด กะ '+(shift||'-')+' สาขา '+(branch||'-'), actor:emp.nickname||emp.name }); }catch(e){}
     return { ok:true, emp, shift, branch_id:branch||'' };
@@ -7309,7 +7389,7 @@
   window.HR = { sb, loadConfig, uploadPhoto, hardRefresh,
     reviewCheckPassword, reviewSetPassword, reviewCycleRange, reviewLoad, reviewSave, reviewSetDil, reviewShiftDetail, reviewShiftControllers, reviewMarkDay, reviewSetDayOT, installmentList, installmentCreate, installmentCancel, installmentDiscount,
     riderIsRider, riderMyVehicles, riderItems, riderEligibility, riderSubmitClaim, riderMyClaims, riderDistanceYear, riderTodayOdometer, riderLogOdometer,
-    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, myExitOpen, myExitPreview, myExitSubmit, myExitWithdrawAsk, myExitCertAsk, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, myDiscContext, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
+    riderFuelConfig, riderFuelQuota, riderFuelSubmit, riderFuelMyList, registerFace, faceCheck, checkIn, checkInAdvisory, checkOut, bangkokDate, todayAttendance, selfStatus, myWorkHistory, myHistoryCycles, mySalesPerf, myStarAwards, branchStars, markStarSeen, starSeenLocal, jobDesc, jobDescCfg, jobDescSaveBand, jobDescSaveDelivery, requestLeave, myLeaves, getLeaveProposals, respondProposal, getMyNotifications, markNotificationsSeen, lookupEmployee, submitProfile, getMyProfile, getLeaveRules, getLeaveUsage, myAbsenceNotices, myDiscSnapshot, myExitOpen, myExitPreview, myExitSubmit, myExitWithdrawAsk, myExitCertAsk, acceptRules, getRuleAck, submitHandover, getPendingHandover, receiveHandover, reportNoHandover, getMyTasks, submitTask, getBranchTasks, reviewTask, getShiftBoard, doTaskSelf, assignColleague, leaderLogin, addShiftMember, leaderInfo, leaderConfirm, leadOptions, getMyAssignments, pullTask, submitTaskMulti, taskDraftPush, taskDraftDrop, taskDraftNote, getPrevShiftReview, reviewPrevTask, getMyFixTasks, getHandoverReport, myStatus, acknowledgeStatus, getAnnouncements, getPendingAnnouncements, getImageAnnouncements, markAnnouncementOpened, ackAnnouncement, getPendingDiscAcks, ackDiscAction, myDisciplineLadder, myDiscContext, getPendingHqReviews, ackHqReview, getSpecialTasks, submitSpecialTask, getMyMgrTasks, submitMgrTaskByEmp, getWarehouses, getShiftController, claimShiftController, releaseShiftController, getGoodsReceiving, submitGoodsReceipt, goodsConfirm, qssRef,
     crateCountState, submitCrateCount, crateCountConfirm,
     taskCloseCannotDo, taskReopen, shiftSubmitState, shiftSubmit, prevShiftNotes, unsubmitTask, overdueFixState,
     pendingCheckouts, releaseCheckout,   // ★ 11 ธ.ค. 69 — ตรวจแล้วปล่อยออกงานรายคน
