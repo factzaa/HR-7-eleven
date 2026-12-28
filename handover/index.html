@@ -1060,7 +1060,15 @@ async function openM1(){
   $('m1_gate').innerHTML='<div class="card muted">กำลังโหลด…</div>';
   let info; try{ info=await window.HR.leaderInfo(EMP.emp_id); }catch(e){ $('m1_gate').innerHTML='<div class="card muted">'+esc(e.message||'โหลดไม่สำเร็จ')+'</div>'; return; }
   $('l_nm').textContent=EMP.nickname||EMP.name;
-  $('l_sub').textContent='กะ '+esc(info.shift_name||'-')+' · '+branchName(info.branch_id);
+  // ★ 28 ธ.ค. 69 (รอบ 3) — เขียนให้ชัดว่ากะอะไร เวลาไหน และกำลังคุมผลัดไหน
+  //   ของเดิมเขียนแค่ "กะ บ่าย" ซึ่งเป็นผลัดหลักของกะ คนกะ M10 เลยงงว่าทำไมขึ้นบ่าย
+  const _hm=function(v){ return String(v||'').slice(0,5); };
+  const _tm=(info.raw_start&&info.raw_end)?(' '+_hm(info.raw_start)+'–'+_hm(info.raw_end)):'';
+  const _rn=info.raw_shift_name||info.raw_shift||'';
+  const _diff=String(info.raw_shift||'')!==String(info.shift||'');
+  $('l_sub').textContent='กะ '+esc(_rn)+_tm
+    +(_diff?(' · คุมผลัด'+esc(info.shift_name||'-')):'')
+    +' · '+branchName(info.branch_id);
   if(info.isMe){ $('m1_gate').innerHTML=''; openLeaderPanel(); return; }
   const cur=info.currentLeader;
   // ★ 28 ธ.ค. 69 — กะที่คร่อม 2 ผลัด (เช่น M10 10:00–20:00) เลือกเองได้ว่าจะคุมผลัดไหน
