@@ -3897,11 +3897,22 @@
       .eq('work_date',today).eq('branch_id',branch||'').in('shift_id',ids)).data)||[];
     const leadBy={}; leads.forEach(l=>{ leadBy[l.shift_id]={ emp_id:l.emp_id, name:l.emp_name }; });
     const lead=leadBy[shift]||null;
+    // ★ 28 ธ.ค. 69 (รอบ 2) — ผลัดที่ "ตัวเอง" คุมอยู่ อาจไม่ใช่ผลัดตาม main_shift
+    //   เคสจริง: ทีม เข้ากะ M10 แล้วไปลงเป็นหัวหน้าผลัดบ่ายไว้ก่อนหน้านี้
+    //   ของเดิมหน้าจอเห็น isMe=true แล้วข้ามหน้าเลือกไปเลย เขาเลยย้ายมาคุมผลัดเช้าไม่ได้
+    const myLead = (leads.find(l=>String(l.emp_id)===String(emp.emp_id))||{}).shift_id || null;
+    const opts = options.map(o=>Object.assign({}, o, {
+      taken: leadBy[o.shift_id]||null, is_mine: String(o.shift_id)===String(myLead) }));
     return { emp, shift, shift_name: sh?sh.name:shift, raw_shift: rawShift||shift,
       branch_id:branch||'', branch_name:brName||branch||'', is_cover:isCover,
       // ผลัดที่เลือกคุมได้ (มีมากกว่า 1 เฉพาะกะที่คร่อมจริง เช่น M10)
-      lead_options: options.map(o=>Object.assign({}, o, { taken: leadBy[o.shift_id]||null })),
-      currentLeader: lead, isMe: !!(lead&&lead.emp_id===emp.emp_id) };
+      lead_options: opts,
+      my_lead: myLead,                       // ตอนนี้ตัวเองคุมผลัดไหนอยู่ (ถ้ามี)
+      can_switch: opts.length>1,             // ยังเลือกย้ายผลัดได้ไหม
+      currentLeader: lead,
+      // ★ isMe = true ก็ต่อเมื่อ "คุมอยู่แล้ว และไม่มีผลัดอื่นให้ย้ายไป"
+      //   ไม่งั้นหน้าจอจะข้ามหน้าเลือก ทำให้ย้ายผลัดไม่ได้ตลอดไป
+      isMe: !!myLead && opts.length<=1 };
   }
   async function leaderConfirm(empId, pickShift){
     const emp=await lookupEmployee(empId); if(!emp) throw new Error('ไม่พบรหัสพนักงานนี้');
@@ -3915,8 +3926,22 @@
       shift=String(pickShift);
     }
     await sb.from('shift_leads').upsert({ work_date:today, branch_id:branch||null, shift_id:shift, emp_id:emp.emp_id, emp_name:emp.nickname||emp.name }, { onConflict:'work_date,branch_id,shift_id' });
-    try{ await sb.from('activity_log').insert({ action:'คุมผลัด', emp_id:emp.emp_id, detail:'รับเป็นหัวหน้าผลัด กะ '+(shift||'-')+' สาขา '+(branch||'-'), actor:emp.nickname||emp.name }); }catch(e){}
-    return { ok:true, emp, shift, branch_id:branch||'' };
+    // ★ ย้ายผลัด = ถอนตัวจากผลัดเดิมของตัวเองด้วย ไม่งั้นจะค้างเป็นหัวหน้า 2 ผลัดพร้อมกัน
+    let movedFrom=null;
+    try{
+      const mine=((await sb.from('shift_leads').select('shift_id,emp_id')
+        .eq('work_date',today).eq('branch_id',branch||'').eq('emp_id',emp.emp_id)).data)||[];
+      for(const r of mine){
+        if(String(r.shift_id)===String(shift)) continue;
+        await sb.from('shift_leads').delete()
+          .eq('work_date',today).eq('branch_id',branch||'').eq('shift_id',r.shift_id).eq('emp_id',emp.emp_id);
+        movedFrom=r.shift_id;
+      }
+    }catch(e){}
+    try{ await sb.from('activity_log').insert({ action:'คุมผลัด', emp_id:emp.emp_id,
+      detail:(movedFrom?('ย้ายจากผลัด '+movedFrom+' มาคุมผลัด '+shift):('รับเป็นหัวหน้าผลัด กะ '+(shift||'-')))+' สาขา '+(branch||'-'),
+      actor:emp.nickname||emp.name }); }catch(e){}
+    return { ok:true, emp, shift, branch_id:branch||'', moved_from:movedFrom };
   }
 
   // เมนู 2: งานที่ได้รับมอบหมาย (ของฉัน / ทีม / ยังว่าง)
