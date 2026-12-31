@@ -2352,11 +2352,30 @@ function renderMyHistory(h){
   const state = h.closed
     ? '<div style="background:var(--green-soft);border:1px solid var(--line);border-radius:11px;padding:8px 11px;font-size:12px;line-height:1.6;margin-bottom:8px">รอบนี้ปิดแล้ว — ตัวเลขนิ่งแล้ว ใช้เทียบกับสลิปเงินเดือนได้</div>'
     : '<div style="background:#fff7e6;border:1px solid #f3d9a4;color:#8a5a00;border-radius:11px;padding:8px 11px;font-size:12px;line-height:1.6;margin-bottom:8px">รอบนี้ยังไม่ปิด (ถึง '+escH(beDate(h.cycle.end))+') ตัวเลขยังเปลี่ยนได้จนจบรอบ</div>';
+  // ★ 31 ธ.ค. 69 — รอบที่ปิดแล้ว บอกผลเบี้ยวินัยไว้ตรงนี้ด้วย
+  //   วันที่สลิปออก พนักงานเปิดดูรอบนั้นแล้วเห็นเหตุผลเลย ไม่ต้องมาถามทีละคน
+  //   (การ์ดคะแนนด้านบนโชว์ "รอบปัจจุบัน" เสมอ ซึ่งคนละรอบกับสลิปที่เพิ่งได้)
+  const bn=h.bonus;
+  let bonusCard='';
+  if(bn){
+    if(bn.pending)
+      bonusCard='<div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:11px;padding:9px 11px;font-size:12.5px;line-height:1.6;margin-bottom:8px">'
+        +'<b>เบี้ยวินัยรอบนี้ยังไม่สรุป</b> — รอบยังไม่จบ ตอนนี้ทำงาน '+n1(s.days_worked)+' วัน ต้องครบ '+bn.min_days+' วัน</div>';
+    else if(bn.amount>0)
+      bonusCard='<div style="background:var(--green-soft);border:1px solid var(--line);border-radius:11px;padding:9px 11px;font-size:12.5px;line-height:1.6;margin-bottom:8px">'
+        +'<b style="color:var(--green)">ได้เบี้ยวินัยรอบนี้ '+bn.amount+' บาท</b> · คะแนน '+bn.score+' ('+escH(bn.band_label||'')+')</div>';
+    else
+      bonusCard='<div style="background:#fff7e6;border:1px solid #f3d9a4;color:#8a5a00;border-radius:11px;padding:9px 11px;font-size:12.5px;line-height:1.6;margin-bottom:8px">'
+        +'<b>รอบนี้ไม่ได้เบี้ยวินัย</b>'
+        +(bn.amount_band>0?(' (คะแนน '+bn.score+' ถึงแบนด์ '+bn.amount_band+' บาท แต่ถูกตัด)')
+                          :(' · คะแนน '+bn.score+' ('+escH(bn.band_label||'')+') ยังไม่ถึงแบนด์ที่มีเบี้ย'))
+        +(bn.why?('<br>เหตุผล: '+escH(bn.why)):'')+'</div>';
+  }
   const cell=(label,val,sub,col)=>'<div style="background:#fafbf9;border:1px solid var(--line);border-radius:12px;padding:9px 10px">'
     +'<div style="font-size:11.5px;color:var(--muted)">'+label+'</div>'
     +'<div style="font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px'+(col?(';color:'+col):'')+'">'+val+'</div>'
     +(sub?('<div style="font-size:11px;color:var(--muted);margin-top:1px">'+sub+'</div>'):'')+'</div>';
-  const grid='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+  const grid=bonusCard+'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
     +cell('วันทำงาน', n1(s.days_worked)+' วัน', 'เวรที่จัดไว้ '+n1(s.days_should)+' วัน')
     +cell('OT', n1(s.ot_hours)+' ชม.', (s.ot_days?(s.ot_days+' วันที่มี OT'):'ไม่มี OT ในรอบนี้'))
     +cell('มาสาย', (s.late_count||0)+' ครั้ง', 'รวม '+n1(s.late_total)+' นาที', (s.late_count?'var(--red)':''))
