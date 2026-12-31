@@ -17662,6 +17662,7 @@
     const exM = {}; (existing || []).forEach(x => { exM[x.emp_id] = x; });
     const items = [];
     const dilNoteBy = {};   // เหตุผลที่ตัดเบี้ยวินัย (auto) ต่อพนักงาน
+    const dilShortBy = {};  // เหตุผลแบบสั้น — โชว์ในช่องเบี้ย/โบนัสของตารางเงินเดือน
     const srcBy = {};       // ★ ที่มาของวัน/OT ต่อคน (ลงเวลา / ผจก. / HR) — โชว์ในโมดัล HR
     const _hasOtCol = !(existing || []).length || Object.prototype.hasOwnProperty.call(existing[0], 'ot_override');
     for (const e of (empR.data || [])) {
@@ -17721,16 +17722,31 @@
       const stats = { days_worked, ot_hours, bonus: s.bonus || 0, late_count: s.late_count || 0, absent_count: s.absent_count || 0, dil_off: rv.dil_off === true, below_min: minWorkDays > 0 && Number(days_worked) < minWorkDays };
       const comp = _payrollCompute(prof, cfg, stats, advAmt, additions, deductions);
       // ★ เหตุผลที่ "ตัดเบี้ยวินัย" (auto) — โชว์ในหน้าตรวจช่องหมายเหตุ (เฉพาะคนที่ปกติมีสิทธิ์ได้เบี้ย)
+      // ★ 31 ธ.ค. 69 — เขียนเหตุผลให้ครบทุกทางที่ "ตัดเบี้ย" ได้ และให้สั้นพอจะโชว์ในช่องเบี้ย/โบนัสเลย
+      //   ของเดิมมี 2 รูโหว่ที่ทำให้คนส่วนใหญ่ไม่ได้เหตุผลอะไรเลย:
+      //   1) เช็คสิทธิ์ด้วย s.bonus ซึ่งถูกตัดเป็น 0 ไปแล้วตั้งแต่หน้าคะแนน → _elig=false → ไม่เขียนโน้ต
+      //      ต้องใช้ s.bonus_full (ยอดตามแบนด์ก่อนโดนตัด) แทน
+      //   2) ไม่มีเคส "เข้าเกณฑ์ตักเตือนในรอบ" (bonus_cut_why) และเคส "คะแนนไม่ถึงแบนด์ที่มีเบี้ย"
+      //      ซึ่งเป็นสองเหตุที่พบบ่อยที่สุดรองจากวันทำงานไม่ถึงเกณฑ์
       const _dcfg = cfg.diligence || {};
-      const _elig = Number(prof.diligence_amount || 0) > 0 || Number(s.bonus || 0) > 0;   // ปกติมีเบี้ย/โบนัสให้ตัด
-      let _dilNote = '';
+      const _bandFull = Number(s.bonus_full || 0);
+      const _elig = Number(prof.diligence_amount || 0) > 0 || _bandFull > 0 || Number(s.score || 0) > 0;
+      let _dilNote = '', _dilShort = '';
       if (_elig && Number(comp.diligence) === 0 && Number(comp.bonus) === 0) {
-        if (stats.dil_off) _dilNote = 'ผจก.ปิดเบี้ยวินัยรอบนี้';
-        else if (stats.below_min) _dilNote = 'วันทำงาน ' + days_worked + ' < เกณฑ์ขั้นต่ำ ' + minWorkDays + ' วัน — ไม่ได้เบี้ยวินัย';
-        else if (_dcfg.require_no_absent && Number(stats.absent_count || 0) > 0) _dilNote = 'มีขาดงาน ' + stats.absent_count + ' วัน — ไม่ได้เบี้ยวินัย';
-        else if (Number(stats.late_count || 0) > Number(_dcfg.allow_late_count || 0)) _dilNote = 'สายเกินเกณฑ์ (' + stats.late_count + ' ครั้ง / ได้ไม่เกิน ' + Number(_dcfg.allow_late_count || 0) + ') — ไม่ได้เบี้ยวินัย';
+        if (stats.dil_off) { _dilShort = 'ผจก.ปิดเบี้ยรอบนี้'; _dilNote = 'ผจก.ปิดเบี้ยวินัยรอบนี้'; }
+        else if (stats.below_min) { _dilShort = 'วันทำงาน ' + days_worked + '/' + minWorkDays;
+          _dilNote = 'วันทำงาน ' + days_worked + ' < เกณฑ์ขั้นต่ำ ' + minWorkDays + ' วัน — ไม่ได้เบี้ยวินัย'; }
+        else if (s.bonus_cut && s.bonus_cut_why) { _dilShort = 'เข้าเกณฑ์ตักเตือน';
+          _dilNote = 'เข้าเกณฑ์ตักเตือนในรอบนี้ — ' + s.bonus_cut_why + (_bandFull > 0 ? (' · เสียเบี้ยตามแบนด์ ' + _bandFull.toLocaleString() + ' บาท') : ''); }
+        else if (_dcfg.require_no_absent && Number(stats.absent_count || 0) > 0) { _dilShort = 'ขาดงาน ' + stats.absent_count + ' วัน';
+          _dilNote = 'มีขาดงาน ' + stats.absent_count + ' วัน — ไม่ได้เบี้ยวินัย'; }
+        else if (Number(stats.late_count || 0) > Number(_dcfg.allow_late_count || 0)) { _dilShort = 'สายเกินเกณฑ์';
+          _dilNote = 'สายเกินเกณฑ์ (' + stats.late_count + ' ครั้ง / ได้ไม่เกิน ' + Number(_dcfg.allow_late_count || 0) + ') — ไม่ได้เบี้ยวินัย'; }
+        else if (_bandFull === 0 && Number(s.score || 0) > 0) { _dilShort = 'คะแนน ' + s.score + ' (' + (s.band_label || '-') + ')';
+          _dilNote = 'คะแนนวินัย ' + s.score + ' อยู่แบนด์ "' + (s.band_label || '-') + '" ซึ่งไม่มีเบี้ย — ต้องได้ตั้งแต่แบนด์ที่กำหนดเบี้ยไว้ขึ้นไป'; }
       }
       dilNoteBy[e.emp_id] = _dilNote;
+      dilShortBy[e.emp_id] = _dilShort;
       items.push({
         run_id: run.id, emp_id: e.emp_id, emp_name: e.name, branch_id: e.branch_id || '', branch_name: brName[e.branch_id] || '',
         wage_type: prof.wage_type || 'monthly',
@@ -17801,6 +17817,7 @@
       ytd_tax: 0,
       delivery: (reviewMap[it.emp_id] && reviewMap[it.emp_id].delivery != null) ? Number(reviewMap[it.emp_id].delivery) : null,   // ค่า Delivery (จาก payroll_review) — โมดัลแก้รายคนใช้
       dil_note: dilNoteBy[it.emp_id] || '',   // เหตุผลตัดเบี้ยวินัย (auto) — โชว์ในช่องหมายเหตุ
+      dil_short: dilShortBy[it.emp_id] || '', // เหตุผลแบบสั้น — โชว์ใต้ตัวเลขในช่องเบี้ย/โบนัส
       src: srcBy[it.emp_id] || null,          // ★ ที่มาของวัน/OT: att_days/rv_days/hr_days · days_src = att|mgr|hr
       ot_col: _hasOtCol,
       // ★ ธงเตือน: วันที่จัดควบกะแต่ชั่วโมงทำงานจริงไม่ถึงเกณฑ์ — ระบบนับให้ 1 วัน ส่วนเกินเป็น OT · รอ HR ตัดสิน
