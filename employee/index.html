@@ -1903,9 +1903,15 @@ function renderAck(action, info, s){
     html += '<div style="background:'+sc.band_color+'14;border:1.5px solid '+sc.band_color+';border-radius:11px;padding:10px 12px">'
       + '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:700;color:'+sc.band_color+'">คะแนนเดือนนี้</span><span style="font-size:22px;font-weight:800;color:'+sc.band_color+'">'+sc.score+'<span style="font-size:12px;color:var(--muted)">/'+sc.start+'</span></span></div>'
       + (sc.band_label?'<div style="font-size:12.5px;margin-top:2px">ผล: '+escH(sc.band_label)+(sc.bonus?' · เบี้ยวินัย '+sc.bonus+' บาท':'')+'</div>':'');
-    // คะแนนใช้ตัดสิน "เบี้ยวินัย" อย่างเดียว — ไม่ใช่ตัวออกใบเตือน
+    // ★ 31 ธ.ค. 69 — ต้องบอกยอดเดียวกับที่สลิปจ่ายจริง
+    //   ของเดิมดูแค่คะแนนถึงแบนด์ไหม แล้วบอกว่า "ได้เบี้ยแล้ว" ทั้งที่อาจโดนตัด
+    //   ด้วยวันทำงานไม่ถึงเกณฑ์ หรือเข้าเกณฑ์ตักเตือนในรอบ → พนักงานเห็นไม่ตรงกับเงินที่ได้
     if(sc.to_bonus){
-      if(sc.to_bonus.already) html += '<div style="font-size:12.5px;color:var(--green);margin-top:3px">✓ คะแนนถึงเกณฑ์รับเบี้ยวินัย '+sc.to_bonus.amount+' บาทแล้ว</div>';
+      if(sc.to_bonus.cut)
+        html += '<div style="font-size:12.5px;color:#b45309;margin-top:3px;line-height:1.55">'
+          + '<b>รอบนี้ยังไม่ได้เบี้ยวินัย</b> (คะแนนถึงแบนด์ '+sc.to_bonus.amount+' บาท แต่ถูกตัด)'
+          + '<br>เหตุผล: '+escH(sc.to_bonus.why)+'</div>';
+      else if(sc.to_bonus.already) html += '<div style="font-size:12.5px;color:var(--green);margin-top:3px">✓ คะแนนถึงเกณฑ์รับเบี้ยวินัย '+sc.to_bonus.amount+' บาทแล้ว</div>';
       else html += '<div style="font-size:12.5px;margin-top:3px">อีก '+sc.to_bonus.gap+' คะแนน (ถึง '+sc.to_bonus.at_least+') จะได้เบี้ยวินัย '+sc.to_bonus.amount+' บาท</div>';
     }
     // ★ 19 ธ.ค. 69 — บอกวันเริ่มหักคะแนน (ดู _dedFromFor) ไม่งั้นเลขจะดูขัดกับ "สาย/ขาด" ด้านบนที่นับทั้งรอบ
