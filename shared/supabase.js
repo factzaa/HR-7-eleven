@@ -1501,7 +1501,7 @@
     const score = _computeScore({ cfg: scfgR.data, rules: srR.data, bands: sbR.data, events: seR.data, att: b.att,
       schedMap: b.schedMap, dvOf: b.dvOf, worked: b.worked, onLeave: b.onLeave,
       daysWorked: b.days_worked, minWD: Number(st.min_work_days || 0), minWDpen: Number(st.min_work_days_penalty || 0),
-      dedFrom: _dedFromFor(b.cyc, st) });   // ★ 19 ธ.ค. 69 — ต้องตรงกับ hrScoreGet (ดู _dedFromFor)
+      dedFrom: _dedFromFor(b.cyc, st), disc: st });   // ★ 19 ธ.ค. 69 — ต้องตรงกับ hrScoreGet (ดู _dedFromFor)
     return { emp: b.emp, cycle: b.cyc, today: todayStatus, stats: { late_count: b.late_count, late_total: b.late_total, absent: b.absent, leave_days: b.leave_days }, discipline, score };
   }
 
@@ -1980,7 +1980,7 @@
   // คะแนนวินัยรอบนี้ — สูตรเดียวกับ hrScoreGet
   //   ใหม่: ส่ง schedMap + dvOf (+ daysWorked, minWD, minWDpen) · เก่า: mySched (array วันที่) ยังรับได้
   //   dedFrom = หักเฉพาะวันตั้งแต่วันนี้เป็นต้นไป (ไม่ใส่ = ทั้งรอบ) · days_worked ยังนับทั้งรอบเหมือน HR
-  function _computeScore({ cfg, rules, bands, events, att, mySched, schedMap, dvOf, worked, onLeave, daysWorked, minWD, minWDpen, dedFrom }) {
+  function _computeScore({ cfg, rules, bands, events, att, mySched, schedMap, dvOf, worked, onLeave, daysWorked, minWD, minWDpen, dedFrom, disc }) {
     bands = bands || [];
     if (!bands.length) return { enabled: false };           // ยังไม่ได้ตั้งระบบคะแนน
     const start = (cfg && cfg.start_score != null) ? Number(cfg.start_score) : 100;   // ★ ใช้ != null กัน 0 กลายเป็น 100
@@ -2013,13 +2013,38 @@
     const bonusOf = b => Number((b && b.bonus_amount) || 0);
     const bonusAbove = sorted.filter(b => bonusOf(b) > bonusOf(band) && b.min_score > score)
       .sort((a, b) => a.min_score - b.min_score)[0];
+    // ★ 31 ธ.ค. 69 — เบี้ยที่บอกพนักงาน ต้องเป็นยอดเดียวกับที่หน้าเงินเดือนจ่ายจริง
+    //   ของเดิมบอกแค่ "คะแนนถึงแบนด์ = ได้เบี้ย" โดยไม่หักสองด่านที่ฝั่ง HR หักอยู่
+    //   (วันทำงานไม่ถึงเกณฑ์ · เข้าเกณฑ์ตักเตือนในรอบ) → พนักงานเห็น "ได้ ฿500"
+    //   แต่สลิปจ่าย 0 · สูตรด้านล่างลอกมาจาก hrScoreGet ตรง ๆ ห้ามให้ต่าง
+    const _d = disc || {};
+    const _lateCnt = myLateM.filter(m => Number(m) > 0).length;
+    const _lateTot = myLateM.reduce((a, m) => a + (Number(m) || 0), 0);
+    const _dLateN = Number(_d.disc_late_count || 0);
+    const _dLateT = (_d.disc_late_total_min != null && _d.disc_late_total_min !== '') ? Number(_d.disc_late_total_min) : 30;
+    const _dAbsN  = Number(_d.disc_absent_count || 0);
+    const _bLate = _dLateN > 0 && _lateCnt >= _dLateN && (_dLateT <= 0 || _lateTot > _dLateT);
+    const _bAbs  = _dAbsN  > 0 && absent_weighted >= _dAbsN;
+    const bonus_full = band && band.bonus_amount ? band.bonus_amount : 0;
+    const bonus_cut_why =
+      below_min ? ('วันทำงาน ' + daysWorked + ' วัน ไม่ถึงเกณฑ์ขั้นต่ำ ' + minWD + ' วัน')
+      : _bLate  ? ('มาสาย ' + _lateCnt + ' ครั้ง รวม ' + _lateTot + ' นาที (เกณฑ์ ' + _dLateN + ' ครั้ง'
+                   + (_dLateT > 0 ? (' และเกิน ' + _dLateT + ' นาที') : '') + ')')
+      : _bAbs   ? ('ขาดงานไม่ยื่นลา ' + absent_weighted + ' วัน (เกณฑ์ ' + _dAbsN + ' วัน)')
+      : '';
+    const bonus_cut = !!bonus_cut_why && bonus_full > 0;
+    const bonus_pay = bonus_cut_why ? 0 : bonus_full;
     let to_bonus = null;
-    if (band && bonusOf(band) > 0) to_bonus = { already: true, amount: bonusOf(band), label: band.label };
+    if (bonus_cut) to_bonus = { already: false, cut: true, amount: bonus_full, label: band.label, why: bonus_cut_why };
+    else if (band && bonusOf(band) > 0) to_bonus = { already: true, amount: bonusOf(band), label: band.label };
     else if (bonusAbove) to_bonus = { gap: bonusAbove.min_score - score, amount: bonusOf(bonusAbove), label: bonusAbove.label, at_least: bonusAbove.min_score };
     return {
       enabled: true, start, score,
       band_label: band ? band.label : '', band_color: band ? band.color : '#475569',
-      bonus: band && band.bonus_amount ? band.bonus_amount : 0,
+      bonus: bonus_pay,          // ★ ยอดที่จะได้จริง (หักสองด่านแล้ว)
+      bonus_full,                // ยอดตามแบนด์ ก่อนหัก — ไว้บอกว่าเสียไปเท่าไหร่
+      bonus_cut, bonus_cut_why,
+      late_count: _lateCnt, late_total: _lateTot,
       to_bonus,
       to_warn: null,      // เลิกใช้ — คงคีย์ไว้กันหน้าจอรุ่นเก่าที่ยังอ่านคีย์นี้อยู่พัง
       absent_weighted, below_min,
@@ -2405,7 +2430,7 @@
       const sc = _computeScore({ cfg: scCfgR.data, rules: scRulesR.data, bands: scBandsR.data, events: scEvR.data,
         att: attAll, schedMap, dvOf, worked, onLeave: onLv, daysWorked: daysW,
         minWD: Number((_stS || {}).min_work_days || 0), minWDpen: Number((_stS || {}).min_work_days_penalty || 0),
-        dedFrom: _dedFromFor(cyc, { disc_count_from: out.count_from }) });   // ★ 19 ธ.ค. 69 — ตรงกับ hrScoreGet
+        dedFrom: _dedFromFor(cyc, { disc_count_from: out.count_from }), disc: st });   // ★ 19 ธ.ค. 69 — ตรงกับ hrScoreGet
       if (sc && sc.enabled !== false) {
         out.score = sc.score; out.band_label = sc.band_label || ''; out.band_color = sc.band_color || '';
         out.ded_from = sc.ded_from || null;     // ★ หน้าจอใช้บอกว่า "คะแนนหักตั้งแต่วันนี้"
@@ -2718,7 +2743,7 @@
     const sc = _computeScore({ cfg: scCfgR.data, rules: scRulesR.data, bands: scBandsR.data, events: scEvR.data, att: attR.data,
       schedMap, dvOf, worked, onLeave: onLv, daysWorked: days_worked,
       minWD: Number((_stA || {}).min_work_days || 0), minWDpen: Number((_stA || {}).min_work_days_penalty || 0),
-      dedFrom: _dedFromFor(cyc, _stA) });   // ★ 19 ธ.ค. 69 — วงเงินเบิกผูกกับแบนด์คะแนน ต้องใช้เลขชุดเดียวกับ HR
+      dedFrom: _dedFromFor(cyc, _stA), disc: _stA });   // ★ 19 ธ.ค. 69 — วงเงินเบิกผูกกับแบนด์คะแนน ต้องใช้เลขชุดเดียวกับ HR
     const score = sc.enabled === false ? 100 : sc.score;
     const bands = (scBandsR.data || []).slice().sort((a, b) => b.min_score - a.min_score);
     const band = bands.find(b => score >= b.min_score && score <= b.max_score) || null;
@@ -6218,9 +6243,9 @@
       const schedMap = _schedMapFor(_schOkByEmpR[e.emp_id], e, today);
       const absent = _absentOf(schedMap, worked, onLeave, _dvR).weighted;
       let leave_days = 0; myLeaves.forEach(l => { const s = l.start_date < cyc.start ? cyc.start : l.start_date; const en = (l.end_date || l.start_date) > endEff ? endEff : (l.end_date || l.start_date); if (s <= en) leave_days += _daysBetween(s, en); });
-      let score = null, band = '', bandColor = '', bandBonus = 0;
+      let score = null, band = '', bandColor = '', bandBonus = 0, bandCutWhy = '';
       // ★ 19 ธ.ค. 69 — เบี้ยวินัยในหน้านี้ต้องเท่ากับที่เงินเดือนจ่ายจริง (hrPayrollRun → hrScoreGet) จึงต้องตัดด้วย _dedFromFor
-      try { const sc = _computeScore({ cfg: scfgR.data, rules: srR.data, bands: sbR.data, events: evBy[e.emp_id] || [], att, schedMap, dvOf: _dvR, worked, onLeave, daysWorked: attDays, minWD: minWorkDays, minWDpen: minWorkDaysPen, dedFrom: _dedFromFor(cyc, _st) }); if (sc && sc.enabled !== false) { score = sc.score; band = sc.band_label; bandColor = sc.band_color; bandBonus = Number(sc.bonus || 0); } } catch (_e) {}
+      try { const sc = _computeScore({ cfg: scfgR.data, rules: srR.data, bands: sbR.data, events: evBy[e.emp_id] || [], att, schedMap, dvOf: _dvR, worked, onLeave, daysWorked: attDays, minWD: minWorkDays, minWDpen: minWorkDaysPen, dedFrom: _dedFromFor(cyc, _st), disc: _st }); if (sc && sc.enabled !== false) { score = sc.score; band = sc.band_label; bandColor = sc.band_color; bandBonus = Number(sc.bonus || 0); bandCutWhy = sc.bonus_cut_why || ''; } } catch (_e) {}
       const rv = rvM[e.emp_id] || {};
       // เบี้ยวินัย = โบนัสตามแบนด์คะแนน (ตัวที่เข้าเงินเดือนจริง) · ถ้ายังไม่ตั้งระบบคะแนน → ใช้เกณฑ์ขาด/สาย (เบี้ยขยัน)
       let dil_ok = (score != null)
@@ -6238,6 +6263,8 @@
       else if (dil_ok === false) {
         if (dilCfg.require_no_absent && absent > 0) dil_note = 'มีขาดงาน ' + absent + ' วัน — ไม่ได้เบี้ยวินัย';
         else if (late_count > Number(dilCfg.allow_late_count || 0)) dil_note = 'สายเกินเกณฑ์ (' + late_count + ' ครั้ง / ได้ไม่เกิน ' + Number(dilCfg.allow_late_count || 0) + ') — ไม่ได้เบี้ยวินัย';
+        // ★ 31 ธ.ค. 69 — เข้าเกณฑ์ตักเตือนในรอบ ก็ตัดเบี้ยเหมือนกัน ต้องบอกเหตุนี้ก่อนจะไปโทษคะแนน
+        else if (bandCutWhy) dil_note = 'เข้าเกณฑ์ตักเตือนในรอบนี้ — ' + bandCutWhy + ' — ไม่ได้เบี้ยวินัย';
         else if (score != null && bandBonus <= 0) dil_note = 'คะแนนวินัยไม่ถึงระดับที่ได้โบนัส — ไม่ได้เบี้ยวินัย';
       }
       return {
