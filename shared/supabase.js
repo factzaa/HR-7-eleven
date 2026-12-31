@@ -1335,18 +1335,40 @@
     if (!empId) throw new Error('ไม่พบรหัสพนักงาน');
     const b = Math.max(0, Math.min(MYHIST_BACK, parseInt(back, 10) || 0));
     const cyc = reviewCycleRange(b);
-    const [base, det, lvR] = await Promise.all([
+    const [base, det, lvR, scfgR, srR, sbR, seR, stH] = await Promise.all([
       _empCycleBase(empId, cyc.start),
       reviewShiftDetail(empId, b),
       sb.from('leaves').select('leave_id,start_date,end_date,type,reason,status,hr_note')
         .eq('emp_id', empId).lte('start_date', cyc.end).gte('end_date', cyc.start).order('start_date'),
+      sb.from('score_config').select('*').eq('id', 1).maybeSingle(),
+      sb.from('score_rules').select('*').order('sort'),
+      sb.from('score_bands').select('*').order('sort'),
+      sb.from('score_events').select('*').eq('emp_id', empId).gte('event_date', cyc.start).lte('event_date', cyc.end),
+      _loadSettings(),
     ]);
+    // ★ 31 ธ.ค. 69 — รอบที่ปิดไปแล้วต้องบอกด้วยว่า "ได้เบี้ยวินัยไหม และถ้าไม่ได้ เพราะอะไร"
+    //   ไม่งั้นวันที่สลิปออก พนักงานเห็นเงินไม่มีเบี้ย แต่เปิดแอปมาก็ไม่มีที่ไหนอธิบายเลย
+    //   (หน้าคะแนนหลักโชว์ "รอบปัจจุบัน" เสมอ จึงคนละรอบกับสลิปที่เพิ่งได้)
+    let bonusInfo = null;
+    try {
+      const _sc = _computeScore({ cfg: scfgR.data, rules: srR.data, bands: sbR.data, events: seR.data,
+        att: base.att, schedMap: base.schedMap, dvOf: base.dvOf, worked: base.worked, onLeave: base.onLeave,
+        daysWorked: base.days_worked, minWD: Number(stH.min_work_days || 0),
+        minWDpen: Number(stH.min_work_days_penalty || 0),
+        dedFrom: _dedFromFor(cyc, stH), disc: stH, cycEnd: cyc.end });
+      if (_sc && _sc.enabled !== false) bonusInfo = {
+        score: _sc.score, band_label: _sc.band_label, band_color: _sc.band_color,
+        amount: _sc.bonus, amount_band: _sc.bonus_full,
+        cut: _sc.bonus_cut, why: _sc.bonus_cut_why, pending: _sc.bonus_days_pending,
+        min_days: Number(stH.min_work_days || 0), ded_from: _sc.ded_from || null };
+    } catch (_e) { }
     const rows = det.rows || [];
     const r1 = n => Math.round(n * 10) / 10;
     return {
       ok: true, back: b, cycle: { start: cyc.start, end: cyc.end, label: _cycLabel(cyc) },
       options: myHistoryCycles(),
       closed: cyc.end < bangkokDate(),          // รอบปิดแล้ว = ตัวเลขนิ่ง เทียบสลิปได้
+      bonus: bonusInfo,                         // เบี้ยวินัยของรอบนั้น + เหตุผลถ้าไม่ได้
       summary: {
         days_worked: base.days_worked, days_should: base.days_should,
         late_count: base.late_count, late_total: base.late_total,
