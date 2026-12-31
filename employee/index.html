@@ -1907,7 +1907,11 @@ function renderAck(action, info, s){
     //   ของเดิมดูแค่คะแนนถึงแบนด์ไหม แล้วบอกว่า "ได้เบี้ยแล้ว" ทั้งที่อาจโดนตัด
     //   ด้วยวันทำงานไม่ถึงเกณฑ์ หรือเข้าเกณฑ์ตักเตือนในรอบ → พนักงานเห็นไม่ตรงกับเงินที่ได้
     if(sc.to_bonus){
-      if(sc.to_bonus.cut)
+      if(sc.to_bonus.pending_days)
+        html += '<div style="font-size:12.5px;color:#0369a1;margin-top:3px;line-height:1.55">'
+          + 'ตอนนี้ทำงาน '+sc.to_bonus.days+' วัน · ต้องครบ '+sc.to_bonus.min_days+' วันในรอบนี้จึงจะได้เบี้ยวินัย '+sc.to_bonus.amount+' บาท'
+          + ' (อีก '+sc.to_bonus.need+' วัน)</div>';
+      else if(sc.to_bonus.cut)
         html += '<div style="font-size:12.5px;color:#b45309;margin-top:3px;line-height:1.55">'
           + '<b>รอบนี้ยังไม่ได้เบี้ยวินัย</b> (คะแนนถึงแบนด์ '+sc.to_bonus.amount+' บาท แต่ถูกตัด)'
           + '<br>เหตุผล: '+escH(sc.to_bonus.why)+'</div>';
