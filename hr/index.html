@@ -8096,7 +8096,9 @@ function renderPayrollItems(){
       +'<td class="mono" style="text-align:right">'+plB(daily? (Number(it.base_pay)/(Number(it.days_worked)||1)) : it.base_pay)+'</td>'
       +'<td class="mono" style="text-align:right">'+plB(it.base_pay)+'</td>'
       +'<td class="mono" style="text-align:right">'+(Number(it.ot_pay)?('<span style="font-size:10px;color:var(--muted)">'+plB(it.ot_hours)+' ชม.</span><br>'+plB(it.ot_pay)):'<span style="color:#cbd5e1">–</span>')+'</td>'
-      +'<td class="mono" style="text-align:right" title="'+esc(abTitle)+'">'+nz(allowBonus)+'</td>'
+      +'<td class="mono" style="text-align:right" title="'+esc(abTitle+(it.dil_note?(' — '+it.dil_note):''))+'">'+nz(allowBonus)
+        // ★ 31 ธ.ค. 69 — ไม่ได้เบี้ย ให้บอกเหตุผลตรงนี้เลย ไม่ต้องไปไล่เทียบกับหน้าวินัย
+        +(it.dil_short?('<div style="font-size:9.5px;line-height:1.3;color:#b45309;font-weight:600;white-space:normal;max-width:110px;margin-left:auto" title="'+esc(it.dil_note||'')+'">'+esc(it.dil_short)+'</div>'):'')+'</td>'
       +'<td class="mono" style="text-align:right" title="'+esc(addTitle)+'">'+nz(addSum)+'</td>'
       +'<td class="mono" style="text-align:right;font-weight:700;color:#0f766e;border-left:1px solid var(--line2)" title="OT + เบี้ย/โบนัส + เพิ่มอื่น (ไม่รวมฐานเงินเดือน)">'+nz(extraSum,'color:#0f766e')+'</td>'
       +'<td class="mono" style="text-align:right;font-weight:700;color:#166534;border-left:1px solid var(--line2)">'+plB(it.gross)+'</td>'
