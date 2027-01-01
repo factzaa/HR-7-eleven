@@ -8667,12 +8667,20 @@ function plMailStatusHtml(it){
 }
 function plSel(id){ return (window.CSS&&CSS.escape)?CSS.escape(String(id)):String(id); }
 function openPayrollMail(){
-  if(!PAY||!PAY.run||PAY.run.status!=='finalized'){ toast('err','ปิดรอบก่อนจึงส่งอีเมลได้'); return; }
+  // ★ 1 ม.ค. 70 — ส่งได้ก่อนปิดรอบแล้ว (เดิมบังคับ finalized)
+  //   แต่ต้องเตือนให้เห็นชัด เพราะรอบที่ยังไม่ปิดจะคำนวณใหม่ทุกครั้งที่เปิดหน้า ตัวเลขยังขยับได้
+  if(!PAY||!PAY.run){ toast('err','ยังไม่มีข้อมูลรอบนี้'); return; }
+  const notFinal = PAY.run.status!=='finalized';
   const items=(PAY.items||[]);
   const mail=(PAY.config&&PAY.config.mail)||{from:'onboarding@resend.dev',from_name:'ฝ่ายบุคคล'};
   const testMode=/onboarding@resend\.dev/i.test(mail.from||'');
   const withEmail=items.filter(it=>it.email);
-  const rows=items.map(it=>'<tr data-mailemp="'+esc(it.emp_id)+'">'
+  // สาขาที่มีในรอบนี้ (เรียงตามรหัส) — ไว้ทำตัวกรอง
+  const brs=[]; const seen={};
+  items.forEach(it=>{ const k=it.branch_id||''; if(!seen[k]){ seen[k]=1; brs.push({id:k, name:it.branch_name||k||'(ไม่ระบุสาขา)'}); } });
+  brs.sort((a,b)=>String(a.id)<String(b.id)?-1:1);
+  const rows=items.map(it=>'<tr data-mailemp="'+esc(it.emp_id)+'" data-mailbr="'+esc(it.branch_id||'')+'" data-hasmail="'+(it.email?'1':'0')+'">'
+    +'<td style="width:28px;text-align:center">'+(it.email?('<input type="checkbox" class="pl-mailck" value="'+esc(it.emp_id)+'" style="width:auto;margin:0">'):'')+'</td>'
     +'<td>'+esc(it.emp_name)+'<div style="font-size:11px;color:var(--muted)">'+esc(it.emp_id)+(it.branch_name?(' · '+esc(it.branch_name)):'')+'</div></td>'
     +'<td style="font-size:12px">'+(it.email?esc(it.email):'<span style="color:#c2410c">ไม่มีอีเมล</span>')+'</td>'
     +'<td class="pl-mailst" style="text-align:center">'+plMailStatusHtml(it)+'</td>'
@@ -8684,9 +8692,57 @@ function openPayrollMail(){
   openModal('<svg class="ei" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/></svg> ส่งสลิปทางอีเมล'+((PAY.range&&PAY.range.label)?(' · '+esc(PAY.range.label)):''),
     '<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">ผู้ส่ง: <b>'+esc(mail.from_name||'')+' &lt;'+esc(mail.from||'')+'&gt;</b> · เปลี่ยนได้ที่หน้า <svg class="ei" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.5-2-3.5-2.3 1a7 7 0 0 0-1.7-1l-.4-2.5h-4l-.4 2.5a7 7 0 0 0-1.7 1l-2.3-1-2 3.5L4.6 11a7.5 7.5 0 0 0 0 2l-2 1.5 2 3.5 2.3-1a7 7 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7 7 0 0 0 1.7-1l2.3 1 2-3.5z"/></svg> ตั้งค่า</div>'
     +(testMode?'<div style="background:#fef3c7;border:1px solid #fde68a;color:#92400e;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:10px"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> โหมดทดสอบ (onboarding@resend.dev): Resend ส่งได้เฉพาะเข้าอีเมลเจ้าของบัญชี Resend เท่านั้น · ตั้งโดเมนแล้วเปลี่ยนผู้ส่งก่อนใช้จริง</div>':'')
-    +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><button class="btn btn-pri btn-sm" id="pl_mail_all"><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/></svg> ส่งทุกคนที่มีอีเมล ('+withEmail.length+')</button><span id="pl_mail_prog" style="font-size:12px;color:var(--muted)"></span></div>'
-    +'<div class="tablewrap" style="max-height:52vh;overflow:auto"><table style="font-size:13px"><thead><tr><th>พนักงาน</th><th>อีเมล</th><th style="text-align:center">สถานะ</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>');
-  const allBtn=$('pl_mail_all'); if(allBtn) allBtn.onclick=()=>plMailSend(withEmail.map(it=>it.emp_id));
+    +(notFinal?'<div style="background:#fff7e6;border:1px solid #f3d9a4;color:#8a5a00;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:10px;line-height:1.6"><svg class="ei" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg> <b>รอบนี้ยังไม่ปิด</b> — ส่งได้ แต่ตัวเลขยังเปลี่ยนได้จนกว่าจะปิดรอบ ถ้าแก้ทีหลังต้องส่งซ้ำให้คนที่ได้ฉบับเก่าไป</div>':'')
+    // ★ 1 ม.ค. 70 — เลือกสาขา + ติ๊กเลือกคนได้ (เดิมมีแต่ "ส่งทุกคน" กับส่งทีละคน)
+    +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">'
+      +'<span style="font-size:12.5px;color:var(--muted)">สาขา</span>'
+      +'<select id="pl_mail_br" style="font-size:12.5px;padding:5px 9px"><option value="">ทุกสาขา</option>'
+        +brs.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+'</option>').join('')+'</select>'
+      +'<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="pl_mail_ckall" style="width:auto;margin:0"> เลือกทุกคนที่เห็นอยู่</label>'
+      +'<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="pl_mail_unsent" style="width:auto;margin:0"> เฉพาะที่ยังไม่ได้ส่ง</label>'
+    +'</div>'
+    +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><button class="btn btn-pri btn-sm" id="pl_mail_sel" disabled><svg class="ei" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/></svg> <span id="pl_mail_seln">ส่งที่เลือก</span></button><span id="pl_mail_prog" style="font-size:12px;color:var(--muted)"></span></div>'
+    +'<div class="tablewrap" style="max-height:52vh;overflow:auto"><table style="font-size:13px"><thead><tr><th style="width:28px"></th><th>พนักงาน</th><th>อีเมล</th><th style="text-align:center">สถานะ</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>');
+  // ---- ตัวกรอง + การเลือก ----
+  const _mailRows=()=>Array.prototype.slice.call(document.querySelectorAll('#gmBody tr[data-mailemp]'));
+  function plMailFilter(){
+    const br=$('pl_mail_br')?$('pl_mail_br').value:'';
+    const onlyUnsent=$('pl_mail_unsent')&&$('pl_mail_unsent').checked;
+    _mailRows().forEach(tr=>{
+      const it=items.find(x=>String(x.emp_id)===tr.dataset.mailemp)||{};
+      const ok=(!br||tr.dataset.mailbr===br) && (!onlyUnsent||it.mail_status!=='sent');
+      tr.style.display=ok?'':'none';
+      if(!ok){ const c=tr.querySelector('.pl-mailck'); if(c) c.checked=false; }
+    });
+    const ca=$('pl_mail_ckall'); if(ca) ca.checked=false;
+    plMailCount();
+  }
+  function plMailCount(){
+    const n=document.querySelectorAll('#gmBody .pl-mailck:checked').length;
+    const b=$('pl_mail_sel'), l=$('pl_mail_seln');
+    if(l) l.textContent = n?('ส่งที่เลือก '+n+' คน'):'ส่งที่เลือก';
+    if(b) b.disabled = !n;
+  }
+  if($('pl_mail_br')) $('pl_mail_br').onchange=plMailFilter;
+  if($('pl_mail_unsent')) $('pl_mail_unsent').onchange=plMailFilter;
+  if($('pl_mail_ckall')) $('pl_mail_ckall').onchange=function(){
+    const on=this.checked;
+    _mailRows().forEach(tr=>{ if(tr.style.display==='none') return; const c=tr.querySelector('.pl-mailck'); if(c) c.checked=on; });
+    plMailCount();
+  };
+  document.querySelectorAll('#gmBody .pl-mailck').forEach(c=>c.onchange=function(){
+    if(!this.checked){ const a=$('pl_mail_ckall'); if(a) a.checked=false; }
+    plMailCount();
+  });
+  const selBtn=$('pl_mail_sel');
+  if(selBtn) selBtn.onclick=()=>{
+    const ids=Array.prototype.slice.call(document.querySelectorAll('#gmBody .pl-mailck:checked')).map(c=>c.value);
+    if(!ids.length) return;
+    const brSel=$('pl_mail_br'), brTxt=(brSel&&brSel.value)?(brSel.options[brSel.selectedIndex].text):'ทุกสาขา';
+    if(!confirm('ส่งสลิปทางอีเมล '+ids.length+' คน ('+brTxt+')'
+      +(notFinal?'\n\n⚠ รอบนี้ยังไม่ปิด ตัวเลขยังเปลี่ยนได้จนกว่าจะปิดรอบ':'')+'\n\nยืนยันส่ง?')) return;
+    plMailSend(ids);
+  };
   document.querySelectorAll('#gmBody [data-mailone]').forEach(b=>b.onclick=()=>plMailSend([b.dataset.mailone]));
   document.querySelectorAll('#gmBody [data-mailprev]').forEach(b=>b.onclick=()=>plPreviewOne(b.dataset.mailprev));
   document.querySelectorAll('#gmBody [data-mailprint]').forEach(b=>b.onclick=()=>plPrintOne(b.dataset.mailprint));
@@ -8716,7 +8772,7 @@ function plPrintOne(empId){
 async function plMailSend(empIds){
   if(PL_MAIL_BUSY||!empIds||!empIds.length) return;
   const mail=(PAY.config&&PAY.config.mail)||{}; const range=(PAY.range&&PAY.range.label)||'';
-  PL_MAIL_BUSY=true; const allBtn=$('pl_mail_all'); if(allBtn) allBtn.disabled=true;
+  PL_MAIL_BUSY=true; const allBtn=$('pl_mail_sel'); if(allBtn) allBtn.disabled=true;
   const prog=$('pl_mail_prog'); let sent=0,fail=0,noemail=0;
   try{ await ensurePdfLibs(); }catch(e){ toast('err','โหลดไลบรารี PDF ไม่สำเร็จ'); PL_MAIL_BUSY=false; if(allBtn) allBtn.disabled=false; return; }
   for(let i=0;i<empIds.length;i++){
@@ -8738,10 +8794,15 @@ async function plMailSend(empIds){
     else { fail++; it.mail_status='failed'; it.mail_error=(res&&res.error)||'ไม่สำเร็จ'; }
     if(cell) cell.innerHTML=plMailStatusHtml(it);
     const btn=document.querySelector('#gmBody [data-mailone="'+plSel(it.emp_id)+'"]'); if(btn) btn.textContent=(it.mail_status==='sent'?'ส่งซ้ำ':'ส่ง');
+    // ส่งแล้วให้เอาติ๊กออก กันกดส่งซ้ำโดยไม่ตั้งใจ
+    const ck=document.querySelector('#gmBody [data-mailemp="'+plSel(it.emp_id)+'"] .pl-mailck'); if(ck) ck.checked=false;
   }
+  const _ca=$('pl_mail_ckall'); if(_ca) _ca.checked=false;
+  const _n=document.querySelectorAll('#gmBody .pl-mailck:checked').length;
+  const _l=$('pl_mail_seln'); if(_l) _l.textContent=_n?('ส่งที่เลือก '+_n+' คน'):'ส่งที่เลือก';
   if(prog) prog.textContent='เสร็จ · สำเร็จ '+sent+(fail?(' · ล้มเหลว '+fail):'')+(noemail?(' · ไม่มีอีเมล '+noemail):'');
   toast(fail?'err':'ok','ส่งอีเมลเสร็จ — สำเร็จ '+sent+(fail?(' / ล้มเหลว '+fail):''));
-  if(allBtn) allBtn.disabled=false; PL_MAIL_BUSY=false;
+  if(allBtn) allBtn.disabled=!_n; PL_MAIL_BUSY=false;
 }
 
 /* ============================================================
