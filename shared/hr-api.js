@@ -7926,10 +7926,23 @@
       } else if (stage === 'withdraw') {
         // ★ ถอนใบลาออก = ต้องยินยอมสองฝ่าย · ฝั่งพนักงานกดขอมาก่อน (emp_withdraw_req)
         if (me.role !== 'hr') return { ok: false, error: 'ยินยอมให้ถอนได้เฉพาะสำนักงาน' };
-        if (!['submitted', 'mgr_ack', 'hr_logged'].includes(c.status)) return { ok: false, error: 'ถอนได้เฉพาะใบที่ยังไม่ปิดเคส' };
+        // ★ 2 ม.ค. 70 — เพิ่มสถานะ clearing
+        //   เคสจริง: พนักงานลาออก เคสเดินมาถึงขั้นเคลียร์ยอดแล้ว แต่กลับเข้าทำงานต่อเนื่อง
+        //   ของเดิมถอนไม่ได้ที่ขั้นนี้ เหลือทางเดียวคือ "ปิดเคส" ซึ่งจะตั้ง completed
+        //   แล้วปิดใช้งานรหัสพนักงานทิ้ง — ตรงข้ามกับความจริงที่เขายังทำงานอยู่
+        if (!['submitted', 'mgr_ack', 'hr_logged', 'clearing'].includes(c.status))
+          return { ok: false, error: 'ถอนได้เฉพาะใบที่ยังไม่ปิดเคส' };
         if (d.emp_asked !== true) return { ok: false, error: 'ต้องมีคำขอถอนจากพนักงานก่อน — ฝ่ายเดียวถอนไม่ได้' };
         patch.status = 'withdrawn'; patch.closed_at = now; patch.closed_by = me.name;
-        try { await sb().from('employees').update({ end_date: null }).eq('emp_id', c.emp_id); } catch (_e) { }
+        // กลับมาทำงานต่อ = ต้องไม่มีวันสิ้นสุด และรหัสต้องใช้งานได้
+        try { await sb().from('employees').update({ end_date: null, active: true }).eq('emp_id', c.emp_id); } catch (_e) { }
+        // ★ ถ้าเคสเดินไปถึงขั้นเคลียร์ยอดแล้ว อาจมีรายการหักที่ตั้งไว้ — ต้องบอก HR ให้ไปตรวจ ไม่ปล่อยเงียบ
+        try {
+          const { data: dbw } = await sb().from('exit_debts').select('label,amount,shortfall').eq('case_id', c.id);
+          if ((dbw || []).length) extra = ' · ⚠ เคสนี้เคยตั้งรายการหักไว้ ' + dbw.length + ' รายการ ('
+            + dbw.map(x => (x.label || '-') + ' ' + (Number(x.amount) || 0).toLocaleString()).join(', ')
+            + ') — ถอนใบแล้วต้องตรวจหน้าเงินเดือนว่ายังควรหักอยู่หรือไม่';
+        } catch (_e) { }
       }
 
       const { count } = await sb().from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
