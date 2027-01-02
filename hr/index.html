@@ -8952,7 +8952,9 @@ async function openExitCase(id){
   }
   if(can.log && ["hr_logged","clearing"].includes(c.status)) btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'close\')">ปิดเคส</button>');
   btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'note\')">บันทึกข้อความเพิ่ม</button>');
-  if(can.withdraw && askedWithdraw && ["submitted","mgr_ack","hr_logged"].includes(c.status))
+  // ★ 2 ม.ค. 70 — เพิ่ม clearing: เคสที่เดินไปถึงขั้นเคลียร์ยอดแล้วแต่พนักงานกลับเข้าทำงาน
+  //   ก็ต้องถอนใบได้ ไม่งั้นเหลือทางเดียวคือปิดเคสซึ่งจะปิดใช้งานรหัสเขาทิ้ง
+  if(can.withdraw && askedWithdraw && ["submitted","mgr_ack","hr_logged","clearing"].includes(c.status))
     btn.push('<button class="minibtn" onclick="exStep(\''+c.id+'\',\'withdraw\')">ยินยอมให้ถอนใบลาออก</button>');
   openModal((c.case_no||"")+" · "+(c.emp_name||""),
     '<div style="font-size:13px;color:var(--muted);margin-bottom:8px">'+esc(c.kind_label||"")+' · '+esc(c.branch_name||"")
