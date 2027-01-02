@@ -1113,7 +1113,7 @@ async function refreshExitCard(){
            clearing:'กำลังตรวจยอดหักงวดสุดท้าย',
            completed:'ดำเนินการครบแล้ว' }[c.status]||c.status);
     const head = isResign ? 'ใบลาออกของคุณ' : (isRecall ? 'หนังสือเรียกกลับเข้าทำงาน' : 'การพ้นสภาพของคุณ');
-    const canWd=isResign && ['submitted','mgr_ack','hr_logged'].includes(c.status);
+    const canWd=isResign && ['submitted','mgr_ack','hr_logged','clearing'].includes(c.status);
     const canCert=['hr_logged','clearing','completed'].includes(c.status);
     const col = isRecall ? {bg:'#fff7e8',bd:'#f3d38a',fg:'#8a5a06'}
               : (isResign ? {bg:'#eef6ff',bd:'#bcd9f5',fg:'#1d4e89'} : {bg:'#fef2f2',bd:'#fecaca',fg:'#b91c1c'});
