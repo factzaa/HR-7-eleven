@@ -2358,8 +2358,10 @@
     if (!empId) return { ok: false, error: 'ไม่ระบุรหัสพนักงาน' };
     try {
       // ★ ถอนได้เฉพาะ "ใบลาออกที่ตัวเองยื่น" — เลิกจ้าง/ไม่ผ่านทดลองงาน/ละทิ้งหน้าที่ ไม่ใช่เรื่องที่พนักงานถอนได้
+      // ★ 2 ม.ค. 70 — เพิ่ม clearing: ใบที่เดินไปถึงขั้นเคลียร์ยอดแล้วก็ยังขอถอนได้
+      //   ตราบใดที่ยังไม่ปิดเคส (เคสจริง: ลาออกแล้วกลับเข้าทำงานก่อนถึงวันจ่ายงวดสุดท้าย)
       const { data: c } = _exitThr(await sb.from('exit_cases').select('id,case_no,status,emp_name,kind')
-        .eq('emp_id', String(empId)).in('status', ['submitted', 'mgr_ack', 'hr_logged']).maybeSingle());
+        .eq('emp_id', String(empId)).in('status', ['submitted', 'mgr_ack', 'hr_logged', 'clearing']).maybeSingle());
       if (!c) return { ok: false, error: 'ไม่มีใบลาออกที่ถอนได้' };
       if (c.kind !== 'resign') return { ok: false, error: 'ใบนี้ไม่ใช่ใบลาออกที่ท่านยื่นเอง จึงถอนไม่ได้ — ถ้าต้องการชี้แจง ให้ติดต่อสำนักงานโดยตรง' };
       const { count } = await sb.from('exit_steps').select('id', { count: 'exact', head: true }).eq('case_id', c.id);
