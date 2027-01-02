@@ -627,10 +627,16 @@ input:disabled,select:disabled,textarea:disabled{ opacity:.6; }
   .sm-chip{font:inherit;font-size:12.5px;font-weight:300;cursor:pointer;background:var(--card);color:var(--txt);
     border:1.5px solid var(--line2);border-radius:999px;padding:5px 12px;min-height:32px}
   .sm-chip[aria-pressed="true"]{border-color:var(--green-d);background:var(--green-soft);font-weight:500}
-  .sm-bar{position:sticky;bottom:0;z-index:20;margin-top:10px;background:var(--card);border:1px solid var(--line2);
-    border-radius:13px;box-shadow:0 -4px 16px -10px rgba(31,36,48,.4);padding:9px 13px;
+  /* ★ 2 ม.ค. 70 — แถบล่างของผังร้าน
+     เดิมลอยติดขอบจอตลอดเวลา (sticky) ทั้งที่ส่วนใหญ่มีแค่ข้อความบอกวิธีใช้
+     บนจอเตี้ย ๆ แถบจึงไปทับผังจนกดบล็อกที่อยู่ใต้มันไม่ได้
+     ใหม่: อยู่ในแถวปกติใต้ผัง · จะลอยขึ้นมาก็ต่อเมื่อเลือกเชลฟ์ไว้แล้ว
+     (ตอนนั้นมีปุ่ม "มอบหมาย" ที่ต้องกดจริง ลอยตามจึงคุ้มกับที่บัง) */
+  .sm-bar{position:static;z-index:20;margin-top:10px;background:var(--card);border:1px solid var(--line2);
+    border-radius:13px;padding:9px 13px;
     display:flex;gap:10px;align-items:center;flex-wrap:wrap;
     padding-bottom:calc(9px + env(safe-area-inset-bottom,0px))}
+  .sm-bar.stick{position:sticky;bottom:0;box-shadow:0 -4px 16px -10px rgba(31,36,48,.4)}
   .sm-bar .t{font-size:13.5px;flex:1;min-width:130px}
   .sm-bar .t b{font-weight:600}
   .sm-off{padding:0 13px 13px}
@@ -25646,6 +25652,9 @@ function smDetailHTML(s){
 function smBar(){
   const t=$('sm_bar_t'), b=$('sm_bar_b');
   if(!t||!b) return;
+  // ★ ลอยติดขอบจอเฉพาะตอนที่มีปุ่มต้องกดจริง — เลือกเชลฟ์ไว้ หรือกำลังแก้ผัง
+  const bar=t.closest('.sm-bar');
+  if(bar) bar.classList.toggle('stick', SM.mode==='edit' || (SM.sel||[]).length>0);
   b.innerHTML='';
   if(!SM.data){ t.textContent='—'; return; }
   const mk=(txt,cls,fn)=>{ const x=document.createElement('button'); x.className='btn '+cls; x.type='button'; x.textContent=txt; x.onclick=fn; return x; };
